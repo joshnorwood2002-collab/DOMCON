@@ -1,0 +1,574 @@
+// Turning a game in progress into text and back.
+//
+// Writing is easy. Reading is the careful half: a save comes back from
+// storage that the player, a browser extension or an older version of the
+// game may have touched, so nothing in it is believed. Every field is rebuilt
+// from scratch against the story as it is today: ids the story does not have
+// are dropped, numbers are forced into the range the rules allow, and a save
+// that cannot be made sense of is refused (null) rather than half-loaded.
+// loadState never throws.
+
+import type {
+  CheckMemory,
+  CheckResult,
+  FileLeaf,
+  GameEvent,
+  GameState,
+  Id,
+  IdeaState,
+  Notice,
+  Position,
+  Speaker,
+  Story,
+} from '../contracts.ts';
+import { choiceAt, ideaRoom, lookup, meterMax, numberIn, offeredOptions } from './rules.ts';
+
+/** Bumped whenever the shape of a save changes in a way an older reader could not cope with. */
+export const SAVE_FORMAT = 1;
+
+/** How much of the record a state keeps: enough to show what was just said after loading. */
+export const RECORD_MAX = 400;
+
+// Ceilings for numbers a save claims. Nothing in honest play comes near them;
+// they exist so that a doctored save cannot make arithmetic misbehave.
+const MAX_TEXT = 4_000_000;
+const MAX_RATING = 99;
+const MAX_COUNT = 1_000_000_000;
+const MAX_ITEMS = 999;
+const MAX_LEAVES = 5000;
+const MAX_LINE = 4000;
+const MAX_STACK = 32;
+const DAY = 24 * 60 * 60;
+
+/** The state before a character has been made: nothing set, nowhere, nothing waiting. */
+export function blankState(story: Story): GameState {
+  return {
+    story: story.version,
+    before: [],
+    rng: 0,
+    ratings: {},
+    meters: {},
+    counters: {},
+    flags: {},
+    items: {},
+    ideas: {},
+    extraSlots: 0,
+    tasks: {},
+    seen: {},
+    chosen: {},
+    checks: {},
+    fired: {},
+    collapsing: {},
+    file: [],
+    doorsSeen: {},
+    doorsTried: {},
+    xp: 0,
+    points: 0,
+    chapter: null,
+    location: null,
+    clock: 0,
+    at: null,
+    stack: [],
+    ending: null,
+    record: [],
+    tally: { lines: 0, checksPassed: 0, checksFailed: 0, collapses: 0 },
+  };
+}
+
+/**
+ * An independent copy. Events, leaves and positions are never changed once
+ * made, so the copy shares them; everything the engine writes to is copied.
+ */
+export function cloneState(s: GameState): GameState {
+  const ideas: Record<Id, IdeaState> = {};
+  for (const id of Object.keys(s.ideas)) {
+    const idea = s.ideas[id];
+    if (idea) ideas[id] = { status: idea.status, left: idea.left };
+  }
+  const checks: Record<string, CheckMemory> = {};
+  for (const key of Object.keys(s.checks)) {
+    const memory = s.checks[key];
+    if (memory) checks[key] = { status: memory.status, bonus: memory.bonus };
+  }
+  return {
+    story: s.story,
+    before: s.before.slice(),
+    rng: s.rng,
+    ratings: { ...s.ratings },
+    meters: { ...s.meters },
+    counters: { ...s.counters },
+    flags: { ...s.flags },
+    items: { ...s.items },
+    ideas,
+    extraSlots: s.extraSlots,
+    tasks: { ...s.tasks },
+    seen: { ...s.seen },
+    chosen: { ...s.chosen },
+    checks,
+    fired: { ...s.fired },
+    collapsing: { ...s.collapsing },
+    file: s.file.slice(),
+    doorsSeen: { ...s.doorsSeen },
+    doorsTried: { ...s.doorsTried },
+    xp: s.xp,
+    points: s.points,
+    chapter: s.chapter,
+    location: s.location,
+    clock: s.clock,
+    at: s.at,
+    stack: s.stack.slice(),
+    ending: s.ending,
+    record: s.record.slice(),
+    tally: { ...s.tally },
+  };
+}
+
+export function serializeState(state: GameState): string {
+  return JSON.stringify({ format: SAVE_FORMAT, state });
+}
+
+// ---------------------------------------------------------------- reading
+
+type Bag = Record<string, unknown>;
+
+const ID = /^[a-z][a-z0-9_]*$/;
+
+function isBag(v: unknown): v is Bag {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** The field as a plain object, or an empty one. Only its own entries are ever read. */
+function bag(v: unknown): Bag {
+  return isBag(v) ? v : {};
+}
+
+function own(b: Bag, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(b, key) ? b[key] : undefined;
+}
+
+function list(v: unknown): unknown[] {
+  return Array.isArray(v) ? v : [];
+}
+
+/** A whole number forced into [min, max], or the fallback when the value is not a number at all. */
+function int(v: unknown, min: number, max: number, fallback: number): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(v)));
+}
+
+function text(v: unknown, max: number): string | null {
+  return typeof v === 'string' && v.length <= max ? v : null;
+}
+
+/** The id, when it is a string naming an entry of the table. */
+function known<T>(table: Readonly<Record<string, T>>, v: unknown): Id | null {
+  return typeof v === 'string' && lookup(table, v) !== undefined ? v : null;
+}
+
+/** The keys of a saved set (a record of `true`) that pass the test. */
+function keepSet(v: unknown, keep: (key: string) => boolean): Record<string, true> {
+  const out: Record<string, true> = {};
+  const b = bag(v);
+  for (const key of Object.keys(b)) if (b[key] === true && keep(key)) out[key] = true;
+  return out;
+}
+
+/** Every key the story could ever put into the state's sets, gathered once per load. */
+function storyKeys(story: Story) {
+  const options = new Set<string>();
+  const doors = new Set<string>();
+  const checks = new Map<string, boolean>(); // check key -> final
+  const fired = new Set<string>();
+  for (const id of Object.keys(story.nodes)) {
+    for (const op of story.nodes[id]?.ops ?? []) {
+      if (op.op !== 'choice') continue;
+      for (const option of op.options) {
+        options.add(option.key);
+        if (option.door) doors.add(option.key);
+        if (option.check) checks.set(option.check.key, option.final === true);
+      }
+    }
+  }
+  for (const id of Object.keys(story.locations)) {
+    const location = story.locations[id];
+    if (!location) continue;
+    for (const enter of location.enter) fired.add(enter.key);
+    for (const spot of location.spots) fired.add(spot.key);
+  }
+  return { options, doors, checks, fired };
+}
+
+function readPosition(story: Story, v: unknown): Position | null {
+  if (!isBag(v)) return null;
+  const node = known(story.nodes, own(v, 'node'));
+  const pc = own(v, 'pc');
+  if (node === null || typeof pc !== 'number' || !Number.isInteger(pc)) return null;
+  const ops = lookup(story.nodes, node)?.ops ?? [];
+  return pc >= 0 && pc < ops.length ? { node, pc } : null;
+}
+
+function readSpeaker(story: Story, v: unknown): Speaker | null {
+  if (!isBag(v)) return null;
+  const kind = own(v, 'kind');
+  if (kind === 'narrator' || kind === 'k' || kind === 'file') return { kind };
+  if (kind === 'character') {
+    const id = known(story.characters, own(v, 'id'));
+    return id === null ? null : { kind, id };
+  }
+  if (kind === 'voice') {
+    const id = known(story.voices, own(v, 'id'));
+    return id === null ? null : { kind, id };
+  }
+  return null;
+}
+
+function readNotice(story: Story, v: unknown): Notice | null {
+  if (!isBag(v)) return null;
+  const kind = own(v, 'kind');
+  const num = (key: string): number | null => {
+    const n = own(v, key);
+    return typeof n === 'number' && Number.isFinite(n) ? Math.trunc(n) : null;
+  };
+  switch (kind) {
+    case 'meter':
+    case 'counter':
+    case 'voice': {
+      const table = kind === 'meter' ? story.meters : kind === 'counter' ? story.counters : story.voices;
+      const id = known<unknown>(table, own(v, 'id'));
+      const delta = num('delta');
+      return id === null || delta === null ? null : { kind, id, delta };
+    }
+    case 'item': {
+      const id = known(story.items, own(v, 'id'));
+      const gained = own(v, 'gained');
+      return id === null || typeof gained !== 'boolean' ? null : { kind, id, gained };
+    }
+    case 'xp': {
+      const n = num('n');
+      return n === null ? null : { kind, n };
+    }
+    case 'point':
+      return { kind };
+    case 'idea': {
+      const id = known(story.ideas, own(v, 'id'));
+      const what = own(v, 'what');
+      return id === null || (what !== 'offered' && what !== 'matured') ? null : { kind, id, what };
+    }
+    case 'task': {
+      const id = known(story.tasks, own(v, 'id'));
+      const what = own(v, 'what');
+      return id === null || (what !== 'opened' && what !== 'done') ? null : { kind, id, what };
+    }
+    default:
+      return null;
+  }
+}
+
+function readCheckResult(story: Story, v: unknown): CheckResult | null {
+  if (!isBag(v)) return null;
+  const key = text(own(v, 'key'), 200);
+  const voice = known(story.voices, own(v, 'voice'));
+  const title = text(own(v, 'title'), MAX_LINE);
+  const dice = list(own(v, 'dice'));
+  const critical = own(v, 'critical');
+  const success = own(v, 'success');
+  const final = own(v, 'final');
+  const forced = own(v, 'forced');
+  const d1 = dice[0];
+  const d2 = dice[1];
+  const die = (d: unknown): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= 6;
+  if (key === null || voice === null || title === null || dice.length !== 2 || !die(d1) || !die(d2)) return null;
+  if (critical !== 'none' && critical !== 'ones' && critical !== 'sixes') return null;
+  if (typeof success !== 'boolean' || typeof final !== 'boolean' || typeof forced !== 'boolean') return null;
+  const mods: { reason: string; n: number }[] = [];
+  for (const m of list(own(v, 'mods')).slice(0, 50)) {
+    if (!isBag(m)) continue;
+    const reason = text(own(m, 'reason'), MAX_LINE);
+    const n = own(m, 'n');
+    if (reason !== null && typeof n === 'number' && Number.isFinite(n)) mods.push({ reason, n: Math.trunc(n) });
+  }
+  return {
+    key,
+    voice,
+    title,
+    difficulty: int(own(v, 'difficulty'), -MAX_RATING, 1000, 0),
+    dice: [d1, d2],
+    rating: int(own(v, 'rating'), 0, 1000, 0),
+    mods,
+    total: int(own(v, 'total'), -1000, 3000, 0),
+    success,
+    critical,
+    final,
+    forced,
+  };
+}
+
+/** One entry of the record, rebuilt field by field, or null when it is not an event this story could have produced. */
+function readEvent(story: Story, v: unknown): GameEvent | null {
+  if (!isBag(v)) return null;
+  switch (own(v, 't')) {
+    case 'line': {
+      const who = readSpeaker(story, own(v, 'who'));
+      const words = text(own(v, 'text'), MAX_LINE);
+      if (who === null || words === null) return null;
+      const g = own(v, 'gate');
+      if (isBag(g)) {
+        const voice = known(story.voices, own(g, 'voice'));
+        const below = own(g, 'below');
+        if (voice !== null && typeof below === 'boolean') {
+          return { t: 'line', who, text: words, gate: { voice, threshold: int(own(g, 'threshold'), -MAX_RATING, MAX_RATING, 0), below } };
+        }
+      }
+      return { t: 'line', who, text: words };
+    }
+    case 'echo': {
+      const words = text(own(v, 'text'), MAX_LINE);
+      const action = own(v, 'action');
+      return words === null || typeof action !== 'boolean' ? null : { t: 'echo', text: words, action };
+    }
+    case 'check': {
+      const result = readCheckResult(story, own(v, 'result'));
+      return result === null ? null : { t: 'check', result };
+    }
+    case 'notice': {
+      const notice = readNotice(story, own(v, 'notice'));
+      return notice === null ? null : { t: 'notice', notice };
+    }
+    case 'chapter': {
+      const id = known(story.chapters, own(v, 'id'));
+      return id === null ? null : { t: 'chapter', id };
+    }
+    case 'place': {
+      const id = known(story.locations, own(v, 'id'));
+      return id === null ? null : { t: 'place', id };
+    }
+    case 'ending': {
+      const id = known(story.endings, own(v, 'id'));
+      return id === null ? null : { t: 'ending', id };
+    }
+    default:
+      // Sounds are never kept in the record, and anything else is not an event.
+      return null;
+  }
+}
+
+/**
+ * Reads a save back against the story as it is now. Returns null for anything
+ * that cannot be resumed. `revised` is true when the script has changed since
+ * the save was made: the conversation that was in progress is then abandoned
+ * and the player is left looking around the place K. was in.
+ */
+export function loadState(story: Story, input: string): { state: GameState; revised: boolean } | null {
+  try {
+    return read(story, input);
+  } catch {
+    // The reader is written not to throw; this is the promise kept even if it is wrong about that.
+    return null;
+  }
+}
+
+function read(story: Story, input: string): { state: GameState; revised: boolean } | null {
+  if (typeof input !== 'string' || input.length > MAX_TEXT) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input);
+  } catch {
+    return null;
+  }
+  if (!isBag(parsed) || own(parsed, 'format') !== SAVE_FORMAT) return null;
+  const raw = own(parsed, 'state');
+  if (!isBag(raw)) return null;
+
+  const keys = storyKeys(story);
+  const state = blankState(story);
+
+  for (const e of list(own(raw, 'before'))) {
+    const id = known(story.endings, e);
+    if (id !== null && !state.before.includes(id)) state.before.push(id);
+  }
+  state.rng = int(own(raw, 'rng'), 0, 0xffffffff, 0);
+
+  const ratings = bag(own(raw, 'ratings'));
+  for (const id of Object.keys(story.voices)) state.ratings[id] = int(own(ratings, id), 0, MAX_RATING, 0);
+
+  const counters = bag(own(raw, 'counters'));
+  for (const id of Object.keys(story.counters)) {
+    const n = int(own(counters, id), 0, MAX_COUNT, 0);
+    if (n > 0) state.counters[id] = n;
+  }
+
+  // Flags are not declared anywhere, so the most that can be asked is that the name could be one.
+  state.flags = keepSet(own(raw, 'flags'), (key) => ID.test(key) && key.length <= 80);
+
+  const items = bag(own(raw, 'items'));
+  for (const id of Object.keys(story.items)) {
+    const n = int(own(items, id), 0, MAX_ITEMS, 0);
+    if (n > 0) state.items[id] = n;
+  }
+
+  state.extraSlots = int(own(raw, 'extraSlots'), 0, Math.max(0, story.rules.maxIdeaSlots - story.rules.ideaSlots), 0);
+  const ideas = bag(own(raw, 'ideas'));
+  for (const id of Object.keys(story.ideas)) {
+    const def = story.ideas[id];
+    const saved = own(ideas, id);
+    if (!def || !isBag(saved)) continue;
+    const claimed = own(saved, 'status');
+    if (claimed !== 'offered' && claimed !== 'mulling' && claimed !== 'held') continue;
+    let status: IdeaState['status'] = claimed;
+    // An endless idea never matures, so a save that holds one is mistaken about it.
+    if (status === 'held' && def.endless) status = 'mulling';
+    // There is only so much room; whatever does not fit goes back to being merely offered.
+    if (status !== 'offered' && ideaRoom(story, state).used >= ideaRoom(story, state).total) status = 'offered';
+    const left = status === 'mulling' && !def.endless ? int(own(saved, 'left'), 0, Math.max(0, def.minutes) * 60, 0) : 0;
+    state.ideas[id] = { status, left };
+  }
+
+  const tasks = bag(own(raw, 'tasks'));
+  for (const id of Object.keys(story.tasks)) {
+    const status = own(tasks, id);
+    if (status === 'open' || status === 'done') state.tasks[id] = status;
+  }
+
+  state.seen = keepSet(own(raw, 'seen'), (key) => lookup(story.nodes, key) !== undefined);
+  state.chosen = keepSet(own(raw, 'chosen'), (key) => keys.options.has(key));
+  state.fired = keepSet(own(raw, 'fired'), (key) => keys.fired.has(key));
+  state.doorsSeen = keepSet(own(raw, 'doorsSeen'), (key) => keys.doors.has(key));
+  state.doorsTried = keepSet(own(raw, 'doorsTried'), (key) => keys.doors.has(key));
+  // A door that was tried was necessarily offered first.
+  for (const key of Object.keys(state.doorsTried)) state.doorsSeen[key] = true;
+
+  const checks = bag(own(raw, 'checks'));
+  for (const [key, final] of keys.checks) {
+    const saved = own(checks, key);
+    if (!isBag(saved)) continue;
+    const status = own(saved, 'status');
+    const bonus = int(own(saved, 'bonus'), -1000, 1000, 0);
+    if (status === 'passed') state.checks[key] = { status, bonus };
+    // The script decides whether a failure is for good, not the save.
+    else if (status === 'failed' || status === 'locked') state.checks[key] = { status: final ? 'failed' : 'locked', bonus };
+  }
+
+  state.chapter = known(story.chapters, own(raw, 'chapter'));
+  for (const leaf of list(own(raw, 'file')).slice(0, MAX_LEAVES)) {
+    if (!isBag(leaf)) continue;
+    const words = text(own(leaf, 'text'), MAX_LINE);
+    if (words !== null) state.file.push({ text: words, chapter: known(story.chapters, own(leaf, 'chapter')) } satisfies FileLeaf);
+  }
+
+  state.xp = int(own(raw, 'xp'), 0, MAX_COUNT, 0);
+  state.points = int(own(raw, 'points'), 0, 1000, 0);
+  state.clock = ((int(own(raw, 'clock'), -MAX_COUNT, MAX_COUNT, 0) % DAY) + DAY) % DAY;
+
+  // Meters last: what a meter can hold depends on ratings, ideas, items and the file.
+  const meters = bag(own(raw, 'meters'));
+  for (const id of Object.keys(story.meters)) {
+    const max = meterMax(story, state, id);
+    state.meters[id] = int(own(meters, id), 0, max, max);
+  }
+  state.collapsing = keepSet(
+    own(raw, 'collapsing'),
+    (key) => lookup(story.meters, key)?.zero !== undefined && numberIn(state.meters, key) === 0,
+  );
+
+  const record = list(own(raw, 'record'));
+  for (const e of record.slice(Math.max(0, record.length - RECORD_MAX))) {
+    const event = readEvent(story, e);
+    if (event) state.record.push(event);
+  }
+
+  const tally = bag(own(raw, 'tally'));
+  state.tally = {
+    lines: int(own(tally, 'lines'), 0, MAX_COUNT, 0),
+    checksPassed: int(own(tally, 'checksPassed'), 0, MAX_COUNT, 0),
+    checksFailed: int(own(tally, 'checksFailed'), 0, MAX_COUNT, 0),
+    collapses: int(own(tally, 'collapses'), 0, MAX_COUNT, 0),
+  };
+
+  state.location = known(story.locations, own(raw, 'location'));
+  state.ending = known(story.endings, own(raw, 'ending'));
+  const revised = own(raw, 'story') !== story.version;
+
+  if (state.ending !== null) return { state, revised };
+
+  if (!revised) {
+    state.at = readPosition(story, own(raw, 'at'));
+    for (const p of list(own(raw, 'stack')).slice(0, MAX_STACK)) {
+      const position = readPosition(story, p);
+      if (position) state.stack.push(position);
+    }
+    // The only place a game ever waits inside a node is a choice with something to pick.
+    const choice = choiceAt(story, state);
+    if (!choice || !offeredOptions(story, state, choice).some((offer) => !offer.locked)) {
+      state.at = null;
+      state.stack = [];
+    }
+  }
+  // A conversation may be in progress before K. is anywhere (the game can open on a
+  // choice), but only where the script is bound to put him somewhere before it ends.
+  // A save that claims otherwise would run the engine into an EXIT with no place to exit to.
+  if (state.at !== null && state.location === null && (state.stack.length > 0 || canEndNowhere(story, state.at))) {
+    state.at = null;
+    state.stack = [];
+  }
+  // With no conversation to resume, K. must at least be somewhere.
+  if (state.at === null && state.location === null) return null;
+  return { state, revised };
+}
+
+/**
+ * Whether the story, waiting at this choice, could reach an EXIT (or a RETURN
+ * with nothing to return to) without first passing a `move`. Walks every path
+ * the ops allow, whatever the conditions say.
+ */
+function canEndNowhere(story: Story, from: Position): boolean {
+  const visited = new Set<string>();
+  const todo: Position[] = [];
+  const reach = (node: Id, pc: number): void => {
+    const key = `${node}:${pc}`;
+    if (visited.has(key)) return;
+    visited.add(key);
+    todo.push({ node, pc });
+  };
+  reach(from.node, from.pc);
+  for (let at = todo.pop(); at !== undefined; at = todo.pop()) {
+    const { node, pc } = at;
+    const op = lookup(story.nodes, node)?.ops[pc];
+    // Running off a node or into one that does not exist is the script's bug, but it is not a safe ending either.
+    if (!op) return true;
+    switch (op.op) {
+      case 'line':
+        reach(node, pc + 1);
+        break;
+      case 'fx':
+        // Once K. has been moved somewhere, whatever follows has a place to end in.
+        if (op.fx.fx !== 'move' || lookup(story.locations, op.fx.location) === undefined) reach(node, pc + 1);
+        break;
+      case 'jf':
+        reach(node, pc + 1);
+        reach(node, op.to);
+        break;
+      case 'jmp':
+        reach(node, op.to);
+        break;
+      case 'choice':
+        reach(node, op.next);
+        for (const option of op.options) {
+          for (const to of [option.to, option.pass, option.fail]) if (to !== undefined) reach(node, to);
+        }
+        break;
+      case 'roll':
+        reach(node, op.pass);
+        reach(node, op.fail);
+        break;
+      case 'goto':
+        reach(op.node, 0);
+        break;
+      case 'exit':
+      case 'return':
+        return true;
+      case 'end':
+        break;
+    }
+  }
+  return false;
+}

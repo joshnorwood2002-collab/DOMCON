@@ -1,0 +1,279 @@
+// A small complete story used by the tests. It uses every construct of the
+// format once or more, and it can be played to either of its two endings.
+
+RULES
+  XP_PER_POINT: 50
+  MAX_RATING: 8
+  IDEA_SLOTS: 2
+  MAX_IDEA_SLOTS: 4
+  DROP_COST: 1
+  SECONDS_PER_LINE: 20
+  XP_PER_CHECK: 5
+  XP_PER_CHAPTER: 10
+  XP_PER_IDEA: 15
+  CUSTOM_POINTS: 6
+  CUSTOM_MIN: 1
+  CUSTOM_MAX: 5
+
+GROUP head "The Head"
+  ABOUT: What thinks.
+
+GROUP body "The Body"
+  ABOUT: What carries the head about.
+
+GROUP attic "The Attic"
+  ABOUT: What the proceedings grow in you.
+
+VOICE reason "Reason" IN head
+  ABOUT: Adds things up.
+
+VOICE pride "Pride" IN head
+  ABOUT: Knows your rank.
+
+VOICE lungs "Lungs" IN body
+  ABOUT: Breathes for you.
+
+VOICE accused "The Accused" IN attic LOCKED
+  ABOUT: Knows how things are done up here. Nobody taught it.
+  GROWS: leaves / 2
+
+VOICE doorkeeper "The Doorkeeper" IN attic LOCKED
+  ABOUT: Never says no. Says not now.
+  GROWS: doors_untried / 1
+
+METER breath "Breath" BASE 1 VOICE lungs
+  ABOUT: How much air you have left.
+  ZERO -> test.faint
+
+METER nerve "Nerve" BASE 3
+  ABOUT: How much more of this you can take.
+
+COUNTER defiance "Defiance" CONDUCT
+  ABOUT: How often you have told them no.
+
+COUNTER money "Kronen" PURSE
+  ABOUT: What is in your pocket.
+
+COUNTER visits
+  ABOUT: Times you have stopped to breathe. Bookkeeping only.
+
+COUNTER rank "Rank" CONDUCT
+  ABOUT: Times you have reminded somebody who you are.
+
+ITEM apple "An apple"
+  ABOUT: Bought yesterday. Yesterday was a different kind of day.
+  USE: heal breath 1
+
+ITEM badge "A clerk's badge"
+  ABOUT: It was on the floor. It makes you look as if you belong.
+  BONUS: pride +1, set wearing_badge
+
+IDEA all_a_joke "It Is All a Joke"
+  PROMPT: Suppose the whole thing is a joke your colleagues are playing.
+  MINUTES: 10
+  WHILE: reason -1
+  RESULT: It is not a joke. Jokes end.
+  AFTER: pride +1, nerve +1, set knows_no_joke
+
+CHARACTER clerk "The Clerk"
+  ROLE: Information
+  LOOK: build=slight head=bare dress=suit
+
+CHARACTER usher "The Usher"
+  ROLE: Door
+  LOOK: build=stout head=cap
+
+IDEA whole_life "An Account of My Whole Life"
+  PROMPT: Write everything down, from the beginning, and hand it in.
+  ENDLESS: yes
+  WHILE: reason +1, nerve -1
+
+TASK find_office "Find the office"
+  ABOUT: Somebody must know where it is.
+
+ENDING walked_out "Walked Out"
+  ABOUT: You left by the door you came in by.
+
+ENDING carried_out "Carried Out"
+  ABOUT: You left, but not on your own feet.
+
+CHAPTER one "The Corridor"
+  NUMBER: 1
+  WEEK: 2
+  DATE: A Sunday morning
+
+CHAPTER two "The Office"
+  NUMBER: 2
+  WEEK: 3
+  DATE: The same Sunday, later
+
+BUILD thinker "The Thinker"
+  ABOUT: More head than body.
+  RATINGS: reason 4, pride 3, lungs 2, accused 0, doorkeeper 0
+
+BUILD walker "The Walker"
+  ABOUT: More body than head.
+  RATINGS: reason 2, pride 2, lungs 5, accused 0, doorkeeper 0
+
+START -> test.begin
+
+LOCATION test.corridor "The corridor"
+  ART corridor_dim IF dark
+  ART corridor
+  ABOUT: A long corridor with benches down one side.
+  ENTER -> test.usher_calls IF talked_clerk
+  SPOT bench "The man on the bench" AS clerk -> test.clerk
+  SPOT floor "Something on the floor" -> test.badge ONCE IF !has(badge)
+  SPOT self "Stand and breathe" -> test.breathe
+  WAY door "The office door" -> test.office IF door_open
+
+LOCATION test.office "The office"
+  ART office
+  ABOUT: A low room. The air has been used before.
+  ENTER -> test.office_arrive
+  SPOT desk "The desk" -> test.desk
+  WAY door "Back to the corridor" -> test.corridor
+
+NODE test.begin
+  > chapter one
+  > move test.corridor
+  > clock 09:00
+  > add money 5
+  > give apple
+  > task find_office
+  NARRATOR: You have been told to come, and not told where.
+  IF before_walked_out
+    NARRATOR: You have been here before. The benches have not.
+  REASON [3]: Then the first question is where. Ask somebody who is sitting down.
+  LUNGS [<3]: Five flights. You counted them with your chest.
+  EXIT
+
+NODE test.clerk
+  IF seen(test.usher_calls)
+    CLERK: He has called you. I should go in if I were you.
+    EXIT
+  CLERK: Yes?
+  CHOICE
+    * "Where is the office?" ONCE
+      CLERK: Which office?
+      K: The one I was summoned to.
+      CLERK: Then it is that door. It is *always* that door.
+      > set talked_clerk
+      > xp 20
+      LOOP
+    * "Is this a joke?" ONCE IF !idea(all_a_joke) and !mulling(all_a_joke)
+      CLERK: I am not in a position to say.
+      > offer all_a_joke
+      LOOP
+    * CHECK pride 9 "I am not accustomed to waiting in corridors." TAG rank
+      MOD +1 IF wearing_badge "You are wearing a badge"
+      MOD -1 IF breath <= 1 "You are short of breath"
+      PASS
+        CLERK: No. I can see that.
+        FILE: The accused stated that he was not accustomed to waiting.
+        > add defiance 1
+        > set clerk_impressed
+        LOOP
+      FAIL
+        CLERK: Nobody is.
+        > hurt nerve 1
+        LOOP
+    * CHECK reason 12 [Read the notice on the wall behind him.] FINAL
+      PASS
+        NARRATOR: It is a list of names. Yours is on it, spelled correctly.
+        > xp 30
+        > raise reason 1
+      FAIL
+        NARRATOR: The print swims. You are sure it said something.
+      CLERK: Was there anything else?
+      LOOP
+    * [Go through the door behind him without being asked.] ONCE DOOR IF !door_open
+      NARRATOR: Nobody stops you. The door was never locked.
+      ACCUSED [1]: You see. One simply goes in. The others are still sitting.
+      > set door_open
+      > done find_office
+      > move test.office
+      EXIT
+    * "Should I write it all down?" ONCE
+      CLERK: Many do.
+      > offer whole_life
+      LOOP
+    * [Leave him to his bench.]
+      IF doors_untried >= 1
+        DOORKEEPER [1]: You did not try the door. I only mention it.
+      EXIT
+
+NODE test.badge
+  NARRATOR: A small enamel badge. Somebody will be missing it.
+  CHOICE
+    * [Pin it to your lapel.]
+      > give badge
+      PRIDE: Better. Now you are somebody's colleague.
+    * [Leave it where it is.]
+      NARRATOR: It stays on the floor, looking up.
+  EXIT
+
+NODE test.breathe
+  > add visits 1
+  ROLL lungs 8 "Get your breath back"
+    MOD -2 IF dark "The lamps have been turned down"
+    PASS
+      NARRATOR: The air goes in. It is not good air, but it goes in.
+      > heal breath 1
+    FAIL
+      NARRATOR: You breathe in and there is less of you than before.
+      > hurt breath 1
+  IF visits >= 3 and !dark
+    NARRATOR: Somebody turns the lamps down. Office hours, apparently.
+    > set dark
+    > sound lamp
+  EXIT
+
+NODE test.faint
+  NARRATOR: The corridor tilts. Two people you have never seen take you under the arms.
+  > add defiance -1
+  IF nerve <= 1
+    NARRATOR: They carry you to the stairs, and down them, and that is that.
+    END carried_out
+  > heal breath 2
+  > hurt nerve 1
+  NARRATOR: They set you on the bench and you are, more or less, yourself.
+  RETURN
+
+NODE test.usher_calls
+  USHER: K.? He will see you now. The door is open.
+  IF clerk_impressed
+    USHER: The clerk speaks well of you. That is unusual.
+  > set door_open
+  > done find_office
+  EXIT
+
+NODE test.office_arrive
+  > chapter two
+  > unset dark
+  NARRATOR: There is a desk. Nobody is at it.
+  EXIT
+
+NODE test.desk
+  NARRATOR: A file lies open on the desk. It is yours.
+  CHOICE
+    * [Read it.] ONCE
+      IF reason >= 4
+        NARRATOR: You read it. It describes this moment, including the reading.
+      ELIF knows_no_joke
+        NARRATOR: You read what you can. It is not a joke.
+      ELSE
+        NARRATOR: The handwriting defeats you.
+      LOOP
+    * [Eat the apple.] ONCE IF has(apple)
+      > take apple
+      > heal breath 1
+      NARRATOR: You eat it standing up, like a man with a train to catch.
+      LOOP
+    * "I am leaving."
+      NARRATOR: Nobody stops you. Nobody was ever going to.
+      IF leaves >= 1
+        FILE: The accused left of his own accord.
+      END walked_out
+    * [Step back from the desk.]
+      EXIT

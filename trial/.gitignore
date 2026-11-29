@@ -1,0 +1,4 @@
+# The owner's drawings: kept out of the public repository until they say otherwise.
+portraits/*.jpg
+portraits/*.png
+e2e/artifacts/

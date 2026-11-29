@@ -1,0 +1,730 @@
+// The seams between the game's parts.
+//
+//   story/   reads the script files (story/*.docket) and compiles them into the
+//            Story below. Knows nothing about play.
+//   engine/  plays a Story: holds the GameState, runs nodes, rolls checks,
+//            matures ideas, saves and loads. Knows nothing about the screen.
+//   art/     draws places, figures and portraits as SVG text. Pure functions.
+//   audio/   synthesises every sound at run time.
+//   ui/      the interface. Talks to the engine through Engine, to the art
+//            through Art and to the sound through AudioEngine, and never
+//            reaches into their files.
+//   main.ts  wires them together.
+//
+// The script format itself is described in docs/STORY-FORMAT.md. This file is
+// what that format compiles to and what everything else may rely on.
+
+/** Lowercase identifier: letters, digits, underscore. Nodes and locations use two parts joined by a dot. */
+export type Id = string;
+
+// ================================================================ the compiled story
+
+/** A condition, already parsed. Flags are true when set; numbers are true when above zero. */
+export type Expr =
+  | { readonly k: 'flag'; readonly id: Id }
+  | { readonly k: 'num'; readonly v: number }
+  /**
+   * The current value of a voice (effective rating), a meter or a counter, or
+   * one of the numbers the engine keeps by itself (`special`):
+   *   xp             familiarity earned so far
+   *   leaves         how many leaves the file has
+   *   doors_tried    "not now" options taken
+   *   doors_untried  "not now" options that were offered and never taken
+   *   week           the week of the year the current chapter falls in
+   */
+  | { readonly k: 'var'; readonly kind: 'voice' | 'meter' | 'counter' | 'special'; readonly id: Id }
+  | { readonly k: 'not'; readonly e: Expr }
+  | { readonly k: 'and'; readonly a: Expr; readonly b: Expr }
+  | { readonly k: 'or'; readonly a: Expr; readonly b: Expr }
+  | { readonly k: 'cmp'; readonly op: '<' | '<=' | '>' | '>=' | '==' | '!='; readonly a: Expr; readonly b: Expr }
+  /**
+   * seen(node)     the node has been entered at least once
+   * has(item)      the item is being carried
+   * idea(id)       the idea has matured and is held
+   * mulling(id)    the idea is being turned over right now
+   * task(id)       the task is open
+   * done(id)       the task has been completed
+   */
+  | { readonly k: 'call'; readonly fn: 'seen' | 'has' | 'idea' | 'mulling' | 'task' | 'done'; readonly arg: Id };
+
+/** Something a script line does to the game. One per `> ...` line. */
+export type Effect =
+  | { readonly fx: 'set'; readonly flag: Id }
+  | { readonly fx: 'unset'; readonly flag: Id }
+  /** Adds n (which may be negative) to a counter. Counters never go below zero. */
+  | { readonly fx: 'add'; readonly counter: Id; readonly n: number }
+  /** Lowers a meter by n (n is positive). At zero the meter's ZERO node interrupts, if it has one. */
+  | { readonly fx: 'hurt'; readonly meter: Id; readonly n: number }
+  /** Raises a meter by n, never above its maximum. */
+  | { readonly fx: 'heal'; readonly meter: Id; readonly n: number }
+  | { readonly fx: 'xp'; readonly n: number }
+  | { readonly fx: 'give'; readonly item: Id }
+  | { readonly fx: 'take'; readonly item: Id }
+  /** Makes an idea available to take up. No effect if it was already offered, taken up or held. */
+  | { readonly fx: 'offer'; readonly idea: Id }
+  | { readonly fx: 'task'; readonly task: Id }
+  | { readonly fx: 'done'; readonly task: Id }
+  /** Permanently changes a voice's base rating by n. */
+  | { readonly fx: 'raise'; readonly voice: Id; readonly n: number }
+  /** Changes where K. is, without ending the conversation. */
+  | { readonly fx: 'move'; readonly location: Id }
+  /** Begins a chapter: title card, new date, every idea being turned over matures, a checkpoint is taken. */
+  | { readonly fx: 'chapter'; readonly chapter: Id }
+  /** Sets the time of day, in minutes after midnight. */
+  | { readonly fx: 'clock'; readonly minutes: number }
+  | { readonly fx: 'sound'; readonly cue: Id };
+
+/** One conditional bonus or penalty on a check, shown to the player with its reason. */
+export interface CheckMod {
+  readonly n: number;
+  readonly cond: Expr;
+  readonly reason: string;
+}
+
+/** A dice check: two dice plus the voice's rating plus modifiers, against the difficulty. */
+export interface CheckDef {
+  /** Stable name for this check: `<node id>#<ordinal of the check within its node>`. */
+  readonly key: string;
+  readonly voice: Id;
+  readonly difficulty: number;
+  /** What is being attempted, as shown on the stamp. For a chosen check this is the option's label. */
+  readonly title: string;
+  readonly mods: readonly CheckMod[];
+}
+
+/** One entry of a CHOICE. `to`, `pass` and `fail` are indexes into the node's ops. */
+export interface OptionDef {
+  /** Stable name: `<node id>#<ordinal of the option within its node>`. Saves refer to options by this. */
+  readonly key: string;
+  readonly label: string;
+  /** False when K. says the label aloud (written in quotes), true when it is something he does (written in square brackets). */
+  readonly action: boolean;
+  /** The option is offered only while this holds. */
+  readonly cond?: Expr;
+  /** The option disappears once it has been picked. */
+  readonly once: boolean;
+  /**
+   * A door: the Doorkeeper marks the option "not now" and it is shown greyed,
+   * but it can be picked like any other. The game counts the doors that were
+   * offered and never tried.
+   */
+  readonly door: boolean;
+  /** A counter that goes up by one when the option is picked; its name is shown on the option as a tag (K.'s habits). */
+  readonly tag?: Id;
+  /** Plain options: where its body starts. */
+  readonly to?: number;
+  /** Check options: the check, whether it is final (one attempt ever), and where each outcome's body starts. */
+  readonly check?: CheckDef;
+  readonly final?: boolean;
+  readonly pass?: number;
+  readonly fail?: number;
+}
+
+/** Who a line belongs to. */
+export type Speaker =
+  | { readonly kind: 'narrator' }
+  /** The protagonist speaking outside a choice. */
+  | { readonly kind: 'k' }
+  | { readonly kind: 'character'; readonly id: Id }
+  | { readonly kind: 'voice'; readonly id: Id }
+  /** The Court's file noting something down. Every such line also adds a leaf to the file. */
+  | { readonly kind: 'file' };
+
+/**
+ * A node's body, flattened into a list of ops with jumps. The engine's place
+ * in the story is always (node id, index of the next op), which is what makes
+ * saving and resuming simple.
+ */
+export type Op =
+  /**
+   * A line of text. With a gate, the line is shown only when the voice's rating
+   * is at least `threshold` (or, when `below` is true, only when it is lower).
+   */
+  | { readonly op: 'line'; readonly who: Speaker; readonly text: string; readonly gate?: { readonly voice: Id; readonly threshold: number; readonly below: boolean } }
+  | { readonly op: 'fx'; readonly fx: Effect }
+  /** Jump to `to` when the condition is false; otherwise carry on with the next op. */
+  | { readonly op: 'jf'; readonly cond: Expr; readonly to: number }
+  | { readonly op: 'jmp'; readonly to: number }
+  /**
+   * Offer the options that are currently available and wait for the player.
+   * When none is available, carry on at `next` (the first op after the CHOICE
+   * block). LOOP inside an option compiles to a jmp back to this op.
+   */
+  | { readonly op: 'choice'; readonly options: readonly OptionDef[]; readonly next: number }
+  /** A check the player did not choose: rolled as soon as it is reached, every time. */
+  | { readonly op: 'roll'; readonly check: CheckDef; readonly pass: number; readonly fail: number }
+  | { readonly op: 'goto'; readonly node: Id }
+  /** Leave the conversation and return to looking around the current location. */
+  | { readonly op: 'exit' }
+  /** Resume whatever an interrupt (a meter reaching zero) cut into. With nothing to resume, behaves as exit. */
+  | { readonly op: 'return' }
+  | { readonly op: 'end'; readonly ending: Id };
+
+export interface SourceRef {
+  readonly file: string;
+  readonly line: number;
+}
+
+export interface NodeDef {
+  readonly id: Id;
+  readonly ops: readonly Op[];
+  readonly source: SourceRef;
+}
+
+export interface GroupDef {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+}
+
+export interface VoiceDef {
+  readonly id: Id;
+  readonly name: string;
+  readonly group: Id;
+  readonly about: string;
+  /** Points cannot be spent on a locked voice; it changes only through the story. */
+  readonly locked: boolean;
+  /**
+   * A voice that grows by itself: its rating gains one for every `per` of the
+   * named number (a counter, or one of the specials listed under Expr).
+   */
+  readonly grows?: { readonly kind: 'counter' | 'special'; readonly id: Id; readonly per: number };
+}
+
+export interface MeterDef {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+  /** Maximum = base + the effective rating of `voice` (when given) + modifiers from ideas and items; never below 1. */
+  readonly base: number;
+  readonly voice?: Id;
+  /** Node that interrupts when the meter reaches zero. */
+  readonly zero?: Id;
+}
+
+export interface CounterDef {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+  /**
+   * 'conduct' counters are the axes on which the game keeps account of how K.
+   * behaves, shown on the character sheet. 'purse' counters are shown at all
+   * times (money). 'hidden' counters are bookkeeping for the script.
+   */
+  readonly kind: 'conduct' | 'purse' | 'hidden';
+}
+
+/** A change an idea or an item makes for as long as it applies. */
+export type Modifier =
+  | { readonly m: 'voice'; readonly id: Id; readonly n: number }
+  /** Changes the meter's maximum. */
+  | { readonly m: 'meter'; readonly id: Id; readonly n: number }
+  /** The flag reads as set for as long as the modifier applies (it is not stored). */
+  | { readonly m: 'flag'; readonly id: Id };
+
+export interface ItemDef {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+  /** Applies for as long as the item is carried. */
+  readonly bonus: readonly Modifier[];
+  /** When present the item can be used from the file: these effects happen and one of it is used up. */
+  readonly use?: readonly Effect[];
+}
+
+export interface IdeaDef {
+  readonly id: Id;
+  readonly name: string;
+  /** Shown when the idea is offered and while it is being turned over. */
+  readonly prompt: string;
+  /** Minutes of game time it takes to mature. A chapter ending matures it at once. */
+  readonly minutes: number;
+  /** An endless idea never matures, whatever happens: only its `during` ever applies. */
+  readonly endless: boolean;
+  /** Applies while the idea is being turned over. */
+  readonly during: readonly Modifier[];
+  /** Shown when it matures. */
+  readonly result: string;
+  /** Applies from the moment it matures for as long as it is held. */
+  readonly after: readonly Modifier[];
+}
+
+/**
+ * How a person looks, as key=value pairs the art understands. The art module
+ * publishes the keys and values it accepts (Art.lookVocabulary) and ignores
+ * anything else, so a character with an empty look still draws.
+ */
+export type Look = Readonly<Record<string, string>>;
+
+export interface CharacterDef {
+  readonly id: Id;
+  readonly name: string;
+  /** A few words under the name: "Warder", "Your landlady". */
+  readonly role: string;
+  readonly look: Look;
+}
+
+export interface TaskDef {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+}
+
+export interface EndingDef {
+  readonly id: Id;
+  readonly name: string;
+  /** One or two sentences for the list of endings reached. Must not spoil how it is reached. */
+  readonly about: string;
+}
+
+export interface ChapterDef {
+  readonly id: Id;
+  readonly name: string;
+  /** Position in the story, from 1. */
+  readonly number: number;
+  /** The date line on the title card: "The morning of your thirtieth birthday". */
+  readonly date: string;
+  /** Week of the year-long trial the chapter falls in, 1 to 52. */
+  readonly week: number;
+}
+
+/** A ready-made starting character. */
+export interface BuildDef {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+  /** Starting rating for every voice. */
+  readonly ratings: Readonly<Record<Id, number>>;
+}
+
+/** Something in a location that can be looked at or spoken to. */
+export interface SpotDef {
+  /** Stable name: `<location id>#<ordinal>`. */
+  readonly key: string;
+  /** Where it sits in the picture: an anchor name of the location's art. */
+  readonly anchor: string;
+  readonly label: string;
+  /** When given, this character's figure is drawn standing at the anchor. */
+  readonly character?: Id;
+  readonly node: Id;
+  readonly cond?: Expr;
+  /** The spot disappears after it has been used once. */
+  readonly once: boolean;
+}
+
+/** A way out of a location into another. */
+export interface WayDef {
+  readonly key: string;
+  readonly anchor: string;
+  readonly label: string;
+  readonly to: Id;
+  readonly cond?: Expr;
+}
+
+export interface LocationDef {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+  /** Pictures for this place; the first whose condition holds (or which has none) is shown. */
+  readonly art: readonly { readonly id: Id; readonly cond?: Expr }[];
+  /**
+   * Conversations that start by themselves when K. arrives or is left to look
+   * around here. Each fires at most once in a game; the first whose condition
+   * holds wins.
+   */
+  readonly enter: readonly { readonly key: string; readonly node: Id; readonly cond?: Expr }[];
+  readonly spots: readonly SpotDef[];
+  readonly ways: readonly WayDef[];
+  readonly source: SourceRef;
+}
+
+/** Numbers the script may tune. */
+export interface Rules {
+  /** Familiarity (experience) needed for each point to spend on a voice. */
+  readonly xpPerPoint: number;
+  /** Familiarity the engine awards by itself: for each check attempted, each chapter begun and each idea matured. The script may award more. */
+  readonly xpPerCheck: number;
+  readonly xpPerChapter: number;
+  readonly xpPerIdea: number;
+  /** A voice's base rating can never be raised above this with points. */
+  readonly maxRating: number;
+  /** How many ideas can be turned over or held at once before a point must be spent on room for another. */
+  readonly ideaSlots: number;
+  readonly maxIdeaSlots: number;
+  /** Points it costs to let go of an idea that has matured. */
+  readonly dropCost: number;
+  /** Seconds of game time that pass for each line read. */
+  readonly secondsPerLine: number;
+  /** Points to share out among the groups when making a character by hand, and the limits for one group. */
+  readonly customPoints: number;
+  readonly customMin: number;
+  readonly customMax: number;
+}
+
+export interface Story {
+  /** Short hash of the compiled script. A save remembers it, so that it is never resumed mid-node against a rewritten script. */
+  readonly version: string;
+  readonly rules: Rules;
+  /** Every table is keyed by id and keeps the order of declaration, which is the order to show things in. */
+  readonly groups: Readonly<Record<Id, GroupDef>>;
+  readonly voices: Readonly<Record<Id, VoiceDef>>;
+  readonly meters: Readonly<Record<Id, MeterDef>>;
+  readonly counters: Readonly<Record<Id, CounterDef>>;
+  readonly items: Readonly<Record<Id, ItemDef>>;
+  readonly ideas: Readonly<Record<Id, IdeaDef>>;
+  readonly characters: Readonly<Record<Id, CharacterDef>>;
+  readonly tasks: Readonly<Record<Id, TaskDef>>;
+  readonly endings: Readonly<Record<Id, EndingDef>>;
+  readonly chapters: Readonly<Record<Id, ChapterDef>>;
+  readonly builds: Readonly<Record<Id, BuildDef>>;
+  readonly locations: Readonly<Record<Id, LocationDef>>;
+  readonly nodes: Readonly<Record<Id, NodeDef>>;
+  /** The node a new game begins in. */
+  readonly start: Id;
+}
+
+/** A problem found in the script. Errors stop the build; warnings do not. */
+export interface Diagnostic {
+  readonly severity: 'error' | 'warning';
+  readonly file: string;
+  readonly line: number;
+  readonly message: string;
+}
+
+// ================================================================ the game in progress
+
+export interface Position {
+  readonly node: Id;
+  /** Index of the next op to run. */
+  readonly pc: number;
+}
+
+export interface IdeaState {
+  status: 'offered' | 'mulling' | 'held';
+  /** Seconds of game time left until it matures; meaningful while mulling. */
+  left: number;
+}
+
+/** What the game remembers about a check the player chose. */
+export interface CheckMemory {
+  /** 'failed' on a final check is permanent. 'locked' is a failed retryable check waiting for better odds. */
+  status: 'passed' | 'failed' | 'locked';
+  /** Rating plus modifiers at the time of the failed attempt. A locked check reopens when the current total is higher. */
+  bonus: number;
+}
+
+/** The result of one roll. */
+export interface CheckResult {
+  readonly key: string;
+  readonly voice: Id;
+  readonly title: string;
+  readonly difficulty: number;
+  readonly dice: readonly [number, number];
+  /** The voice's effective rating at the time. */
+  readonly rating: number;
+  /** Only the modifiers that applied. */
+  readonly mods: readonly { readonly reason: string; readonly n: number }[];
+  /** dice + rating + modifiers. */
+  readonly total: number;
+  readonly success: boolean;
+  /** Two ones always fail and two sixes always succeed, whatever the numbers say. */
+  readonly critical: 'none' | 'ones' | 'sixes';
+  /** True when the check allowed one attempt only. */
+  readonly final: boolean;
+  /** True when the player did not choose it (a ROLL in the script). */
+  readonly forced: boolean;
+}
+
+/** Small things the interface tells the player about as they happen. */
+export type Notice =
+  | { readonly kind: 'meter'; readonly id: Id; readonly delta: number }
+  | { readonly kind: 'counter'; readonly id: Id; readonly delta: number }
+  | { readonly kind: 'item'; readonly id: Id; readonly gained: boolean }
+  | { readonly kind: 'xp'; readonly n: number }
+  /** A new point is ready to be spent on a voice. */
+  | { readonly kind: 'point' }
+  | { readonly kind: 'idea'; readonly id: Id; readonly what: 'offered' | 'matured' }
+  | { readonly kind: 'task'; readonly id: Id; readonly what: 'opened' | 'done' }
+  | { readonly kind: 'voice'; readonly id: Id; readonly delta: number };
+
+/** Everything that can appear on the record. Engine calls return these in the order they happened. */
+export type GameEvent =
+  | { readonly t: 'line'; readonly who: Speaker; readonly text: string; readonly gate?: { readonly voice: Id; readonly threshold: number; readonly below: boolean } }
+  /** The option the player picked, entered on the record as K.'s own words or deed. */
+  | { readonly t: 'echo'; readonly text: string; readonly action: boolean }
+  | { readonly t: 'check'; readonly result: CheckResult }
+  | { readonly t: 'notice'; readonly notice: Notice }
+  | { readonly t: 'chapter'; readonly id: Id }
+  /** K. is now somewhere else. */
+  | { readonly t: 'place'; readonly id: Id }
+  | { readonly t: 'sound'; readonly cue: Id }
+  | { readonly t: 'ending'; readonly id: Id };
+
+/** One leaf of the file. */
+export interface FileLeaf {
+  readonly text: string;
+  /** Chapter it was entered in. */
+  readonly chapter: Id | null;
+}
+
+export interface Tally {
+  lines: number;
+  checksPassed: number;
+  checksFailed: number;
+  /** Times a meter reached zero. */
+  collapses: number;
+}
+
+/**
+ * The whole game in progress. Plain data: it can be turned into JSON and back.
+ * Only the engine changes it.
+ */
+export interface GameState {
+  /** Story.version this state was last played against. */
+  story: string;
+  /** Endings reached in earlier games, as given when this one started. */
+  before: Id[];
+  /** State of the random-number generator, so that a game replays the same from the same save. */
+  rng: number;
+  /** Base rating per voice: the starting build, plus points spent, plus raises from the script. */
+  ratings: Record<Id, number>;
+  meters: Record<Id, number>;
+  counters: Record<Id, number>;
+  flags: Record<Id, true>;
+  items: Record<Id, number>;
+  ideas: Record<Id, IdeaState>;
+  /** Extra room for ideas bought with points. */
+  extraSlots: number;
+  tasks: Record<Id, 'open' | 'done'>;
+  /** Nodes entered at least once. */
+  seen: Record<Id, true>;
+  /** Option keys picked at least once. */
+  chosen: Record<string, true>;
+  checks: Record<string, CheckMemory>;
+  /** ENTER lines that have fired and ONCE spots that have been used, by key. */
+  fired: Record<string, true>;
+  /** Meters whose ZERO node is running; stops it interrupting itself. */
+  collapsing: Record<Id, true>;
+  /** The file: every line the Court has noted down, in order. */
+  file: FileLeaf[];
+  /** "Not now" options that have been offered, and those that were taken, by option key. */
+  doorsSeen: Record<string, true>;
+  doorsTried: Record<string, true>;
+  xp: number;
+  /** Points waiting to be spent. */
+  points: number;
+  chapter: Id | null;
+  location: Id | null;
+  /** Seconds after midnight. */
+  clock: number;
+  /** Where the story is waiting. Null while K. is free to look around. */
+  at: Position | null;
+  /** What to resume after an interrupt. */
+  stack: Position[];
+  ending: Id | null;
+  /** The tail of the record, kept so that a loaded game can show what was just said. */
+  record: GameEvent[];
+  tally: Tally;
+}
+
+// ================================================================ the engine, as the interface sees it
+
+/** A modifier on a check as shown before rolling: every one the script lists, with whether it applies now. */
+export interface ModView {
+  readonly reason: string;
+  readonly n: number;
+  readonly active: boolean;
+}
+
+export interface CheckView {
+  readonly voice: Id;
+  readonly difficulty: number;
+  /** Chance of success right now, 0 to 1, after the always-fail and always-succeed rolls. */
+  readonly chance: number;
+  readonly rating: number;
+  readonly mods: readonly ModView[];
+  readonly final: boolean;
+  /** A failed retryable check that has not reopened yet. Shown, but cannot be picked. */
+  readonly locked: boolean;
+}
+
+export interface OptionView {
+  readonly key: string;
+  readonly label: string;
+  readonly action: boolean;
+  /** Picked before in this game. */
+  readonly chosenBefore: boolean;
+  /** Marked "not now" by the Doorkeeper. It can still be picked. */
+  readonly door: boolean;
+  /** Counter id of the habit this option belongs to, when it has one. */
+  readonly tag?: Id;
+  readonly check?: CheckView;
+}
+
+export interface SpotView {
+  readonly key: string;
+  readonly anchor: string;
+  readonly label: string;
+  readonly character?: Id;
+  /** Used before in this game. */
+  readonly usedBefore: boolean;
+}
+
+export interface WayView {
+  readonly key: string;
+  readonly anchor: string;
+  readonly label: string;
+  readonly to: Id;
+}
+
+export interface PlaceView {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+  /** Art id to draw. */
+  readonly art: Id;
+  readonly spots: readonly SpotView[];
+  readonly ways: readonly WayView[];
+}
+
+/** What the game is waiting for. */
+export type View =
+  /** A character has not been made yet. */
+  | { readonly mode: 'unstarted' }
+  | { readonly mode: 'choice'; readonly options: readonly OptionView[]; readonly place: PlaceView | null }
+  | { readonly mode: 'explore'; readonly place: PlaceView }
+  | { readonly mode: 'ended'; readonly ending: Id };
+
+export interface RatingPart {
+  readonly reason: string;
+  readonly n: number;
+}
+
+/**
+ * How a new game starts. `seed` drives the dice. `before` lists the endings
+ * reached in earlier games on this device: for each, the flag
+ * `before_<ending id>` reads as set, so the script can remember (a second
+ * arrest, for instance).
+ */
+export interface NewGameBase {
+  readonly seed: number;
+  readonly before: readonly Id[];
+}
+
+/** The character is a ready-made build, or points shared out by hand. */
+export type NewGame =
+  | (NewGameBase & { readonly build: Id })
+  /**
+   * `groups` gives a rating to each group that can be chosen (every voice in
+   * it starts there; groups whose voices are all locked are left out and start
+   * at zero); `signature` is one voice that starts one higher.
+   */
+  | (NewGameBase & { readonly groups: Readonly<Record<Id, number>>; readonly signature: Id });
+
+export interface Engine {
+  readonly story: Story;
+  /** The live state. Read it freely; never write to it. */
+  readonly state: GameState;
+
+  /** Replaces the state with a fresh game and runs the opening until the player is needed. */
+  start(choice: NewGame): GameEvent[];
+  /** Replaces the state with a loaded one. Nothing runs; call view() next. */
+  load(state: GameState): void;
+  view(): View;
+
+  /** Picks an option of the current choice. Throws if the key is not among the options offered or the check is locked. */
+  choose(key: string): GameEvent[];
+  /** Uses a spot of the current place. Only while exploring. */
+  interact(key: string): GameEvent[];
+  /** Takes a way out of the current place. Only while exploring. */
+  travel(key: string): GameEvent[];
+
+  /** A voice's rating as checks use it, and what it is made of. */
+  rating(voice: Id): number;
+  ratingParts(voice: Id): RatingPart[];
+  meterMax(meter: Id): number;
+  /** Spends a point on a voice. Returns false when there is no point or the voice is at its ceiling. */
+  spendPoint(voice: Id): boolean;
+
+  ideaSlots(): { readonly used: number; readonly total: number };
+  /** Starts turning an offered idea over. False when there is no room. */
+  takeUpIdea(idea: Id): boolean;
+  /** Lets go of an idea. Dropping a matured one costs Rules.dropCost points; false when that cannot be paid. */
+  dropIdea(idea: Id): boolean;
+  /** Buys room for one more idea with a point. */
+  buyIdeaSlot(): boolean;
+
+  /** Uses an item that has a use. Only while exploring or at a choice. */
+  useItem(item: Id): GameEvent[];
+}
+
+/** Where saves are kept. Every call may fail quietly: the game must run without storage. */
+export interface SaveStore {
+  read(slot: string): string | null;
+  write(slot: string, text: string): boolean;
+  remove(slot: string): void;
+}
+
+// ================================================================ art
+
+export interface Anchor {
+  /** Position in the picture's own units: x 0 to 1000 left to right, y 0 to 600 top to bottom. */
+  readonly x: number;
+  readonly y: number;
+  /** Rough height in picture units of a standing adult at this spot, so that figures further back are smaller. */
+  readonly scale: number;
+}
+
+export interface FigureOnStage {
+  readonly anchor: string;
+  readonly look: Look;
+  /** Stable seed so the same person always looks the same. */
+  readonly seed: number;
+}
+
+/**
+ * Everything the art module offers. All functions are pure and return SVG
+ * markup as text; none touches the document, so the story validator can load
+ * this module under Node to check anchors and looks.
+ */
+export interface Art {
+  /** Every picture id with the names of its anchors. */
+  sceneAnchors(): Readonly<Record<Id, Readonly<Record<string, Anchor>>>>;
+  /** A complete <svg> element, viewBox 0 0 1000 600, for a place with the given people standing in it. */
+  scene(id: Id, figures: readonly FigureOnStage[]): string;
+  /** A complete square <svg> portrait (viewBox 0 0 200 200) for a character. */
+  portrait(look: Look, seed: number): string;
+  /** A small square <svg> emblem (viewBox 0 0 100 100) for a voice, a group or K. himself. */
+  emblem(id: Id): string;
+  /** The keys and values a Look may use, for the validator. */
+  lookVocabulary(): Readonly<Record<string, readonly string[]>>;
+}
+
+// ================================================================ sound
+
+export interface AudioEngine {
+  /** Browsers allow sound only after a tap or key press: call this from the first one. */
+  unlock(): void;
+  setVolume(music: number, effects: number): void;
+  /** Silences everything, for example while the tab is hidden. */
+  setSuspended(suspended: boolean): void;
+  /** Background sound for a place, by art id; null for silence. Changes cross-fade. */
+  setAmbience(id: Id | null): void;
+  /** A one-off sound named by the script (`> sound ...`) or by the interface. Unknown names are ignored. */
+  cue(id: Id): void;
+  /** The names cue() understands, for the validator. */
+  cues(): readonly string[];
+}
+
+// ================================================================ settings
+
+export interface Settings {
+  /** 0 to 1. */
+  musicVolume: number;
+  effectsVolume: number;
+  /** 'line' shows one line at a time and waits; 'all' shows everything up to the next choice at once. */
+  pace: 'line' | 'all';
+  /** Text size step: -1 small, 0 normal, 1 large, 2 larger. */
+  textSize: number;
+  reducedMotion: boolean;
+}

@@ -1,0 +1,281 @@
+# In the Matter of K. — how it looks and sounds
+
+Read [DESIGN.md](DESIGN.md) first. This page is the contract between the
+people who draw, the people who write, and the interface.
+
+## The idea: a ruled pocket notebook
+
+The whole game is one object: a small ruled notebook that is kept on K., and
+that somebody has been drawing in. The transcript is its pages. The places are
+sketched on its pages in ballpoint. The people are heads drawn in it.
+
+The model is the owner's own sketchbook: portraits in ballpoint, pencil and two
+coloured pencils on cream ruled paper, with blots. For the principal characters
+those drawings **are** the portraits (see `portraits/README.md`). Everything
+else is drawn by code, at run time, in the same hand. Nothing is drawn by an
+image model and no picture files are needed for the game to run.
+
+What the hand looks like, so that code can hold the pen the same way:
+
+- **Paper.** Cream, faintly ruled, rounded corners. The ruling shows through
+  light drawing and disappears under heavy hatching. Now and then a blot of
+  orange-red, a thumb smudge, a line that ran on past where it was meant to
+  stop.
+- **Line.** Ballpoint. No line is straight and no curve is clean. Every outline
+  is gone over two or three times, each pass a little off the last.
+- **Tone is hatching.** Nothing is filled flat. Light tone is one set of
+  parallel strokes, leaning the way a right hand leans; middle tone is crossed;
+  dark is a mass of scribble, as for hair or a black coat. Strokes run a little
+  past the edge of what they shade.
+- **Two colours and no more.** Violet for the skin of faces. Red for grounds,
+  auras, and whatever belongs to the Court. Lips are a dark red. All else is
+  black ballpoint or graphite.
+- **The halo.** Where a head stands against a hatched ground, a band of bare
+  paper is left around it.
+- **Heads.** Frontal or three-quarter, long-necked, heavy-browed; almond eyes
+  under dark lids; a long nose with the nostrils insisted on; a closed mouth.
+  They stare. They are a little like masks.
+- **Bodies.** Thin and long, in long coats, hatched; small dark heads; hands
+  drawn large.
+
+Rules for the renderer: seeded, so that a drawing is the same every time; no
+SVG filters; a plate is drawn once and kept; no more than about 4,000 strokes
+in a plate and 1,500 in a head; nothing animates except, where wanted, hands.
+
+## Colour
+
+| Name | Hex | Used for |
+|---|---|---|
+| paper | `#E9E1CF` | every page |
+| ruling | `#CFC7B4` | the ruled lines, hairlines |
+| ink | `#16130F` | ballpoint; all body text |
+| blue-black | `#1D2033` | a second pen, for variety in drawings |
+| graphite | `#4A4640` | pencil drawings; secondary text |
+| violet | `#6E63B5` | skin of faces in drawings |
+| deep violet | `#3B3470` | the voices' pencil (text) |
+| red | `#C8242B` | hatched grounds, the Court's colour in drawings |
+| stamp red | `#A32B1E` | stamps, the file's tick, anything red that is text |
+| maroon | `#5A1420` | lips |
+| blot | `#D9623A` | blots and stains |
+| gaslight | `#D9A441` | a lamp or a candle flame, sparingly |
+
+Text is always ink, deep violet or stamp red on paper, all of which pass 4.5:1.
+Nothing is told by colour alone: a voice has its name, a habit has its word, a
+door has its strike-through and its "Not now."
+
+**The inversion.** Ordinary places are light drawings on the page. The Court's
+places are pages scribbled nearly black, with the shapes left bare and red in
+the air. As the file passes each stage, one more ordinary place is drawn the
+Court's way from then on (the order: the corridor at the bank, the hall of the
+lodging, K.'s office, K.'s bedroom). Only the picture changes. The sheet the
+player reads stays paper for the whole game.
+
+## Type
+
+No fonts are downloaded.
+
+- Narration and speech: `"Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Noto Serif", "DejaVu Serif", Georgia, serif`.
+- The file, checks, forms: `"Courier Prime", "Courier New", Courier, "Nimbus Mono PS", "Liberation Mono", "DejaVu Sans Mono", monospace`.
+- Speaker names, headings, tabs: `"Franklin Gothic Medium", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif`, small capitals, lightly letter-spaced. Names must not wrap: size them to fit.
+- Voices: the serif, italic, deep violet.
+
+## The sheet
+
+One continuous ruled page that grows downward.
+
+- **Narration** is plain text.
+- **A character's line** has the name above it in small capitals and, when the
+  character has a portrait, a small card of it at the left (56 px wide on a
+  phone). Tapping the card shows it large. No dash, no quotation marks.
+- **K.'s own words** (the choice just picked) are set a little indented under
+  "K."; a thing he did is in italic.
+- **A voice** is a pencil note: deep violet italic, set in from the left behind
+  a violet rule, with the voice's name in small capitals and its group's mark.
+  On a wide screen it sits in the left margin beside the line it follows; if
+  that proves fragile, indent it in the column as on a phone.
+- **A file line** is typed (the monospace), with a red tick in the margin and
+  the word FILE. It is the only typed thing on the page.
+- **A check** is a strip of typed form: `APPLICATION` or `HEARING`, the voice,
+  the difficulty's name, then the two dice (K.'s is a pen-drawn square of paper
+  with ink pips; the Court's is a square scribbled black with paper pips), the
+  two totals, and a stamp struck at a slight angle in uneven red: GRANTED,
+  REFUSED or ADJOURNED. The slips (modifiers) are listed under it with their
+  reasons.
+- **A coincidence** is one sentence in graphite italic, with a small blot.
+- **Small notices** (Breath, Standing, a thing pocketed, a paragraph for the
+  Submission, a habit grown) are short graphite lines at the right.
+
+**Pace.** By default text arrives a line at a time and waits for a tap, a click
+on Continue, or Space/Enter. A setting shows everything up to the next choice
+at once. The newest line is always scrolled into view.
+
+**Choices** come at the end of the page, never pinned over it, as numbered
+paragraphs: §1, §2 … On a keyboard the number keys pick them.
+
+- A habit choice carries its word in a small pencilled box (RANK, HELPER,
+  HASTE, ORATION, AS REQUIRED) and is listed first.
+- A check carries one typed line under it: kind, voice, difficulty name, chance.
+  A locked Application is shown in graphite with "adjourned".
+- A door is printed in full-contrast ink, **struck through**, followed by
+  *Not now.* in the Doorkeeper's violet. It is a normal button.
+
+## Layout
+
+**Phone, upright** (design for 360 px wide first).
+
+- A thin top bar: the month and chapter; Breath and Standing as six pips each,
+  with their names; the file's spine with its leaf count.
+- The picture, full width (5:3). When the page is scrolled it folds down to a
+  64 px strip that can be tapped open again. While K. is looking around a
+  place it stays open, with numbered marks on the things that can be examined,
+  and the same things listed below as §-paragraphs.
+- The sheet.
+- A bottom strip of four tabs: **Sheet**, **File**, **Submission**,
+  **Calendar**. Nothing interactive on the right edge.
+
+**Wide screens** (900 px and up): three columns. Left, a margin for the
+voices' notes. Centre, the sheet (no wider than about 62 characters). Right,
+the picture, the card of whoever is speaking (tucked under a black elastic
+strap, as cards are kept in a pencil case), the meters and the file's spine.
+The four tabs sit above the sheet.
+
+**File tab.** The stage of the proceedings and the leaf count; the voices in
+their three groups with their ratings as pips, and a point to place when there
+is one; the three accounts of conduct as facing columns of small stamps, never
+numbers; the four habit tallies; doors offered and tried; and every leaf of
+the file so far, typed.
+
+**Submission tab.** The document. Inked paragraphs are typed; pencilled ones
+are in violet italic with what they are costing; ideas not yet taken up are
+slips at the foot with *Take up* (when one of the three pencil places is
+free). A line says how much remains to be written, which halves and never
+reaches nothing.
+
+**Calendar tab.** Twelve leaves, the ones gone torn off. What K. has to see
+to. What is in his pockets.
+
+**Cover.** The notebook shut: *In the Matter of K.*, the standing figure, and
+*Begin*, *Resume*, *Archive* (endings reached, the empty frame, the legends),
+*Settings*.
+
+**Chapter card.** A calendar leaf tears off; the chapter's name and date line.
+
+**The end.** The last picture, then the Reading: the file typed out leaf by
+leaf, then the three accounts, then *Close the file*.
+
+**Settings.** Text size (four steps), pace, sound and its volume, less motion,
+export and import of a save as text, and *Actual acquittal: destroy the file*
+(erases everything saved; asks twice).
+
+**Access.** Everything works from the keyboard. The sheet is a live region
+read in order. Every picture has its place's description as text. Stamps and
+dice do not move when less motion is asked for, by the setting or by the
+system.
+
+## Portraits
+
+A portrait is a card, three wide by four high.
+
+- If `portraits/<character id>.jpg` exists it is the portrait.
+- Otherwise the head is drawn by code from the character's `LOOK`.
+- K. has the standing thin man of the cover; without that drawing he is a
+  hatched bust with no face. He is the only one without a face.
+- Voices have no portraits. Each group has a small mark drawn in pen: the Bank
+  a ruled square, the Lodging a key, the Attic a gable.
+
+**The words a `LOOK` may use** (`key=value`, separated by spaces; all optional):
+
+| Key | Values |
+|---|---|
+| `build` | `slight` `medium` `stout` `tall` `bent` `small` |
+| `age` | `young` `middle` `old` |
+| `turn` | `front` `three_quarter` `profile` |
+| `hair` | `bald` `cropped` `short` `scribble` `long` `bun` `parted` |
+| `face` | `clean` `stubble` `moustache` `goatee` `full_beard` `long_beard` `whiskers` |
+| `head` | `bare` `bowler` `top_hat` `cap` `peaked_cap` `panama` `shawl` `kerchief` |
+| `dress` | `nightshirt` `suit` `travelling_suit` `frock_coat` `overcoat` `uniform` `dress` `apron` `blouse` `robe` `cassock` `leather` `smock` `dressing_gown` `rags` |
+| `prop` | `none` `cane` `notebook` `candle` `rod` `briefcase` `hat` `book` `lamp` `stocking` `tub` `handbag` `snuffbox` `papers` `crayon` `cigar` `tray` |
+| `pose` | `standing` `sitting` `bowed` `kneeling` `leaning` `arms_out` `carrying` `lying` |
+| `skin` | `paper` `violet` `blue` `graphite` |
+| `ground` | `none` `hatch` `red` `flames` |
+| `medium` | `pen` `pencil` `colour` |
+
+People who belong to the Court are drawn with red in the ground.
+
+## The pictures
+
+A picture ("plate") is a page of the notebook, 1000 units wide by 600 high,
+with a room sketched on it: one room, one door, one window, one light. Light is
+bare paper. At most four figures stand in a plate; a crowd is a hatched mass
+with a few heads.
+
+A plate has **anchors**: named places in it. The script puts things to examine
+and people to speak to at anchors, so these names are fixed. Anchors for
+standing people are given last in each list.
+
+| Plate | What is on the page | Anchors |
+|---|---|---|
+| `cover` | The notebook's cover | (none) |
+| `bedroom` | K.'s room in the morning: the bed, a washstand with an apple on it, a wardrobe, a desk; a window with the house opposite and somebody at a window there; the door | `bed` `washstand` `wardrobe` `desk` `window` `door` `chair` · `by_door` `middle` |
+| `bedroom_night` | The same room by lamplight | as `bedroom` |
+| `parlour` | Frau Grubach's living room: too much furniture, a small table at the open window, photographs, a door each side | `table` `window` `sofa` `cabinet` `door_bedroom` `door_hall` · `at_table` `by_window` `middle` |
+| `burstner` | Fräulein Bürstner's room: a night table pulled into the middle, the bed, photographs pinned on a mat, a white blouse on the window latch | `nighttable` `bed` `photographs` `window` `door` · `behind_table` `by_photographs` `middle` |
+| `hall` | The lodging's hall: five doors and a coat stand | `door_k` `door_burstner` `door_parlour` `door_dining` `front_door` `coatstand` · `middle` |
+| `dining_room` | A long narrow room, the table laid for Sunday, one window at the far end | `table` `window` `door` · `near_end` `far_end` |
+| `office` | K.'s office: a big desk with two telephones, a great window over the square, a door to the anteroom and one to the Deputy Director | `desk` `telephones` `drawer` `window` `door_anteroom` `door_deputy` `visitor_chair` · `at_desk` `by_window` `middle` |
+| `corridor` | The bank's corridor in the evening: doors, one with light under it, a window on the courtyard, two clerks at a copying press under a bulb, the stair head | `lumber_door` `window` `clerks` `stairs` · `middle` |
+| `lumber_room` | Court. Old forms, empty ink bottles, a candle on a shelf, a ceiling too low to stand under | `shelf` `candle` `forms` `threshold` · `left` `centre` `right` |
+| `street` | The suburb on a Sunday: tall tenements, windows full of people and bedding, a fruit barrow, a gateway | `gateway` `barrow` `windows` `shop_steps` · `middle` |
+| `stairwell` | A tenement stair: flights turning, children on the steps, doors standing open | `stairs_up` `stairs_down` `door_left` `door_right` `children` · `landing` |
+| `usher_room` | The room before the hall: a washtub, a wall clock, the door into the hall, and by the landing door a narrow wooden stair with a note pinned beside it | `tub` `clock` `door_hall` `door_landing` `attic_stair` `note` · `middle` |
+| `assembly` | Court. The hearing: a room packed to the walls in two halves, a gallery under the ceiling where people stoop, a low platform with a small table | `platform` `table` `aisle` `left_half` `right_half` `gallery` `door` · `at_table` `behind_table` `on_platform` |
+| `assembly_empty` | The same room a week later, empty: the table, some books on it, the platform's step, a window | `platform` `table` `books` `step` `window` `door` · `by_window` `middle` |
+| `offices` | Court. The attic corridor: benches down both sides, lattice partitions, rafters, washing, a hatch in the roof | `bench_left` `bench_right` `lattice` `opening` `hatch` `exit_door` · `near` `middle` `far` |
+| `sickroom` | Court. The advocate's bedroom: a big bed in the corner, one candle, a small table in the darkest corner | `bed` `candle` `corner_table` `door` · `in_bed` `at_bedside` `in_corner` `by_door` |
+| `study` | The advocate's study by moonlight: three tall windows, a heavy desk, a carved chest, a large portrait of a judge on a throne | `portrait` `desk` `chest` `windows` `carpet` `door` · `on_chest` `middle` |
+| `kitchen` | The advocate's kitchen: an enormous stove, one small lamp, an armchair, a little door | `stove` `lamp` `armchair` `maid_door` `door` · `at_stove` `in_armchair` `middle` |
+| `maids_room` | Court. No window: a narrow bed, a niche with a candle, ink and papers | `bed` `niche` `door` · `on_bed` |
+| `painter_stair` | A narrow stair without a turn, ending at a plank door with TITORELLI on it in red; girls on the steps | `door` `stair` `girls` `window` · `landing` |
+| `studio` | Court. The painter's attic: all wood, a bed against a second small door, an easel with a shirt over it, an iron stove, a pane that does not open | `easel` `bed` `back_door` `window` `stove` `door` `under_bed` · `on_chair` `on_bed` `middle` |
+| `nave` | Court. The cathedral: pillars, a tall candle on one, a far triangle of candles on the altar, benches, the great pulpit | `bench` `altar` `great_pulpit` `side_chapel` `pillar_candle` `doors` · `sexton` `middle` |
+| `altarpiece` | Court. A circle of pocket-lamp light on a painting: a knight in armour leaning on his sword | `knight` `picture` `balustrade` |
+| `side_pulpit` | Court. A small bare pulpit with its lamp and a vault too low to stand under; somebody below | `pulpit` `lamp` `stair` · `in_pulpit` `below` |
+| `square` | An empty square at night; a short flight of steps comes up out of a lane | `steps` `lamp` · `middle` `far` |
+| `bridge` | A bridge by moonlight; the river parts round an island of trees | `railing` `island` · `middle` `far_end` |
+| `quarry` | A small quarry: the cut wall, one loose stone, and beside it a house with a window on its top floor | `stone` `wall` `house` `window` · `left` `right` `at_stone` |
+| `calendar` | A tear-off calendar on a wall, and under it a desk with two columns of entries | `leaf` `columns` |
+| `desk` | A desk at night: a lamp, and the pages of the Submission | `pages` `lamp` · `at_desk` |
+| `tavern` | The regulars' table: a long table, hats on hooks, smoke | `table` `hooks` `door` · `head_of_table` |
+| `mother` | A room in a small town: a window, a chair, an old woman who does not see well | `chair` `window` `door` · `in_chair` `middle` |
+| `dream` | A churchyard: a fresh mound, two men holding a stone, an artist with a pencil | `mound` `stone` · `artist` |
+
+As Breath falls in a Court plate the hatching thickens and the ceiling comes
+down (the interface passes the art a number from 0 to 1).
+
+## Sound
+
+Everything is synthesised in the browser. It is off until the first tap, it
+has a mute, it stops when the page is hidden, and nothing is ever told by
+sound alone. Phone speakers do not reproduce much below 150 Hz: every sound
+must have audible upper partials.
+
+**Room tone** is chosen from the plate. Lodging: a quiet room, and through the
+wall, now and then, four notes on a muffled upright piano. Bank: a clock, far
+typewriters. Tenement: a Sunday street, voices, a worn gramophone. Court
+plates: close, warm air, low-passed, with a slow pulse that comes up as Breath
+goes down, so that Breath is heard before it is seen. Advocate: a gas flame
+hissing. Cathedral: a large stone hush, and a harmonium of detuned reeds. The
+last night: almost nothing.
+
+**Named sounds** the script may ask for with `> sound`:
+
+`knock` `bell` `door` `door_slam` `laugh` `spoon` `footsteps` `stairs` `crowd`
+`applause` `shriek` `gramophone` `telephone` `tram` `plate` `whip` `match`
+`rain` `harmonium` `piano` `clock` `window` `faint`
+
+and those the interface plays itself: `type` (a typewriter key, for file
+lines only), `pencil` (a voice's note), `page` (a calendar leaf), `stamp`,
+`dice`.
+
+The four notes on the piano are heard in the first chapter and again at the
+quarry.

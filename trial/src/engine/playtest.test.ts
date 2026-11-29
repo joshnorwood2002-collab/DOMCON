@@ -1,0 +1,102 @@
+// The command-line playtest: that its report says what a writer needs, that
+// its verdict follows the rules for the exit status, and that the command
+// itself runs against the fixture and refuses arguments it does not know.
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { formatReport, verdict } from '../../scripts/playtest.ts';
+import { sweep } from './bot.ts';
+import { choice, corridorStory, end, exit, fx, go, makeStory, opt, say } from './testkit.ts';
+
+const script = fileURLToPath(new URL('../../scripts/playtest.ts', import.meta.url));
+
+function run(...args: string[]): { status: number | null; out: string; err: string } {
+  const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+  return { status: result.status, out: result.stdout, err: result.stderr };
+}
+
+test('a healthy sweep passes, strictly or not', () => {
+  const report = sweep(corridorStory(), { runs: 300 });
+  assert.deepEqual(verdict(report, false), { ok: true, reasons: [] });
+  assert.deepEqual(verdict(report, true), { ok: true, reasons: [] });
+  const text = formatReport(corridorStory(), report, 'a test', false);
+  assert.match(text, /300 runs/);
+  assert.match(text, /finished 300, stuck 0, errors 0/);
+  assert.match(text, /walked_out\s+\d+\s+[\d.]+%/);
+  assert.match(text, /nodes: none/);
+});
+
+test('stuck runs and errors fail the playtest and are printed with the command that replays them', () => {
+  const story = makeStory({
+    endings: ['out'],
+    locations: { 'a.hall': { spots: ['a.desk'], ways: [{ to: 'b.cell', label: 'A side door' }] }, 'b.cell': { spots: ['b.wall'] } },
+    nodes: {
+      'a.begin': [fx('move a.hall'), exit()],
+      'a.desk': [choice(opt('Sign out', [end('out')]), opt('Open the trapdoor', [go('a.cellar')]), opt('Not yet', [exit()]))],
+      'b.wall': [say('It is a wall.'), exit()],
+    },
+  });
+  const report = sweep(story, { runs: 40 });
+  const result = verdict(report, false);
+  assert.equal(result.ok, false);
+  assert.equal(result.reasons.length, 2);
+  const text = formatReport(story, report, 'a test', false);
+  assert.match(text, /STUCK/);
+  assert.match(text, /ERRORS/);
+  const stuck = report.stuck[0];
+  assert.ok(stuck);
+  assert.ok(text.includes(`replay: node scripts/playtest.ts --seed ${stuck.seed} --policy ${stuck.policy} --build plain`));
+  assert.match(text, /a\.cellar/);
+});
+
+test('content never reached fails only a strict playtest, and is listed with where it is written', () => {
+  const story = makeStory({
+    endings: ['out', 'acquitted'],
+    locations: { 'a.hall': {} },
+    nodes: {
+      'a.begin': [fx('move a.hall'), go('a.desk')],
+      'a.desk': [choice(opt('Sign out', [end('out')]), opt('Produce the acquittal', [go('a.acquittal')], { if: 'acquitted' }))],
+      'a.acquittal': [end('acquitted')],
+    },
+  });
+  const report = sweep(story, { runs: 10 });
+  assert.equal(verdict(report, false).ok, true);
+  const strict = verdict(report, true);
+  assert.equal(strict.ok, false);
+  assert.deepEqual(strict.reasons, ['1 ending(s) never reached', '1 node(s) never entered']);
+  const text = formatReport(story, report, 'a test', false);
+  assert.match(text, /acquitted\s+0\s+0\.0%\s+NEVER REACHED/);
+  assert.match(text, /a\.acquittal {2}\(testkit:0\)/);
+  assert.match(text, /a\.desk#1 {2}"Produce the acquittal"/);
+});
+
+test('the command plays the fixture and exits 0', () => {
+  const result = run('--fixture', '--runs', '60');
+  assert.equal(result.status, 0, result.err);
+  assert.match(result.out, /Playtest of src\/story\/fixtures\/sample\.docket/);
+  assert.match(result.out, /60 runs/);
+  assert.match(result.out, /Healthy\./);
+});
+
+test('the command replays one run in full', () => {
+  const result = run('--fixture', '--seed', '3', '--policy', 'first');
+  assert.equal(result.status, 0, result.err);
+  assert.match(result.out, /Replaying seed 3, policy first/);
+  assert.match(result.out, /> start as thinker/);
+  assert.match(result.out, /The Clerk: Yes\?/);
+  assert.match(result.out, /THE END: Walked Out/);
+  assert.match(result.out, /reached the ending walked_out after \d+ steps/);
+  // The same seed prints the same game.
+  assert.equal(run('--fixture', '--seed', '3', '--policy', 'first').out, result.out);
+});
+
+test('the command refuses arguments it does not understand, with exit status 2', () => {
+  for (const args of [['--bogus'], ['--runs'], ['--runs', 'many'], ['--runs', '0'], ['--seed', '3'], ['--policy', 'explorer'], ['--seed', '3', '--policy', 'clever'], ['--fixture', '--seed', '3', '--policy', 'first', '--build', 'nobody']]) {
+    const result = run(...args);
+    assert.equal(result.status, 2, args.join(' '));
+    assert.match(result.err, /^playtest: /);
+    assert.equal(result.out, '');
+  }
+});
