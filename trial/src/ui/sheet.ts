@@ -96,6 +96,7 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
   let queue: Step[] = [];
   let pace: Settings['pace'] = 'line';
   let settledOwed = false;
+  let settling = false;
 
   function bringIntoView(from: HTMLElement | null): void {
     const view = root.clientHeight;
@@ -160,7 +161,10 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
     showFoot();
     if (queue.length === 0 && settledOwed) {
       settledOwed = false;
+      // Whatever is put at the foot now is brought into view below, together with what was just shown.
+      settling = true;
       hooks.onSettled();
+      settling = false;
     }
     bringIntoView(first);
   }
@@ -202,7 +206,7 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
       clear(footSlot);
       if (node) add(footSlot, node);
       showFoot();
-      if (node && queue.length === 0) bringIntoView((page.lastElementChild as HTMLElement | null) ?? node);
+      if (node && queue.length === 0 && !settling) bringIntoView((page.lastElementChild as HTMLElement | null) ?? node);
     },
     pending: () => queue.length > 0,
     advance: step,
@@ -212,7 +216,9 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
       showFoot();
       if (settledOwed) {
         settledOwed = false;
+        settling = true;
         hooks.onSettled();
+        settling = false;
       }
       bringIntoView(null);
     },

@@ -370,7 +370,6 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     } else {
       const nx = fx(0) - 0.04 + (quarter ? -0.1 : 0);
       curve([[nx, -0.1 + fy], [nx - 0.02, tipY - 0.3], [nx - 0.04, tipY - 0.02]], light);
-      for (const sd of [-1, 1]) curve([F(sd * 0.28, 0.3 + fy), F(sd * 0.62, 0.22 + fy), F(sd * 0.8, 0.4 + fy)], light);
       curve([F(-0.2, 1.2 + noseL * 0.6), F(0.2, 1.2 + noseL * 0.6)].map(([x, y]) => [x, y + fy] as XY), light);
       curve([F(-0.5, -0.8 + fy), F(0, -0.86 + fy), F(0.3, -0.8 + fy)], { ...light, passes: 1 });
     }

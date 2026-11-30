@@ -27,7 +27,8 @@
   /* How far the ruling is moved down so that a line of text sits on it. */
   --rule-shift: 2px;
   --gutter: 16px;
-  --card: 56px;
+  /* A portrait card on the sheet: three rules high and three wide by four high, which is 56 pixels at the usual size. */
+  --card: calc(var(--rule) * 2.25);
 }
 :root[data-text="-1"] { --text: 14.5px; --rule: 22px; }
 :root[data-text="1"] { --text: 18px; --rule: 28px; }
