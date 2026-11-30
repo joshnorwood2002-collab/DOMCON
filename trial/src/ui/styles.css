@@ -516,8 +516,7 @@ ol, ul { list-style: none; }
 /* The elastic that holds it shut. */
 .cover-strap {
   position: absolute; top: 0; bottom: 0; right: 17%; width: 15px;
-  background: repeating-linear-gradient(to right, var(--blue-black) 0 2px, #000 2px 3px);
-  box-shadow: 0 0 0 1px #000;
+  background: repeating-linear-gradient(to right, var(--blue-black) 0 2px, var(--ink) 2px 3px);
   pointer-events: none;
 }
 .cover-label {
@@ -555,7 +554,8 @@ ol, ul { list-style: none; }
   text-transform: uppercase;
   cursor: pointer;
 }
-.cover-button:hover { background: #fff8e6; }
+.cover-button:hover { background: var(--ruling); }
+.cover-button.later:hover { background: transparent; }
 .cover-button:focus-visible { outline-color: var(--gaslight); }
 .cover-button-note { display: block; font-size: 0.82em; letter-spacing: 0.08em; text-transform: none; color: var(--graphite); }
 .cover-button.later { background: transparent; color: var(--paper); border: 1px dashed var(--ruling); cursor: default; min-height: 36px; padding: 2px 14px; }
@@ -587,6 +587,8 @@ ol, ul { list-style: none; }
 @media (min-width: 620px) {
   .stage { padding: 14px 0; box-sizing: border-box; }
   .screen { border-radius: 12px 16px 14px 18px; }
+  /* The shut notebook is the colour of the desk it lies on: a pencil line round its edge. */
+  .cover { box-shadow: inset 0 0 0 1px var(--graphite); }
 }
 
 /* ---------------------------------------------------------------- less motion */

@@ -23,8 +23,8 @@ const bedroomAnchors = {
   wardrobe: spot(318, 300),
   desk: spot(150, 505),
   window: spot(622, 262),
-  door: spot(196, 330),
-  chair: spot(262, 520),
+  door: spot(152, 290),
+  chair: spot(398, 500),
   by_door: stand(300, 470, BEDROOM_HORIZON),
   middle: stand(548, 528, BEDROOM_HORIZON),
 };
@@ -104,7 +104,7 @@ export function drawBedroom(st: Stage, night: boolean): void {
     st.clear(sheet);
     pen.poly(sheet, true, { passes: 2, w: WIDTH.fine });
   } });
-  chair(st, [262, 556], { facing: 'left' });
+  chair(st, [398, 562], { facing: 'left' });
 
   if (night) lamp(st, [150, 388], { kind: 'table', halo: 100, size: 30, y: 592 });
 }
