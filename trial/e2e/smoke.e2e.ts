@@ -128,6 +128,29 @@ test('with storage that throws, the game still plays', async () => {
   await context.close();
 });
 
+test('a save made against an older script is resumed, and the page says the script was revised', async () => {
+  const { page, context, errors } = await openGame(harness, PHONE);
+  await begin(page);
+  await play(page, 12);
+  const leaves = await game<number>(page, 'g.state().file.length');
+  // The same save, as if it had been written by an earlier version of the script.
+  await page.evaluate(() => {
+    const saved = JSON.parse(window.localStorage.getItem('matter-of-k.save') ?? '{}') as { state: { story: string } };
+    saved.state.story = 'an-older-script';
+    window.localStorage.setItem('matter-of-k.save', JSON.stringify(saved));
+  });
+  await page.reload();
+  await ready(page);
+  await page.getByRole('button', { name: /^Resume/ }).click();
+  await page.locator('.sheet .page .e').first().waitFor();
+  assert.match(await sheetText(page), /The script has been revised/, 'one line says the script was revised');
+  assert.equal(await game<number>(page, 'g.state().file.length'), leaves, 'the file is as it was');
+  assert.equal(await game<string>(page, 'g.view().mode'), 'explore', 'K. is left looking around where he was');
+  await play(page, 6);
+  assert.deepEqual(errors, [], 'no console errors');
+  await context.close();
+});
+
 interface LastMove {
   /** The game as it stood before the move that ended it, as a save. */
   readonly save: string;

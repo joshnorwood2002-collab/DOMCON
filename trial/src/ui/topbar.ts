@@ -1,9 +1,11 @@
-// The thin bar across the top: the month and the chapter; Breath and
-// Standing as pips with their names; and the file's spine, which thickens
-// with every leaf, with its count and the stage the proceedings have reached.
+// The thin bar across the top (on a wide page, the foot of the right-hand
+// column): the month and the chapter; Breath and Standing as pips with their
+// names; the file's spine, which thickens with every leaf, with its count and
+// the stage the proceedings have reached; and the way into Settings.
 
 import type { Engine, Id } from '../contracts.ts';
-import { clear, el, fitText } from './dom.ts';
+import { clear, el, fitText, svgBox } from './dom.ts';
+import { settingsSvg } from './marks.ts';
 import { leavesText, monthText, stageName } from './words.ts';
 
 /** What the bar is showing. It follows the page, not the engine: a change appears when its line does. */
@@ -18,14 +20,15 @@ export interface TopBar {
   update(shown: Readonly<Shown>): void;
 }
 
-export function createTopBar(engine: Engine): TopBar {
+export function createTopBar(engine: Engine, onSettings: () => void): TopBar {
   const story = engine.story;
   const when = el('span', 'bar-when');
   const spine = el('span', { class: 'spine', aria: { hidden: 'true' } });
   const leaves = el('span', 'bar-leaves');
   const file = el('span', { class: 'bar-file', role: 'img' }, spine, leaves);
   const meters = el('div', 'bar-meters');
-  const root = el('header', 'topbar', when, el('div', 'bar-low', meters, file));
+  const settings = el('button', { class: 'bar-settings', type: 'button', aria: { label: 'Settings' }, onclick: onSettings }, svgBox(settingsSvg(), 'bar-settings-mark'));
+  const root = el('header', 'topbar', settings, el('div', 'bar-main', when, el('div', 'bar-low', meters, file)));
 
   return {
     root,

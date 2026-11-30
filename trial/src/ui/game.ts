@@ -1,5 +1,8 @@
 // The notebook open: the top bar, the picture, the sheet and the four tabs,
-// and the play between them. Every move the player makes goes through `run`:
+// and the play between them. On a phone they are stacked; on a wide page the
+// stylesheet lays the same pieces out in columns (the sheet with its margin,
+// and at the right the picture, the strap with the speaker's card, the meters
+// and the spine). Every move the player makes goes through `run`:
 // the engine is called, the game is saved, and what happened is handed to the
 // sheet to be shown a line at a time. The bar and the picture follow the page
 // rather than the engine, so that a change appears when its line does.
@@ -9,14 +12,16 @@ import { button, clear, el } from './dom.ts';
 import { optionList, placeEntries, placeList } from './choices.ts';
 import type { Numbered, PlaceEntry } from './choices.ts';
 import type { EntryContext } from './entries.ts';
+import { accountsBlock } from './conduct.ts';
 import { calendarPanel, filePanel, submissionPanel } from './panels.ts';
-import type { PanelActions } from './panels.ts';
+import type { PanelActions, PanelMemory } from './panels.ts';
 import { createPicture } from './picture.ts';
 import type { Portraits } from './portraits.ts';
 import { startReading } from './reading.ts';
 import type { Reading } from './reading.ts';
 import { createSheet } from './sheet.ts';
 import type { Sound } from './sound.ts';
+import { createStrap } from './strap.ts';
 import { createTopBar } from './topbar.ts';
 import type { Shown } from './topbar.ts';
 import { closeness, isInverted } from './words.ts';
@@ -31,6 +36,8 @@ export interface GameDeps {
   save(): void;
   /** The player has closed the file of a finished game. */
   onClosed(ending: Id): void;
+  /** The player asked for the Settings page. */
+  onSettings(): void;
 }
 
 export interface GameScreen {
@@ -41,6 +48,8 @@ export interface GameScreen {
   resume(note: string): void;
   /** A key was pressed while this screen was showing. Returns true when it was used. */
   key(event: KeyboardEvent): boolean;
+  /** The settings were changed: take up the new pace, and fit the names to the new size of type. */
+  settingsChanged(): void;
 }
 
 type TabName = 'sheet' | 'file' | 'submission' | 'calendar';
@@ -60,21 +69,43 @@ export function createGameScreen(deps: GameDeps): GameScreen {
   const ctx: EntryContext = { story, art, portraits: deps.portraits };
 
   const shown: Shown = { chapter: null, meters: {}, leaves: 0 };
-  const topbar = createTopBar(engine);
+  const topbar = createTopBar(engine, deps.onSettings);
   const picture = createPicture(art);
+  const strap = createStrap(deps.portraits);
   const sheet = createSheet(ctx, { onEvent, onSettled });
   sheet.setPace(deps.settings.pace);
+  const memory: PanelMemory = { made: new Set() };
 
-  const sheetView = el('section', { class: 'view view-sheet', id: 'tab-sheet', role: 'tabpanel', aria: { label: 'Sheet' } }, picture.root, sheet.root);
+  const side = el('div', 'side', topbar.root, picture.root, strap.root);
+  const sheetView = el('section', { class: 'view view-sheet', id: 'tab-sheet', role: 'tabpanel', aria: { labelledby: 'tabname-sheet' } }, sheet.root);
   const panelView = el('section', { class: 'view view-panel', id: 'tab-panel', role: 'tabpanel', hidden: true });
+  // Reachable from the keyboard, so that the arrow keys can scroll it.
+  panelView.tabIndex = 0;
   const tabButtons = new Map<TabName, HTMLButtonElement>();
   const tabStrip = el('nav', { class: 'tabs', role: 'tablist', aria: { label: 'The notebook' } });
-  for (const tab of TABS) {
-    const b = el('button', { class: 'tab', type: 'button', role: 'tab', onclick: () => selectTab(tab.name) }, el('span', { class: 'tab-label', text: tab.label }), el('span', { class: 'tab-mark', hidden: true }));
-    tabButtons.set(tab.name, b);
+  for (const item of TABS) {
+    const b = el(
+      'button',
+      { class: 'tab', id: `tabname-${item.name}`, type: 'button', role: 'tab', onclick: () => selectTab(item.name) },
+      el('span', { class: 'tab-label', text: item.label }),
+      el('span', { class: 'tab-mark', hidden: true }),
+    );
+    tabButtons.set(item.name, b);
     tabStrip.appendChild(b);
   }
-  const root = el('main', 'screen game', topbar.root, sheetView, panelView, tabStrip);
+  // The arrow keys go from tab to tab, as in any strip of tabs.
+  tabStrip.addEventListener('keydown', (event) => {
+    const at = TABS.findIndex((item) => item.name === tab);
+    const to =
+      event.key === 'ArrowRight' ? (at + 1) % TABS.length : event.key === 'ArrowLeft' ? (at + TABS.length - 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : -1;
+    const next = TABS[to];
+    if (!next) return;
+    event.preventDefault();
+    event.stopPropagation();
+    selectTab(next.name);
+    tabButtons.get(next.name)?.focus();
+  });
+  const root = el('main', 'screen game', side, tabStrip, sheetView, panelView);
 
   let tab: TabName = 'sheet';
   let numbered: Numbered | null = null;
@@ -144,6 +175,7 @@ export function createGameScreen(deps: GameDeps): GameScreen {
   function onEvent(event: GameEvent): void {
     switch (event.t) {
       case 'line':
+        if (event.who.kind === 'character') strap.show(event.who.id);
         if (event.who.kind === 'file') {
           shown.leaves++;
           topbar.update(shown);
@@ -162,7 +194,10 @@ export function createGameScreen(deps: GameDeps): GameScreen {
         sound.cue('page');
         break;
       case 'place':
+        strap.show(null);
         showPlace(event.id);
+        // Open, and held open through the scrolling that brings this very line into view: a new place is looked at first.
+        picture.open();
         break;
       case 'sound':
         sound.cue(event.cue);
@@ -273,6 +308,19 @@ export function createGameScreen(deps: GameDeps): GameScreen {
     selectTab('sheet');
     rewind(events);
     sheet.play(events);
+    keepFocus();
+  }
+
+  /**
+   * The thing that was pressed (a choice, a mark, a button on a tab) is gone
+   * from the page: the focus goes to the sheet, where Space and Enter bring
+   * the next line and Tab leads to whatever now stands at its foot.
+   */
+  function keepFocus(): void {
+    if (!root.isConnected) return;
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at !== document.body && root.contains(at) && at.getClientRects().length > 0) return;
+    sheet.root.focus({ preventScroll: true });
   }
 
   // ------------------------------------------------------------ the end
@@ -288,7 +336,8 @@ export function createGameScreen(deps: GameDeps): GameScreen {
   function beginReading(): void {
     if (end !== 'named') return;
     end = 'reading';
-    sheet.setFoot(null);
+    // The typing can be skipped: by this button, by a tap on the page, by Space or Enter.
+    sheet.setFoot(button('continue skip-reading', 'Skip the typing', () => reading?.skip()));
     reading = startReading({
       sheet,
       leaves: engine.state.file,
@@ -296,10 +345,14 @@ export function createGameScreen(deps: GameDeps): GameScreen {
       onDone: () => {
         end = 'read';
         reading = null;
+        // After the file, the three accounts, as the file keeps them.
+        sheet.append(el('div', 'e end-accounts', el('h3', { class: 'e-place', text: 'The accounts' }), accountsBlock(story, engine.state)));
         const ending = engine.state.ending;
         sheet.setFoot(button('continue close-file', 'Close the file', () => ending !== null && deps.onClosed(ending)));
+        keepFocus();
       },
     });
+    keepFocus();
   }
 
   // ------------------------------------------------------------ the tabs
@@ -333,6 +386,7 @@ export function createGameScreen(deps: GameDeps): GameScreen {
     useItem(item) {
       run(() => engine.useItem(item));
     },
+    redraw: renderPanel,
   };
 
   /** Something was changed from a tab: save it, and let everything that shows a number catch up. */
@@ -348,10 +402,22 @@ export function createGameScreen(deps: GameDeps): GameScreen {
 
   function renderPanel(): void {
     if (tab === 'sheet') return;
+    // The button that was pressed is about to be built again: remember which it was, so that the focus can go back to it.
+    const at = document.activeElement instanceof HTMLElement && panelView.contains(document.activeElement) ? document.activeElement : null;
+    const holder = at?.closest<HTMLElement>('[data-voice], [data-idea], [data-item]') ?? null;
+    const where = holder ? (['voice', 'idea', 'item'] as const).map((key) => (holder.dataset[key] !== undefined ? `[data-${key}="${holder.dataset[key]}"]` : '')).join('') : '';
+    const kind = at?.className ?? '';
+
     const scroll = panelView.scrollTop;
     clear(panelView);
-    panelView.appendChild(tab === 'file' ? filePanel(ctx, engine, actions) : tab === 'submission' ? submissionPanel(engine, actions) : calendarPanel(engine, actions));
+    panelView.appendChild(tab === 'file' ? filePanel(ctx, engine, actions, memory) : tab === 'submission' ? submissionPanel(engine, actions) : calendarPanel(engine, actions));
     panelView.scrollTop = scroll;
+
+    if (at) {
+      const again = where ? panelView.querySelector<HTMLElement>(where) : null;
+      const target = (again ? (Array.from(again.querySelectorAll('button')).find((b) => b.className === kind) ?? again.querySelector('button')) : null) ?? panelView;
+      target.focus({ preventScroll: true });
+    }
   }
 
   function selectTab(next: TabName): void {
@@ -361,11 +427,15 @@ export function createGameScreen(deps: GameDeps): GameScreen {
       b.classList.toggle('current', name === tab);
       b.setAttribute('aria-selected', name === tab ? 'true' : 'false');
       b.setAttribute('aria-controls', name === 'sheet' ? 'tab-sheet' : 'tab-panel');
+      // One stop for the Tab key in the strip; the arrow keys do the rest.
+      b.tabIndex = name === tab ? 0 : -1;
     }
+    root.classList.toggle('on-panel', tab !== 'sheet');
     sheetView.hidden = tab !== 'sheet';
     panelView.hidden = tab === 'sheet';
     if (tab !== 'sheet') {
-      panelView.setAttribute('aria-label', TABS.find((t) => t.name === tab)?.label ?? '');
+      panelView.setAttribute('aria-labelledby', `tabname-${tab}`);
+      if (changed) clear(panelView);
       renderPanel();
       if (changed) panelView.scrollTop = 0;
     } else {
@@ -386,6 +456,13 @@ export function createGameScreen(deps: GameDeps): GameScreen {
     resume(note) {
       sheet.restore(engine.state.record);
       sheet.note(note);
+      // Whoever spoke last in the place K. is in has their card under the strap again.
+      let speaker: Id | null = null;
+      for (const event of engine.state.record) {
+        if (event.t === 'place') speaker = null;
+        else if (event.t === 'line' && event.who.kind === 'character') speaker = event.who.id;
+      }
+      strap.show(speaker);
       sync();
       showWaiting();
       sheet.root.scrollTop = sheet.root.scrollHeight;
@@ -410,6 +487,10 @@ export function createGameScreen(deps: GameDeps): GameScreen {
         return true;
       }
       return false;
+    },
+    settingsChanged() {
+      sheet.setPace(deps.settings.pace);
+      topbar.update(shown);
     },
   };
 }

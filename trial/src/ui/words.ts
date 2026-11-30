@@ -114,17 +114,34 @@ export function modifierText(story: Story, modifier: Modifier): string | null {
   }
 }
 
+const FRACTIONS = ['half', 'quarter', 'eighth', 'sixteenth', 'thirty-second', 'sixty-fourth'];
+
 /** How much of the Submission remains to be written: it halves with every paragraph in ink and never reaches nothing. */
 export function remainingText(inked: number): string {
   if (inked <= 0) return 'All of it remains to be written.';
-  if (inked === 1) return 'One half remains to be written.';
-  if (inked === 2) return 'One quarter remains to be written.';
+  const fraction = FRACTIONS[inked - 1];
+  if (fraction !== undefined) return `One ${fraction} remains to be written.`;
   const parts = 2 ** Math.min(inked, 30);
   return `One part in ${parts.toLocaleString('en-GB')} remains to be written.`;
 }
 
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const TEENS = ['thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+
+/** A small count in words ("no", "one" ... "ninety-nine"); figures beyond that. */
 export function countWord(n: number): string {
-  return NUMBER_WORDS[n] ?? String(n);
+  const small = NUMBER_WORDS[n];
+  if (small !== undefined) return small;
+  if (!Number.isInteger(n) || n < 0 || n > 99) return String(n);
+  if (n < 20) return TEENS[n - 13] ?? String(n);
+  const tens = TENS[Math.floor(n / 10)] ?? '';
+  return n % 10 === 0 ? tens : `${tens}-${NUMBER_WORDS[n % 10] ?? ''}`;
+}
+
+/** The same, to begin a sentence with. */
+export function CountWord(n: number): string {
+  const word = countWord(n);
+  return word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 // ---------------------------------------------------------------- the picture's mood

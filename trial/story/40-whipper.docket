@@ -1,51 +1,311 @@
-// STAND-IN for the chapter "whipper". The real chapter replaces this whole file.
+// Chapter 4: The Whipper. The bank's corridor on two evenings, and the
+// lumber-room off it, which is the Court's and holds its moment. Nothing is
+// shown: a door, a line of light under it, one sound.
+//
+// Reads: clause_warders, no_complaint, clause_inspector, clause_clerks,
+// gave_linen, paid_for_breakfast; innocence_inked, joke_inked, seasick_inked.
+// Sets: offered_bribe_whipper, offered_self, shut_the_door, said_only_a_dog,
+// opened_again. Offers: whippers_arithmetic.
 
-LOCATION whipper.standin "A place still to be written"
+LOCATION whipper.corridor "The corridor"
   ART corridor
-  ABOUT: Nothing is here yet.
-  SPOT window "Nothing yet" -> whipper.standin_look
+  ABOUT: The bank after hours. Doors down one side, a window on the courtyard, one bulb over the copying press, the stair head.
+  SPOT lumber_door "The door with light under it" -> whipper.door
+  SPOT window "The window on the courtyard" -> whipper.window
+  SPOT clerks "The servants at the copying press" -> whipper.press
+  SPOT stairs "The stairs" -> whipper.stairs
+
+LOCATION whipper.lumber_room "The lumber-room"
+  ART lumber_room
+  ABOUT: Old forms, empty ink bottles, a candle on a shelf. Nobody in it can stand upright.
+  SPOT centre "The man in leather" AS whipper -> whipper.hub
+  SPOT left "Franz" AS franz -> whipper.hub
+  SPOT right "Willem" AS willem -> whipper.hub
+
+LOCATION whipper.corridor_again "The corridor, the next evening"
+  ART corridor
+  ABOUT: The same doors, the same bulb, the same two backs at the copying press. There is light under one door.
+  SPOT lumber_door "The door with light under it" -> whipper.again
+  SPOT window "The window on the courtyard" -> whipper.window_again
+  SPOT clerks "The servants at the copying press" -> whipper.press_again
+  SPOT stairs "The stairs" -> whipper.stairs_again
+
+// ---------------------------------------------------------------- the corridor
 
 NODE whipper.begin
   > chapter whipper
-  > move whipper.standin
-  NARRATOR: (The chapter "whipper" is still to be written.)
-  IF paid_for_breakfast
-    NARRATOR: (stand-in: paid_for_breakfast is set)
-  IF gave_linen
-    NARRATOR: (stand-in: gave_linen is set)
-  IF clause_warders
-    NARRATOR: (stand-in: clause_warders is set)
-  IF clause_inspector
-    NARRATOR: (stand-in: clause_inspector is set)
-  IF clause_clerks
-    NARRATOR: (stand-in: clause_clerks is set)
-  IF no_complaint
-    NARRATOR: (stand-in: no_complaint is set)
-  CHOICE
-    * [stand-in: offered_bribe_whipper] ONCE
-      > set offered_bribe_whipper
-      LOOP
-    * [stand-in: offered_self] ONCE
-      > set offered_self
-      LOOP
-    * [stand-in: shut_the_door] ONCE
-      > set shut_the_door
-      LOOP
-    * [stand-in: said_only_a_dog] ONCE
-      > set said_only_a_dog
-      LOOP
-    * [stand-in: opened_again] ONCE
-      > set opened_again
-      LOOP
-    * [stand-in: add regard 2] ONCE
-      > add regard 2
-      LOOP
-    * [stand-in: hurt standing 2] ONCE
-      > hurt standing 2
-      LOOP
-    * [stand-in: go on]
-      -> interim.four
-
-NODE whipper.standin_look
-  NARRATOR: (Nothing yet.)
+  > move whipper.corridor
+  NARRATOR: A few evenings later K. left his office last, as he mostly did. In the corridor only two servants were still at work, at the copying press under its one bulb.
+  APPOINTMENT [2]: Twenty past nine. The regulars' table sat down at nine. Nothing that is left on this floor is on your list.
+  NARRATOR: Behind one of the doors somebody sighed. It was a door he had passed every day for years and had taken, without ever opening it, for a lumber-room. There was light under it.
   EXIT
+
+NODE whipper.window
+  NARRATOR: The window gave on the courtyard: a handcart with its shafts in the air, the porter's shutter, the lamp over the gate.
+  IF !joke_inked
+    WINDOW: By the gate a young woman is standing under the lamp. She has been there since the counters closed. She is looking up at this floor, window by window.
+  EXIT
+
+NODE whipper.press
+  NARRATOR: The two servants were taking copies of the day's letters, one turning the screw, one laying the damp sheets. With K. beside them they worked more carefully, and no faster.
+  PROCURIST [3]: Two servants, on your floor, in your hours. Ask them. It is what they are kept for.
+  CHOICE
+    * CHECK procurist 3 "I am the senior clerk on this floor. What is kept behind that door?" TAG rank
+      MOD +2 IF standing >= 4 "They are servants of the bank, and he is its senior clerk"
+      PASS
+        SERVANT: Forms that have gone out of use, sir, and the empty ink bottles. Nobody has asked for the key in my time. I do not believe it locks.
+        NARRATOR: He said it readily and went on turning. Whatever was sighing in there, the bank had it down as stationery.
+      FAIL
+        SERVANT: That one, sir? It is entered under your department. The Deputy Director had it looked up last month, when he was asking what room there was to spare.
+        NARRATOR: So it was K.'s room. He had not known that he had one, or that anybody was counting them.
+      LOOP
+    * "You are kept late. Is anybody waiting for you?" ONCE
+      SERVANT: The copies must be dry before we may go, sir. My wife keeps the soup hot. She is used to the bank.
+      > add regard 1
+      LOOP
+    * [Let them work.]
+      EXIT
+
+NODE whipper.stairs
+  NARRATOR: The stairs went down to the hall, the porter and the street. K. had a foot on the first step when the sigh came again, and it was not a thing a senior clerk leaves on his floor overnight.
+  STAIR [3]: That way is down. I have nothing to tell you about down. The door is on this landing.
+  EXIT
+
+NODE whipper.door
+  NARRATOR: A narrow door without a plate. The sighing came from low down behind it, as from people who could not straighten up.
+  CHOICE
+    * CHECK ledger 3 [Listen first, and count them.]
+      PASS
+        NARRATOR: Three. Two were sighing, turn and turn about, and a third breathed evenly through his nose, like a man waiting for a signature.
+        LEDGER [2]: Three men in a cupboard that is entered as stationery. Carry that forward.
+        > set whipper_counted
+      FAIL
+        NARRATOR: He could not bring it to a number. What he found instead was that he knew one of the sighs, and that it put him in mind, for no reason he could give, of a spoon going round a honey jar.
+        > sound spoon
+      LOOP
+    * [Open it.]
+      -> whipper.inside
+    * [Not yet.]
+      EXIT
+
+// ---------------------------------------------------------------- the lumber-room
+// whipper.inside is entered on both evenings and reads the same on both.
+
+NODE whipper.inside
+  > move whipper.lumber_room
+  NARRATOR: It was a lumber-room. Bundles of old forms lay just inside the threshold, and empty earthenware ink bottles, on their sides. Under a ceiling too low for any of them stood three men, stooping, by the light of a candle stuck on a shelf.
+  NARRATOR: One wore dark leather that left his neck and arms bare, and held a rod. The other two were the warders Franz and Willem, in the same close black suits, which did not look practical in here.
+  FRANZ: Sir!
+  IF whipper_evening_two
+    -> whipper.same
+  -> whipper.reason
+
+NODE whipper.reason
+  IF seasick_inked
+    NARRATOR: The air was the attics' air, here, on his own floor. He took it as one learns to at sea, a little at a time.
+  ELSE
+    NARRATOR: The air was the attics' air, here, on his own floor, and somebody had breathed it first.
+    > hurt breath 1
+  IF clause_warders
+    FRANZ: We are to be whipped, sir, because you complained of us to the Examining Magistrate.
+    K: I made no complaint. I said what happened in my room.
+    WILLEM: It was heard as one, sir. We are told it was very well received. That is how it came to be acted on.
+  ELIF no_complaint
+    WILLEM: We are to be whipped, sir, because you did not complain of us. The Magistrate asked whether you had any complaint to make, and you made none. So our report of your arrest had nothing to be checked against, and a report that cannot be checked is taken to be false.
+  ELIF clause_inspector
+    WILLEM: We are to be whipped, sir, because you complained of the Inspector. An inspector is not whipped; nothing is provided for it. So it was looked up who had stood under him that morning.
+  ELIF clause_clerks
+    WILLEM: We are to be whipped, sir, because you complained that three clerks were fetched from your bank. It was looked up who fetched them. We did, sir, on foot, and before breakfast.
+  ELSE
+    WILLEM: We are to be whipped, sir, because of something you said to the Examining Magistrate. We have not been told what. It came down until it reached somebody with nobody under him.
+  IF gave_linen
+    FRANZ: And the linen, sir, which you gave us to keep, of your own accord. Tell him so. It is entered as taken.
+  IF paid_for_breakfast
+    WILLEM: And the second breakfast, which you paid for yourself. He says there ought to have been change.
+  NARRATOR: The man in leather let them finish. He had the patience of a cashier at five minutes to the hour.
+  WHIPPER: It is all quite just, sir, and it cannot be helped. I have never found out which of the two they mind more.
+  FILE: The accused was informed of the grounds of a punishment. It was not his.
+  LEDGER [3]: Two men, one rod, and your name on the voucher. It has been posted to the lowest account that could not refuse it. Carry that forward.
+  > offer whippers_arithmetic
+  -> whipper.hub
+
+NODE whipper.hub
+  NARRATOR: The Whipper waited with the rod held low, like a man kept from his work by a caller of some standing.
+  INTERCESSOR [3]: The one with the rod is the one to oblige. He is badly paid; they all are. You have your wallet on you.
+  CHOICE
+    * CHECK plea 5 "It is not these two who are guilty. It is the organisation. It is the high officials." FINAL TAG oration
+      MOD +2 IF standing >= 0 "He has an audience, and it cannot leave"
+      MOD +1 IF whipper_counted "He knew how many there were before he opened the door"
+      MOD -1 IF offered_bribe_whipper "He has just had his wallet out"
+      PASS
+        NARRATOR: It went well. He set out, clause by clause, where the guilt lay, and three stooping men heard him as a counter hears the Director.
+        WHIPPER: That is well put, sir. If it were a high judge standing here I should hardly ask to be paid. But they do not come down so far, and these two have.
+        PLEA [3]: All three agreed with you, the two who are to be whipped most warmly. A speech that convinces the men it cannot save is still a convincing speech.
+        FILE: The accused stated that the guilt lay with the organisation. Those present agreed.
+      FAIL
+        NARRATOR: He had got as far as the high officials when Willem began to shake his head at him, quickly, like a man signalling across a counter.
+        WHIPPER: Now you have complained of them as well, sir, and before three witnesses. Who do you suppose that will come down to?
+        FILE: The accused made a further complaint, against officials of high rank. It was noted for attribution.
+      > set whipper_oration_owed
+      LOOP
+    * CHECK intercessor 5 [Take out your wallet.] FINAL
+      MOD -2 IF whipper_oration_owed "He has just said where the guilt lies"
+      PASS
+        NARRATOR: The Whipper looked at the wallet for as long as it would have taken to count what was in it.
+        WHIPPER: I take no bribes, sir. And if I took this one you would report me as you reported them, and then there would be four of us in here and no room to lift an arm.
+      FAIL
+        NARRATOR: It was the end of the month. The wallet opened on two notes and a tram ticket, and the Whipper bent over it with real sympathy.
+        WHIPPER: Put it away, sir. I take no bribes. I am badly paid, but not so badly as that.
+      FILE: The accused produced his wallet. No use was made of it.
+      > set offered_bribe_whipper
+      > add use 1
+      > unset whipper_oration_owed
+      LOOP
+    * "And you two. What becomes of you after this?" ONCE
+      WILLEM: Nothing, sir. That is the whole of it. A warder who is never complained of may be made a whipper in time. We had prospects. And the linen has always gone to the warders; it is all there is besides the wage.
+      WHIPPER: He would never have made a whipper. Look at him. He got fat on the breakfasts of the arrested.
+      > add regard 1
+      LOOP
+    * [Take off your coat and offer yourself in their place. It will cost you standing.] DOOR IF breath > 2
+      DOORKEEPER: Not now. Nobody has said that an accused man may not be whipped for his warders. Nobody has done it either. I should wait to see whether it is usual.
+      NARRATOR: K. laid his coat over a bundle of forms and stood, as far as the ceiling let him, between the rod and the two men. The senior clerk of the bank, in his shirtsleeves, in a cupboard, heard himself say that he was at the gentleman's disposal.
+      WHIPPER: You, sir? No. I am sorry; I can see that it is meant. An accused man is not to be touched while his proceedings last. Afterwards it is another matter, and another man's.
+      NARRATOR: Franz and Willem looked at K. with a politeness they had not shown at his arrest. Then he began to put his coat on again, under that ceiling, which could not be done quickly, and all three waited.
+      FILE: The accused offered himself in the place of two warders. The offer lay outside the Whipper's competence and is entered for completeness.
+      > set offered_self
+      > add regard 2
+      -> whipper.franz
+    * [Leave the room.] IF breath <= 2
+      NARRATOR: The candle had acquired a second flame. K. felt behind him for the door frame and the corridor's air, and was caught by the sleeve.
+      -> whipper.franz
+    * "What is required of me here?" TAG as_required IF !innocence_inked
+      WHIPPER: Of you, sir? Only that you shut the door. Most gentlemen do it sooner.
+      -> whipper.franz
+    * [Say nothing more.] IF innocence_inked
+      -> whipper.franz
+  -> whipper.franz
+
+NODE whipper.franz
+  NARRATOR: Franz had hold of K.'s arm with both hands.
+  FRANZ: Then get me off, sir, only me. Willem is older, he has been whipped before and knows how it goes. And my fiancée is waiting at the gate. She thinks I have been kept late.
+  WHIPPER: I am waiting no longer.
+  NARRATOR: K. turned his head to the corridor, where the press had stopped.
+  > sound whip
+  NARRATOR: There was one sound, short, like a ledger shut. What Franz did then was not a word, and it went the whole length of the corridor.
+  ROLL twenty_hands 3 "Shut the door on it"
+    MOD -2 IF whipper_oration_owed "He is still listening to his own speech"
+    PASS
+      TWENTY_HANDS: You have shut the door. You had to push Franz off your arm to do it, and he has fallen. I mention it so that you know.
+      > sound door_slam
+      FILE: The accused shut the door.
+      > set shut_the_door
+    FAIL
+      NARRATOR: His hand was on the door and did nothing. It was the Whipper who put him out, not roughly, with the hand that did not hold the rod, and drew the door shut between them from inside.
+      WHIPPER: The draught, sir.
+      FILE: The door was shut. The accused was present.
+  -> whipper.servants
+
+// ---------------------------------------------------------------- the corridor, after
+
+NODE whipper.servants
+  > move whipper.corridor
+  NARRATOR: The corridor was as it had been, except that both servants had left the press and were coming, not fast, the one in front still holding a damp sheet.
+  IF offered_self
+    NARRATOR: K. got his other arm into his coat.
+  SERVANT: Did something happen, sir?
+  CHOICE
+    * CHECK nightshirt 3 "It was only a dog howling in the yard." FINAL
+      PASS
+        NARRATOR: They looked at the window, as people do when a dog is mentioned. Then, since he stayed where he was, they went back to the press.
+      FAIL
+        SERVANT: There is no dog in the yard, sir.
+        NARRATOR: K. said that then one had got in. The servant said very good, sir, and both went back to the press, where the one who had not spoken looked round twice: at K., not at the door.
+        > set whipper_dog_doubted
+      FILE: The accused attributed the noise to a dog in the yard. No dog is kept at the bank.
+      > set said_only_a_dog
+    * [Say nothing. Let them look at you.]
+      NARRATOR: They looked. K. looked at the light under the door, which had not changed. After a while it seemed to occur to them that the copies were waiting, and they went back to the press, the first few steps backwards.
+      NIGHTSHIRT [2]: Two servants have seen the senior clerk stand in front of a cupboard and say nothing. It will be in the porter's lodge by morning.
+      FILE: The accused gave no explanation. None was formally required.
+  -> whipper.after
+
+NODE whipper.after
+  NARRATOR: He went to the window and stood looking down into the yard until his breathing was a clerk's again. Behind him there was no further sound. Down by the gate, under the lamp, a young woman was waiting.
+  IF offered_self
+    NARRATOR: He told himself that he had done what could be done, and more: he had offered himself. It had been refused, as he had known it would be. He could not now establish whether he had known it before he offered.
+  ELSE
+    NARRATOR: He told himself that he could not have done more. He might, it was true, have offered himself in their place, and the man would certainly have refused. It was a comfort to be certain of that.
+  BREAKFAST [3]: You have eaten nothing since one. Nothing that was said in there will sound the same after soup.
+  CHOICE
+    * [Go down by the gate and tell her not to wait.]
+      NARRATOR: She was younger than he had thought, in a hat chosen for the evening. K. said that Franz had been kept and would be some time. She thanked him, asked whether the gentleman was from the bank, and stayed exactly where she was.
+      FILE: The accused spoke to a person waiting at the gate. Nothing is known against her.
+      > add regard 1
+    * [Go home by the side door.]
+      NARRATOR: The side door let him out into another street, where nobody was waiting for anybody.
+  -> whipper.next_evening
+
+// ---------------------------------------------------------------- the next evening
+
+NODE whipper.next_evening
+  > set whipper_evening_two
+  > move whipper.corridor_again
+  NARRATOR: All the next day the warders would not leave his head, and he worked badly.
+  IF offered_self
+    NARRATOR: By noon it was known on two floors that the senior clerk had been met at night outside a lumber-room with one arm in his coat.
+    > hurt standing 2
+  IF whipper_dog_doubted
+    NARRATOR: The porter had been asked about a dog, and had asked others.
+    > hurt standing 1
+  NARRATOR: He stayed late to make it up, and came out into the corridor at the same hour, to the same bulb and the same two backs at the press. There was light under the door.
+  EXIT
+
+NODE whipper.window_again
+  NARRATOR: The yard, the handcart, the lamp over the gate.
+  WINDOW: By the gate a young woman is standing under the lamp. She has been there since the counters closed.
+  EXIT
+
+NODE whipper.press_again
+  IF said_only_a_dog
+    SERVANT: We looked for the dog this morning, sir. The porter says the bank has never had one. He has put a dish down by the gate, in case.
+  ELSE
+    NARRATOR: The servants bent to the press as he came near, and found a great deal to do with a single sheet.
+  EXIT
+
+NODE whipper.stairs_again
+  NARRATOR: The stair head, and beyond it the hall, the porter, the street. To reach it one passed the door.
+  CHOICE
+    * [Go down, past the door, without turning your head.] TAG haste
+      NARRATOR: He went past it with his eyes on the stair head, at the pace of a man with a table waiting for him. Passing, he heard a sigh. He could have sworn that it was the same one, if one swore to sighs.
+      APPOINTMENT [3]: Nine twenty-one. You have saved the evening. The matter behind the door is closed, since the door is.
+      FILE: The accused passed the door without opening it.
+      -> whipper.clear_out
+    * [Not yet.]
+      EXIT
+
+NODE whipper.again
+  NARRATOR: He stood before it as one stands before one's own front door on finding it ajar. It was not ajar.
+  ACCUSED [2]: A door of theirs is not opened twice, I have heard. Also, that it must be. A man on a bench had both from the same usher. It is therefore established.
+  CHOICE
+    * [Open it.]
+      > set opened_again
+      -> whipper.inside
+    * [Leave it shut.]
+      EXIT
+
+NODE whipper.same
+  NARRATOR: Nothing had moved. The candle had burned no lower. The warders had only now turned to him, and Franz had only now drawn breath to say why they were there.
+  > move whipper.corridor_again
+  > sound door_slam
+  NARRATOR: K. slammed the door and beat on it with both fists, as if that shut it better.
+  TWENTY_HANDS [3]: You have struck the door six times. It was shut after the first.
+  FILE: The accused opened the door a second time. Nothing was found to have changed.
+  -> whipper.clear_out
+
+NODE whipper.clear_out
+  NARRATOR: He turned and went to the press. The servants straightened up, and he heard himself speak in a voice that was not a senior clerk's.
+  K: Clear the lumber-room out. We are drowning in dirt.
+  SERVANT: Tomorrow, sir. First thing.
+  NARRATOR: They were willing. K. nodded. It was too late in the evening to make them begin now, as for a moment he had meant to.
+  FILE: The accused ordered a lumber-room of the bank to be cleared. The order could not be carried out, the room being in use.
+  -> interim.four

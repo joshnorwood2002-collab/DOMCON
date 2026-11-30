@@ -1,7 +1,8 @@
 /* The one stylesheet: a ruled pocket notebook. Colours and type are those of
-   docs/LOOK.md, as custom properties. Designed at 360 pixels wide first; a wide
-   screen shows the same page, centred. Everything keeps to the ruling: one
-   line of text is one rule (--rule) high, and gaps are whole rules. */
+   docs/LOOK.md, as custom properties. Designed at 360 pixels wide first; from
+   900 pixels the open notebook is laid out in three columns (see the end of
+   this file). Everything keeps to the ruling: one line of text is one rule
+   (--rule) high, and gaps are whole rules. */
 
 :root {
   --paper: #E9E1CF;
@@ -46,11 +47,14 @@ body {
   text-size-adjust: 100%;
   overflow: hidden;
 }
-#app { position: relative; overflow: hidden; color-scheme: light; }
+/* manipulation: a second quick tap is a second tap, not a zoom. */
+#app { position: relative; overflow: hidden; color-scheme: light; touch-action: manipulation; }
 .stage { height: 100%; display: flex; justify-content: center; }
 
-button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
-button:focus-visible, .sheet:focus-visible { outline: 2px solid var(--deep-violet); outline-offset: 2px; }
+button, input, textarea { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, .dialog:focus-visible { outline: 2px solid var(--deep-violet); outline-offset: 2px; }
+/* The scrolling pages show their focus inside their own edge, where it cannot be clipped. */
+.sheet:focus-visible, .view-panel:focus-visible, .sheet-dialog:focus-visible { outline: 2px solid var(--deep-violet); outline-offset: -3px; }
 p, h1, h2, h3, h4, ol, ul { margin: 0; padding: 0; font-weight: inherit; font-size: inherit; }
 ol, ul { list-style: none; }
 [hidden] { display: none !important; }
@@ -90,9 +94,19 @@ ol, ul { list-style: none; }
   container-type: size;
 }
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* On a phone the pieces are stacked: the bar, the picture, the page, the tabs. The
+   side column of the wide page does not exist here; its contents take their places. */
+.side { display: contents; }
+.topbar { order: 0; }
+.picture { order: 1; }
+.view { order: 2; }
+.tabs { order: 3; }
+.strap { display: none; }
+/* On the File, the Submission and the Calendar the picture makes way. */
+.game.on-panel .picture { display: none; }
 
 /* Ruled paper that scrolls with what is written on it. */
-.sheet, .view-panel {
+.sheet, .view-panel, .sheet-dialog {
   /* Positioned, so that anything placed absolutely on the page scrolls with the page. */
   position: relative;
   background-color: var(--paper);
@@ -109,15 +123,33 @@ ol, ul { list-style: none; }
 
 .topbar {
   flex: none;
-  padding: 5px var(--gutter) 6px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 6px;
+  align-items: center;
+  padding: 5px var(--gutter) 6px 6px;
   padding-top: calc(5px + env(safe-area-inset-top, 0px));
   border-bottom: 1px solid var(--ink);
   font-family: var(--sans);
-  font-size: 10.5px;
-  line-height: 15px;
+  /* Small, and a little larger with the larger sizes of text. */
+  font-size: clamp(10.5px, calc(var(--text) * 0.66), 12.5px);
+  line-height: 1.43;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.bar-settings {
+  width: 44px; height: 44px;
+  padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.bar-settings:hover { background: rgba(207, 199, 180, 0.55); }
+.bar-settings-mark { display: block; width: 24px; height: 24px; }
+.bar-settings-mark svg { display: block; width: 100%; height: 100%; }
+.bar-main { min-width: 0; }
 .bar-when { display: block; white-space: nowrap; overflow: hidden; }
 /* Breath and Standing, then the file: on one line where there is room, on two where there is not. */
 .bar-low { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; }
@@ -129,7 +161,7 @@ ol, ul { list-style: none; }
   border-left: 3px solid var(--stamp-red);
   background: repeating-linear-gradient(to right, var(--paper) 0 1.2px, var(--graphite) 1.2px 1.75px);
 }
-.bar-meters { display: flex; gap: 16px; margin-right: auto; }
+.bar-meters { display: flex; flex-wrap: wrap; column-gap: 16px; margin-right: auto; }
 .meter { display: inline-flex; align-items: center; gap: 6px; }
 .pips { display: inline-flex; gap: 3px; align-items: center; }
 .pip { width: 7px; height: 7px; border-radius: 50%; border: 1.2px solid var(--ink); box-sizing: border-box; }
@@ -161,11 +193,21 @@ ol, ul { list-style: none; }
 .plate-drawing svg { display: block; width: 100%; height: 100%; }
 .picture.folded .plate-marks { display: none; }
 .picture-open { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; background: transparent; border: 0; padding: 0; cursor: pointer; }
+/* A mark is a place to put a thumb, 44 pixels across; the numbered dot drawn in it is smaller. */
 .mark {
   position: absolute;
-  width: 26px; height: 26px;
-  margin: -13px 0 0 -13px;
+  width: 44px; height: 44px;
+  margin: -22px 0 0 -22px;
   padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.mark-dot {
+  display: block;
+  box-sizing: border-box;
+  width: 26px; height: 26px;
   border: 1.6px solid var(--ink);
   border-radius: 50% 46% 52% 48%;
   background: var(--paper);
@@ -174,13 +216,12 @@ ol, ul { list-style: none; }
   font-size: 13px;
   line-height: 22px;
   text-align: center;
-  cursor: pointer;
   box-shadow: 1.5px 1.5px 0 var(--ink);
 }
-/* A bigger place to put a thumb than the mark that is drawn. */
-.mark::after { content: ""; position: absolute; top: -9px; right: -9px; bottom: -9px; left: -9px; }
-.mark.way { border-radius: 4px 6px 3px 5px; }
-.mark.before { border-style: dashed; box-shadow: none; }
+.mark.way .mark-dot { border-radius: 4px 6px 3px 5px; }
+.mark.before .mark-dot { border-style: dashed; box-shadow: none; }
+.mark:focus-visible { outline: none; }
+.mark:focus-visible .mark-dot { outline: 2px solid var(--deep-violet); outline-offset: 2px; }
 
 /* ---------------------------------------------------------------- the sheet */
 
@@ -485,9 +526,10 @@ ol, ul { list-style: none; }
 .paragraph-cost { color: var(--graphite); font-size: 0.86em; font-style: italic; }
 .task-list.done .task-name { text-decoration: line-through; color: var(--graphite); }
 .small-button {
-  min-height: calc(var(--rule) * 1.6);
-  margin-top: calc(var(--rule) * 0.2);
-  margin-bottom: calc(var(--rule) * 0.2);
+  /* Never smaller than a thumb, and with its margins two rules high at the usual size of text. */
+  min-height: 44px;
+  margin-top: 3px;
+  margin-bottom: 3px;
   padding: 0 12px;
   background: transparent;
   border: 1.2px solid var(--ink);
@@ -555,22 +597,45 @@ ol, ul { list-style: none; }
   cursor: pointer;
 }
 .cover-button:hover { background: var(--ruling); }
-.cover-button.later:hover { background: transparent; }
 .cover-button:focus-visible { outline-color: var(--gaslight); }
 .cover-button-note { display: block; font-size: 0.82em; letter-spacing: 0.08em; text-transform: none; color: var(--graphite); }
-.cover-button.later { background: transparent; color: var(--paper); border: 1px dashed var(--ruling); cursor: default; min-height: 36px; padding: 2px 14px; }
-.cover-button.later .cover-button-note { display: inline; margin-left: 8px; color: var(--ruling); font-style: italic; }
+.cover-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cover-button.lesser { background: transparent; color: var(--paper); border: 1px solid var(--ruling); padding: 6px 4px; }
+.cover-button.lesser:hover { background: rgba(233, 225, 207, 0.14); }
 .cover-version { flex: none; font-family: var(--sans); font-size: 10px; letter-spacing: 0.14em; color: var(--ruling); line-height: 14px; }
 
-/* ---------------------------------------------------------------- a portrait, large */
+/* ---------------------------------------------------------------- dialogs */
 
-.lightbox {
-  position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 20;
+.dialog-surround {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 30;
   display: flex; align-items: center; justify-content: center;
   background: rgba(22, 19, 15, 0.86);
-  color: var(--paper);
 }
-.lightbox-inner { width: min(78%, 330px); text-align: center; }
+/* Settings and the Archive: a page of the notebook laid over the rest. */
+.sheet-dialog {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 560px;
+  height: 100%;
+  overflow-y: auto;
+  padding: 0 var(--gutter) calc(var(--rule) * 2);
+  padding-bottom: calc(var(--rule) * 2 + env(safe-area-inset-bottom, 0px));
+  color: var(--ink);
+}
+.dialog-head {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 calc(var(--gutter) * -1) calc(var(--rule) - 1px);
+  padding: 0 var(--gutter);
+  padding-top: env(safe-area-inset-top, 0px);
+  min-height: calc(var(--rule) * 2);
+  background: var(--paper);
+  border-bottom: 1px solid var(--ink);
+}
+.dialog-head .panel-head { line-height: calc(var(--rule) * 2); }
+
+/* A portrait, large. */
+.lightbox { width: min(78%, 330px); text-align: center; color: var(--paper); cursor: pointer; }
 .card-large { width: 100%; height: auto; aspect-ratio: 3 / 4; transform: rotate(-1deg); border: 0; border-radius: 8px; cursor: default; margin-bottom: 14px; }
 .lightbox-name { font-size: 0.86em; }
 .lightbox-role { font-style: italic; color: var(--ruling); }
@@ -580,15 +645,301 @@ ol, ul { list-style: none; }
   border: 1px solid var(--ruling); border-radius: 4px 6px 3px 7px;
   font-family: var(--sans); font-size: 0.74em; letter-spacing: 0.18em; text-transform: uppercase; cursor: pointer;
 }
-.lightbox-close:focus-visible { outline-color: var(--gaslight); }
+.lightbox-close:focus-visible, .lightbox:focus-visible { outline-color: var(--gaslight); }
 
-/* ---------------------------------------------------------------- wide screens: the same page, centred */
+/* ---------------------------------------------------------------- settings */
+
+.set-group { min-width: 0; margin: 0 0 var(--rule); padding: 0; border: 0; }
+.set-legend {
+  display: block; box-sizing: border-box; width: 100%; padding: 0;
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--sans); font-size: 0.74em; letter-spacing: 0.14em; text-transform: uppercase;
+  line-height: calc(var(--rule) - 1px);
+}
+.set-options { display: flex; flex-wrap: wrap; column-gap: 22px; }
+.set-option { display: inline-flex; align-items: center; gap: 9px; min-height: calc(var(--rule) * 2); cursor: pointer; }
+.set-option input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.set-volume { display: flex; align-items: center; gap: 14px; min-height: calc(var(--rule) * 2); }
+.set-volume input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--ink); cursor: pointer; }
+.set-volume input:disabled { opacity: 0.45; cursor: default; }
+.set-note { color: var(--graphite); font-size: 0.86em; font-style: italic; }
+.set-buttons { display: flex; flex-wrap: wrap; column-gap: 10px; }
+.set-text {
+  display: block; box-sizing: border-box; width: 100%;
+  margin: calc(var(--rule) / 2 - 6px) 0 calc(var(--rule) / 2 - 6px);
+  padding: 5px 7px;
+  background: var(--paper); color: var(--ink);
+  border: 1px solid var(--ink); border-radius: 2px;
+  font-family: var(--mono); font-size: 0.74em; line-height: 1.4;
+  resize: vertical;
+}
+.set-text::placeholder { color: var(--graphite); opacity: 1; font-style: italic; }
+.set-warning { color: var(--stamp-red); }
+.small-button.destroy { color: var(--stamp-red); border-color: var(--stamp-red); font-weight: bold; }
+.set-last { margin-bottom: 0; }
+
+/* ---------------------------------------------------------------- the archive */
+
+.frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rule) 14px; margin-bottom: var(--rule); }
+.frame { min-width: 0; }
+/* A frame: a heavy pen line, a strip of bare paper, a fine line, and the mat. */
+.frame-mat {
+  box-sizing: border-box;
+  min-height: calc(var(--rule) * 6);
+  padding: calc(var(--rule) / 2) 10px;
+  background: var(--paper);
+  border: 1px solid var(--graphite);
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+  margin: 7px;
+  border-radius: 1px 2px 1px 3px;
+  box-shadow: 9px 10px 0 -5px rgba(22, 19, 15, 0.2);
+}
+.frame.empty .frame-mat { border-style: dashed; }
+.frame-name { font-size: 1.12em; font-style: italic; line-height: var(--rule); }
+.frame-about { font-size: 0.9em; }
+.frame-when { color: var(--graphite); font-size: 0.74em; }
+.frame-plate { text-align: center; white-space: normal; line-height: var(--rule); }
+.legends { counter-reset: legend; }
+.legend { counter-increment: legend; position: relative; margin-bottom: var(--rule); padding-left: 2.2em; }
+.legend::before { content: counter(legend, lower-roman) "."; position: absolute; left: 0; font-style: italic; color: var(--graphite); }
+
+/* ---------------------------------------------------------------- the file tab */
+
+.file-top { margin-bottom: var(--rule); }
+.file-count { display: flex; align-items: center; gap: 10px; }
+.spine-large { height: 17px; }
+.stages-title { margin-top: var(--rule); border-bottom: 1px solid var(--ink); line-height: calc(var(--rule) - 1px); }
+.stage { position: relative; min-height: var(--rule); padding-left: 26px; }
+.stage.passed { color: var(--graphite); }
+.stage.present { font-weight: bold; }
+.group-about { margin: calc(var(--rule) * -1) 0 var(--rule); color: var(--graphite); font-size: 0.9em; font-style: italic; }
+.voice-actions { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
+.voice-closed { color: var(--graphite); font-size: 0.86em; font-style: italic; }
+.made-toggle[aria-expanded="true"] { background: rgba(207, 199, 180, 0.55); }
+.made li { display: grid; grid-template-columns: 3em 1fr; }
+.made-sum { font-weight: bold; }
+
+/* The three accounts: facing columns of stamps, a pen line between them, and never a number. */
+.accounts { display: grid; row-gap: var(--rule); }
+.account { display: grid; grid-template-columns: 1fr 1fr; }
+.account-side { min-width: 0; min-height: calc(var(--rule) * 2); padding: 0 10px; }
+.account-left { border-right: 1.5px solid var(--ink); text-align: right; }
+.account-name { line-height: var(--rule); }
+.account-stamps { display: flex; flex-wrap: wrap; gap: 2px 3px; }
+.account-left .account-stamps { justify-content: flex-end; }
+.small-stamp { display: block; width: 21px; height: 21px; margin: 2px 0; }
+.small-stamp svg, .tally-bundle svg, .door-mark svg { display: block; width: 100%; height: 100%; }
+
+.tally-row, .doors-line { margin-bottom: var(--rule); }
+.tally-top { display: flex; align-items: center; gap: 14px; }
+.tally-top .who { flex: none; min-width: 6.5em; }
+.tally { display: flex; flex-wrap: wrap; align-items: center; gap: 0 9px; min-height: var(--rule); }
+.tally-bundle { display: block; height: 19px; margin: 3px 0; }
+.tally-bundle svg { width: auto; }
+.tally-none { color: var(--graphite); }
+.door-row { display: flex; flex-wrap: wrap; gap: 0 8px; margin-bottom: var(--rule); }
+.door-mark { display: block; width: 20px; height: 21px; margin: 2px 0; }
+.leaf-chapter { margin-bottom: 0; border-bottom: 1px solid var(--ruling); line-height: calc(var(--rule) - 1px); margin-bottom: var(--rule); }
+
+/* ---------------------------------------------------------------- the submission tab */
+
+/* The document: a typed sheet laid on the ruled page. */
+.document {
+  margin-bottom: var(--rule);
+  padding: var(--rule) 14px calc(var(--rule) - 2px);
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  border-radius: 1px 3px 2px 2px;
+  box-shadow: 3px 4px 0 rgba(22, 19, 15, 0.2);
+}
+.doc-head { margin-bottom: var(--rule); text-align: center; font-weight: bold; letter-spacing: 0.34em; text-decoration: underline; text-underline-offset: 4px; }
+.paragraph-name { white-space: normal; }
+.paragraph.inked .paragraph-name { font-weight: bold; }
+.paragraph.pencilled { padding-left: 10px; border-left: 2px solid var(--violet); color: var(--deep-violet); }
+.doc-empty { margin-bottom: var(--rule); color: var(--graphite); font-style: italic; }
+.doc-remains { padding-top: calc(var(--rule) / 2 - 1px); border-top: 1px dashed var(--graphite); }
+.pencil-places { margin-bottom: var(--rule); color: var(--graphite); font-size: 0.9em; font-style: italic; }
+/* Ideas not yet taken up: slips of paper at the foot. */
+.slips-foot { display: grid; row-gap: var(--rule); margin-bottom: var(--rule); }
+.slip {
+  padding: calc(var(--rule) / 2) 12px;
+  background: var(--paper);
+  border: 1px solid var(--graphite);
+  border-radius: 2px 6px 3px 7px;
+  box-shadow: 2px 3px 0 rgba(22, 19, 15, 0.18);
+  transform: rotate(-0.5deg);
+}
+.slip:nth-child(even) { transform: rotate(0.4deg); }
+
+/* ---------------------------------------------------------------- the calendar tab */
+
+.cal-leaves { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--rule) 12px; margin-bottom: var(--rule); }
+.cal-leaf {
+  position: relative;
+  box-sizing: border-box;
+  height: calc(var(--rule) * 3);
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 0 0 4px 6px;
+  box-shadow: 2px 3px 0 rgba(22, 19, 15, 0.22);
+  text-align: center;
+}
+.cal-top { display: block; height: 9px; background: var(--ink); }
+.cal-number { display: block; font-size: 1.7em; line-height: calc(var(--rule) * 3 - 14px); }
+/* The present month: a red band, a heavier line, and the leaf lifted a little. */
+.cal-leaf.present { border-width: 2.5px; transform: rotate(-2deg); }
+.cal-leaf.present .cal-top { background: var(--stamp-red); }
+.cal-leaf.present .cal-number { font-weight: bold; }
+/* A month gone: the leaf is torn off, and only the stub under the binding is left. */
+.cal-leaf.gone { background: transparent; border-color: transparent; box-shadow: none; }
+.cal-leaf.gone .cal-top { height: 6px; }
+.cal-leaf.gone .cal-top::after {
+  content: "";
+  display: block;
+  height: 6px;
+  margin-top: 6px;
+  background:
+    linear-gradient(135deg, var(--ink) 25%, transparent 25%) 0 0 / 8px 6px,
+    linear-gradient(225deg, var(--ink) 25%, transparent 25%) 0 0 / 8px 6px;
+}
+.cal-leaf.gone .cal-number { color: var(--graphite); font-size: 1em; text-decoration: line-through; }
+
+/* ---------------------------------------------------------------- the end */
+
+.end-accounts .e-place { margin-bottom: var(--rule); }
+
+/* ---------------------------------------------------------------- the page on a desk */
 
 @media (min-width: 620px) {
   .stage { padding: 14px 0; box-sizing: border-box; }
   .screen { border-radius: 12px 16px 14px 18px; }
   /* The shut notebook is the colour of the desk it lies on: a pencil line round its edge. */
   .cover { box-shadow: inset 0 0 0 1px var(--graphite); }
+  .sheet-dialog { height: auto; max-height: calc(100% - 28px); border-radius: 12px 16px 14px 18px; }
+  .frames { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cal-leaves { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+/* ---------------------------------------------------------------- wide screens: three columns
+
+   Left, a margin for the voices' notes; centre, the sheet, no wider than about
+   62 characters, with the four tabs above it; right, the picture, the card of
+   whoever is speaking under a black elastic strap, the meters and the spine. */
+
+@media (min-width: 900px) {
+  .screen.game {
+    --margin: clamp(168px, 19vw, 250px);
+    max-width: 1240px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(272px, 30vw, 380px);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "tabs side" "view side";
+  }
+  .view { grid-area: view; }
+  .game.on-panel .picture { display: block; }
+
+  /* ---- the right-hand column */
+  .side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    border-left: 1px solid var(--ink);
+    background: var(--paper);
+    scrollbar-width: thin;
+    scrollbar-color: var(--ruling) transparent;
+  }
+  .picture, .picture.folded { order: 0; height: auto; aspect-ratio: 5 / 3; transition: none; }
+  .plate { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: none; }
+  .picture.folded .plate-marks { display: block; }
+  .picture-open { display: none; }
+
+  .strap {
+    order: 1;
+    display: block;
+    position: relative;
+    flex: none;
+    min-height: 88px;
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--ink);
+    background-image: linear-gradient(to bottom, transparent calc(var(--rule) - 1px), var(--ruling) calc(var(--rule) - 1px));
+    background-size: 100% var(--rule);
+  }
+  .strap-slot { display: flex; align-items: flex-start; gap: 16px; }
+  .strap-card { flex: none; width: 114px; height: 152px; transform: rotate(-2.2deg); }
+  .strap-caption { min-width: 0; flex: 1; line-height: var(--rule); }
+  .strap-role { display: block; color: var(--graphite); font-style: italic; }
+  /* The elastic: a black woven band right across, over the card. */
+  .strap-band {
+    position: absolute; left: 0; right: 0; top: 122px;
+    height: 17px;
+    background: repeating-linear-gradient(to bottom, var(--blue-black) 0 2px, var(--ink) 2px 3px);
+    box-shadow: 0 2px 0 rgba(22, 19, 15, 0.28);
+    pointer-events: none;
+  }
+  .strap.empty .strap-band { top: 36px; }
+
+  .topbar {
+    order: 2;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    padding: 14px 12px 14px 20px;
+    border-bottom: 0;
+    font-size: clamp(11.5px, calc(var(--text) * 0.72), 13.5px);
+    line-height: 1.6;
+    align-items: start;
+  }
+  .bar-settings { grid-column: 2; grid-row: 1; }
+  .bar-main { grid-column: 1; grid-row: 1; }
+  .bar-low { flex-direction: column; align-items: stretch; row-gap: 4px; margin-top: 8px; }
+  .bar-meters { flex-direction: column; row-gap: 4px; margin-right: 0; }
+  .meter { justify-content: space-between; }
+  .pips { gap: 5px; }
+  .pip { width: 10px; height: 10px; border-width: 1.5px; }
+  .bar-file { margin-top: 8px; gap: 10px; white-space: normal; }
+  .bar-file .spine { flex: none; height: 30px; border-left-width: 5px; }
+
+  /* ---- the tabs, above the sheet */
+  .tabs {
+    grid-area: tabs;
+    display: flex;
+    gap: 4px;
+    padding: 6px 12px 0 var(--margin);
+    border-top: 0;
+    border-bottom: 1px solid var(--ink);
+  }
+  .tab {
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: 5px 7px 0 0;
+    font-size: 12px;
+  }
+  .tab.current { border-color: var(--ink); border-top-width: 3px; margin-bottom: -1px; background: var(--paper); }
+  .tab-mark { top: 6px; left: auto; right: 7px; margin-left: 0; }
+
+  /* ---- the sheet: a margin, and a column of about 62 characters */
+  .sheet { padding: 0 24px 0 0; }
+  .page {
+    display: grid;
+    grid-template-columns: var(--margin) minmax(0, 33em);
+    align-items: start;
+  }
+  .page > * { grid-column: 2; }
+  /* The voices' notes stand in the margin, beside the line they follow. */
+  .page > .notes { grid-column: 1; padding: 0 20px 0 18px; }
+  .notes .e-voice { margin-left: 0; font-size: 0.94em; }
+  .notes .e-voice:last-child { margin-bottom: var(--rule); }
+  .foot { margin-left: var(--margin); max-width: 33em; }
+
+  /* ---- the other tabs */
+  .view-panel { padding: 0 24px calc(var(--rule) * 2) calc(var(--gutter) * 2); }
+  .panel { max-width: 46em; margin: 0 auto; }
+  .voice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .slips-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+  .accounts { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 18px; }
 }
 
 /* ---------------------------------------------------------------- less motion */

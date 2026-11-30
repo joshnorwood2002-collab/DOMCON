@@ -4,7 +4,8 @@
 // the portrait large.
 
 import type { Art, Id, Story } from '../contracts.ts';
-import { add, button, el } from './dom.ts';
+import { openDialog } from './dialog.ts';
+import { button, el } from './dom.ts';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -15,6 +16,8 @@ export interface Portraits {
   has(character: Id): boolean;
   /** A small card that opens the large portrait when tapped, or null when there is nothing to show. */
   card(character: Id): HTMLButtonElement | null;
+  /** The name and the role of a character, as the cards give them. */
+  caption(character: Id): { readonly name: string; readonly role: string };
 }
 
 export function createPortraits(story: Story, art: Art, host: HTMLElement): Portraits {
@@ -63,32 +66,24 @@ export function createPortraits(story: Story, art: Art, host: HTMLElement): Port
     return svg;
   }
 
-  function showLarge(character: Id, id: string, opener: HTMLElement): void {
+  function caption(character: Id): { name: string; role: string } {
     const def = story.characters[character];
-    const name = def?.name ?? character;
-    const close = (): void => {
-      document.removeEventListener('keydown', onKey, true);
-      box.remove();
-      opener.focus({ preventScroll: true });
-    };
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      }
-    };
-    const shut = button('lightbox-close', 'Put it back', close);
+    return { name: def?.name ?? character, role: def?.role ?? '' };
+  }
+
+  function showLarge(character: Id, id: string): void {
+    const { name, role } = caption(character);
+    const dialog = openDialog(host, { label: `Portrait: ${name}`, className: 'lightbox', shutOnSurround: true });
+    const shut = button('lightbox-close', 'Put it back', () => dialog.shut());
+    shut.dataset['autofocus'] = 'yes';
     const card = el('div', 'card card-large');
     card.appendChild(picture(id));
-    const box = el(
-      'div',
-      { class: 'lightbox', role: 'dialog', aria: { modal: 'true', label: `Portrait: ${name}` }, onclick: close },
-      el('div', 'lightbox-inner', card, el('p', { class: 'who lightbox-name', text: name }), def?.role ? el('p', { class: 'lightbox-role', text: def.role }) : null, shut),
-    );
-    add(host, box);
-    document.addEventListener('keydown', onKey, true);
-    shut.focus({ preventScroll: true });
+    dialog.box.append(card, el('p', { class: 'who lightbox-name', text: name }));
+    if (role) dialog.box.appendChild(el('p', { class: 'lightbox-role', text: role }));
+    dialog.box.appendChild(shut);
+    // A tap anywhere on a portrait puts it back.
+    dialog.box.addEventListener('click', () => dialog.shut());
+    dialog.focus();
   }
 
   return {
@@ -102,9 +97,10 @@ export function createPortraits(story: Story, art: Art, host: HTMLElement): Port
       card.appendChild(picture(id));
       card.addEventListener('click', (event) => {
         event.stopPropagation();
-        showLarge(character, id, card);
+        showLarge(character, id);
       });
       return card;
     },
+    caption,
   };
 }

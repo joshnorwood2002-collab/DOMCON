@@ -1,54 +1,421 @@
-// STAND-IN for the chapter "uncle". The real chapter replaces this whole file.
+// Chapter 5: The Uncle. Month 5.
+// The office; the cab; the advocate's door; the sickroom, which is Court air
+// (court_scene) for as long as K. is in it; three dull beats; the plate; STAY,
+// or the study and Leni; the uncle in the rain.
+//
+// Sets: stayed_in_sickroom, went_to_leni, chief_clerk_offended,
+// asked_leni_about_her, noticed_albert. Gives house_key on every path.
+// Reads: clause_inspector, took_notebook, renounced_hearings, struck_student;
+// joke_inked, innocence_inked, seasick_inked, help_inked.
 
-LOCATION uncle.standin "A place still to be written"
+LOCATION uncle.office "His office"
   ART office
-  ABOUT: Nothing is here yet.
-  SPOT desk "Nothing yet" -> uncle.standin_look
+  ABOUT: The big desk, the two telephones, the great window over the square. On the desk, for the present, his uncle.
+  SPOT at_desk "Uncle Karl" AS uncle -> uncle.letter
+
+LOCATION uncle.sickroom "The advocate's bedroom"
+  ART sickroom
+  ABOUT: A big bed in the corner, one candle, and more dark than a room of this size should have space for.
+  SPOT in_bed "The face on the pillow" AS huld -> uncle.bedside
+  SPOT corner_table "The darkest corner" -> uncle.corner ONCE
+
+LOCATION uncle.study "The advocate's study"
+  ART study
+  ABOUT: Moonlight through three tall windows, a heavy desk, a carved chest, and over all of it a judge.
+  SPOT on_chest "Leni" AS leni -> uncle.leni
+  SPOT windows "The three windows" -> uncle.study_windows ONCE
+
+// ---------------------------------------------------------------- the bank
 
 NODE uncle.begin
   > chapter uncle
-  > move uncle.standin
-  > set court_scene
-  NARRATOR: (The chapter "uncle" is still to be written.)
-  IF clause_inspector
-    NARRATOR: (stand-in: clause_inspector is set)
-  IF took_notebook
-    NARRATOR: (stand-in: took_notebook is set)
-  IF renounced_hearings
-    NARRATOR: (stand-in: renounced_hearings is set)
-  IF struck_student
-    NARRATOR: (stand-in: struck_student is set)
+  > move uncle.office
+  NARRATOR: One afternoon, just before the post went, K.'s uncle Karl, a small landowner from the country, pushed into the office between two servants who were bringing in papers.
+  NARRATOR: K. had seen him coming for a month, and exactly so: a little bent, the panama crushed in his left hand, the right held out across the desk from the doorway.
+  APPOINTMENT [2]: Ten to five. The post goes at five. He is in town for one day and means to spend it on you.
+  UNCLE: Josef, I must speak to you alone. I need it for my peace of mind.
   CHOICE
-    * [stand-in: stayed_in_sickroom] ONCE
-      > set stayed_in_sickroom
-      LOOP
-    * [stand-in: went_to_leni] ONCE
-      > set went_to_leni
-      LOOP
-    * [stand-in: chief_clerk_offended] ONCE
-      > set chief_clerk_offended
-      LOOP
-    * [stand-in: asked_leni_about_her] ONCE
-      > set asked_leni_about_her
-      LOOP
-    * [stand-in: noticed_albert] ONCE
-      > set noticed_albert
-      LOOP
-    * [stand-in: give house_key] ONCE
-      > give house_key
-      LOOP
-    * [stand-in: add use 1] ONCE
-      > add use 1
-      LOOP
-    * [stand-in: go on]
-      > unset court_scene
-      -> interim.five
+    * "Presently, Uncle. Take a chair in the anteroom until the post has gone." TAG rank
+      NARRATOR: The uncle looked round for the chair that was meant, did not find one that applied to him, and stayed.
+    * [Send the servants out and shut the door.]
+      NARRATOR: The servants went as far as the other side of the door.
+      NIGHTSHIRT [3]: A door has two sides, and they are on the other one. Say your part quietly.
+  NARRATOR: He sat down on the desk, on the afternoon post, and brought a letter of his own out of his coat.
+  -> uncle.letter
 
-NODE uncle.standin_look
-  NARRATOR: (Nothing yet.)
+NODE uncle.letter
+  UNCLE: You do not write to us. Erna writes. Listen.
+  NARRATOR: Two sides in a schoolgirl's hand. She had called at the bank and waited an hour without being let in. A servant, since she was family, had told her why Herr K. was so busy: there was a case against him, and a grave one.
+  CHOICE
+    * "How is Erna? I have not been to see her once since she came to the school."
+      UNCLE: She is well, and she lies for you. The whole school has been told that you sent her chocolates on her birthday.
+      NARRATOR: K. wrote *Erna, Sunday* on the blotter, in a place where the uncle was not sitting.
+      > add regard 1
+    * "So a servant of this bank discusses me with schoolgirls."
+      PROCURIST [3]: Find out which. There are eleven on this floor, and one of them has stopped being discreet.
+      UNCLE: That is what you find to say? The servant?
+  FILE: The accused's family was informed of the proceedings by a pupil at a boarding school.
+  UNCLE: And you sit there as if a parcel had gone astray. Think of the family, Josef. Take it from an old man: to have such a case is to have lost it already.
+  LEDGER [3]: "The family", five times. "What have you done", not once. Carry that forward.
+  -> uncle.country
+
+NODE uncle.country
+  UNCLE: You will take leave and come to us in the country. They will not have you under their hand there all day.
+  CHOICE
+    * "That would be flight, Uncle, and flight is an admission."
+      NARRATOR: The uncle said it was the first sensible thing he had heard in this building.
+    * [Say yes. Take the night train with him, and let the bank think what it likes.] DOOR
+      DOORKEEPER: Not now. Nobody is keeping you in the city. That is what makes it difficult to leave.
+      NARRATOR: The uncle had the trains by heart, and was at the third when he stopped. No: they would say he had run. First an advocate; the country afterwards. K. had meanwhile telephoned for leave of absence, and telephoned again to withdraw it.
+      FILE: The accused applied for leave of absence and withdrew the application within the quarter-hour.
+      > hurt standing 1
+  UNCLE: We are going to Huld, now, in a cab. He was at school with me. Defender, and advocate to the poor: you will know the name.
+  CHOICE
+    * [Take him down the main staircase, among the staff.]
+      NARRATOR: On the main staircase the uncle asked, twice, what kind of trial it was. In the hall the porter, holding the door, gave the cabman the name of the suburb before K. had named it.
+      > hurt standing 1
+    * [Take him by the back stairs, past the lumber-room.]
+      NARRATOR: The back stairs were empty. They meant passing a certain door in the corridor, and K. passed it on the far side of his uncle.
+  -> uncle.cab
+
+// ---------------------------------------------------------------- the advocate's door
+
+NODE uncle.cab
+  NARRATOR: In the cab K. told him all of it, from the breakfast onward. The uncle held that the case was a disgrace, and K. had no answer to that except to be thorough.
+  STAIR [3]: The Court's offices are under the roofs of this suburb. The advocate lives on the first floor. Between the two I count nothing but stairs.
+  FILE: The accused was conveyed to an advocate by a relative.
+  > sound knock
+  NARRATOR: At a dark house the uncle rang, and then used his fist. In the little window of the door two large dark eyes appeared, considered the visitors, and went away. The door stayed shut.
+  IF !joke_inked
+    WINDOW: The eyes looked at your uncle briefly and at you for longer. They have left the glass. Nobody has left the door.
+  CHOICE
+    * [Knock again yourself: twice, evenly, as at the door of an office.]
+      NARRATOR: The eyes came back at the second knock, as if two had been the number.
+    * [Stand behind your uncle and wait.]
+      NARRATOR: The uncle knocked for both of them, and then for some third person.
+  NARRATOR: A door opened along the landing, and a gentleman in a dressing gown let them know, in the lowest voice in which a thing can be made known, that the advocate was ill.
+  UNCLE: Ill? You say he is ill?
+  NARRATOR: He went towards the gentleman as if the gentleman were the illness. Behind them the door had opened after all.
+  -> uncle.arrive
+
+NODE uncle.arrive
+  > move uncle.sickroom
+  > set court_scene
+  NARRATOR: The girl who had opened had a round face like a doll's, dark eyes that stood out a little, and a long white apron. She carried a candle.
+  LENI: The advocate is ill.
+  NARRATOR: She lit them through the hall into a room where the candle did not reach the walls. In one corner stood a bed, and from its pillow a face with a long beard raised itself.
+  HULD: Leni, who is it?
   EXIT
 
-NODE uncle.after_faint
+// ---------------------------------------------------------------- the sickroom
+
+NODE uncle.corner
+  NARRATOR: The candle did not reach the corner. There was a small table in it, and at the table, K. was nearly sure, a chair, and on the chair something that kept as still as only a person can.
+  WINDOW [3]: He has been at that table since before you came in. He is watching the bed, and not you. So far.
+  > set uncle_saw_corner
+  EXIT
+
+NODE uncle.bedside
+  NARRATOR: The uncle went to the bed with his hand out.
+  HULD: Albert. Is it you? Ah, Albert.
+  UNCLE: Huld, old friend. Is it the heart again?
+  NARRATOR: It was the heart, and worse than the other times. The uncle would not have the nurse in the room; the advocate wished her to stay. She went at last, slowly, looking at K., and left the candle.
+  INTERCESSOR [3]: She opens his door, sorts his visitors and holds his spoon. Nobody reaches the advocate except past her. She looked at you.
+  HULD: You have grown hard, Albert. Well. What brings you?
+  CHOICE
+    * CHECK ledger 3 [Count how many times he has called your uncle Albert.]
+      PASS
+        NARRATOR: Neither man had noticed anything. K. kept the sum to himself.
+        LEDGER: Three times in four sentences. Your uncle was christened Karl and has answered to every one. One of the two has had it wrong since school. Carry that forward.
+        > set noticed_albert
+      FAIL
+        NARRATOR: K. lost the count at two, because he had begun on another. Three men in the room were breathing, the advocate loudest. There was a fourth breath, short and regular, from the darkest corner.
+        > set uncle_saw_corner
+    * "My uncle's name is Karl, Herr Advocate."
+      HULD: Of course it is. Albert has often spoken of you.
+      NARRATOR: The uncle nodded, like a man who had been Albert in this house since school and had long ago stopped sending the letters back.
+      FILE: The accused offered a correction to a name. It was not adopted.
+      > set noticed_albert
+    * [Say nothing. It is their friendship.]
+  UNCLE: It is no sick visit. It is business. My nephew's.
+  NARRATOR: At the word the advocate changed. He propped himself on an elbow and began to pull at a strand in the middle of his beard.
+  HULD: Then I am not so ill. Your nephew's case interests me too much to leave to anybody else. I have heard of it, naturally. One moves in certain circles, and a striking case is talked about.
+  IF clause_inspector
+    HULD: There was a speech. Something about an Inspector in a young lady's bedroom. It was thought vivid.
+  ELIF struck_student
+    HULD: There is also a student who has made a statement about his collar. Students write everything down.
+  CHOICE
+    * "You move in those circles, Herr Advocate?"
+      HULD: Where should an advocate move, if not there?
+    * [Look at your uncle. He is nodding for both of you.]
+  -> uncle.corner_man
+
+NODE uncle.corner_man
+  HULD: Indeed I have a visitor from those circles with me now.
+  IF uncle_saw_corner
+    NARRATOR: He pointed into the dark corner. K. had been right about the corner: an elderly gentleman stood up from the small table there.
+  ELSE
+    NARRATOR: He pointed into the dark corner. At the small table sat an elderly gentleman, who must have been there, breathing very little, since before they came in.
+  HULD: The Chief Clerk of the Court. My friend Albert K.; his nephew, Josef K., senior clerk of a bank.
+  NARRATOR: The gentleman came forward unwillingly, fluttering his hands like short wings, to show that he wanted no introductions and no disturbance on his account.
+  CHIEF_CLERK: I can stay only a few minutes.
+  ACCUSED [2]: A chief clerk is not seen by defendants. So it is said on the benches, by men who have not seen one. Get up.
+  CHOICE
+    * CHECK procurist 3 "Josef K., senior clerk of the bank. I had not known there was a fourth in the room." TAG rank
+      MOD -2 IF court_scene "The gentleman is of the Court"
+      PASS
+        NARRATOR: The Chief Clerk inclined his head by the amount due to the senior clerk of a bank, and turned to the advocate. K. had been acknowledged, as a receipt is.
+      FAIL
+        CHIEF_CLERK: The nephew. Quite so.
+        NARRATOR: He said it to the uncle, and sat down in the chair from which K. had risen to speak. K. had the footstool for the rest of the visit.
+        > hurt standing 1
+      FILE: The accused stated his rank at a bank.
+    * [Stand, bow, and wait to be spoken to.] TAG as_required IF !innocence_inked
+      NARRATOR: The Chief Clerk bowed to the advocate, to the uncle, and to a point a little to the left of K.
+      FILE: The accused rose for the Chief Clerk of the Court.
+    * [Keep your chair. It was not you who sat hidden in a corner.]
+      NARRATOR: Nobody remarked that he had stayed sitting, since nobody was looking at him.
+      FILE: The accused did not rise for the Chief Clerk of the Court.
+      > add protest 1
+  -> uncle.dull_one
+
+// The conversation is long and dull on purpose: three beats, a point of Breath
+// each, and the door offered every time.
+
+NODE uncle.dull_one
+  > hurt breath 1
+  NARRATOR: The Chief Clerk took the chair by the bed and talked, to the advocate, with the uncle holding the candle for him. A post in the second registry had stood vacant eleven years, the only official fit for it being indispensable where he was.
+  STAIR [4]: A first floor, and the air of a fifth. He has brought it down with him.
+  APPOINTMENT [3]: A quarter of an hour. He could stay only a few minutes. Nobody has yet used your name.
+  CHOICE
+    * [Get up quietly and leave them to it.] TAG haste
+      -> uncle.slip_out
+    * [Go on listening.]
+      NARRATOR: It was like auditing a firm with which the bank did no business.
+  -> uncle.dull_two
+
+NODE uncle.dull_two
+  IF seasick_inked
+    NARRATOR: The air was no better. K., however, had it in writing what kind of air it was, and took it by halves.
+  ELSE
+    > hurt breath 1
+  NARRATOR: The talk came to chairs. The registries had been issued chairs with arms in a year when chairs without arms were the regulation, and who might sit in them meanwhile had been before a higher office for nine years. The uncle, who had never agreed with anybody, agreed.
+  LEDGER [4]: Thirty-five minutes. "In my experience", eleven times. "Your nephew", not once. Carry that forward.
+  CHOICE
+    * [Get up and leave. Nobody will turn round.] TAG haste
+      -> uncle.slip_out
+    * CHECK breakfast 3 [Sit back as at a long board meeting, and breathe evenly.]
+      PASS
+        NARRATOR: He found the back of the chair, and the rhythm of a general meeting, where one breathes through the report and wakes for the vote.
+        BREAKFAST: A chair with a back, and nobody asking you anything. The situation is not without resources.
+        > heal breath 1
+      FAIL
+        NARRATOR: He shut his eyes to breathe better, and opened them on three faces. The Chief Clerk had plainly asked him something and was waiting, head on one side. Nobody repeated it. Presently the Chief Clerk nodded, as if to an answer, and went on.
+        FILE: The accused was asked a question and made no reply.
+    * [Go on listening.]
+      NARRATOR: The chairs were assigned, provisionally, to nobody.
+  -> uncle.dull_three
+
+NODE uncle.dull_three
+  > hurt breath 1
+  NARRATOR: The advocate was sitting up now, laughing at something to do with a seal. The uncle, who had come on K.'s account, had his back to K. and nodded at the Chief Clerk over the candle.
+  NIGHTSHIRT [3]: At the examination a whole hall looked at you. Here three men do not. You minded the first. You mind this more.
+  CHOICE
+    * [Get up and leave. It is not your conversation.] TAG haste
+      -> uncle.slip_out
+    * CHECK accused 3 [Watch how your uncle sits, and sit so.]
+      PASS
+        NARRATOR: K. sat as the uncle sat: forward, hands on knees, face turned to the Chief Clerk as to a stove. It was easier at once. He was no longer being ignored. He was attending.
+        ACCUSED: On the benches they sit so for years. It is said to count in one's favour. It is not said with whom.
+        > add deference 1
+      FAIL
+        NARRATOR: He copied the uncle too well, down to the nodding. The Chief Clerk broke off, looked from one to the other, and asked the advocate which of the two gentlemen was the accused.
+        HULD: The younger.
+        CHIEF_CLERK: Indeed? One would not have said so yet. It comes.
+    * [Go on listening.]
+      NARRATOR: The seal, it emerged, had been the wrong seal from the beginning.
+  -> uncle.plate
+
+NODE uncle.slip_out
+  NARRATOR: Nobody turned; the uncle moved his knee aside without looking. In the dark hall the girl stood with a plate lifted in her right hand, and lowered it when she saw him.
+  LENI: I was about to fetch you out. Now the plate can be kept.
+  FILE: The accused withdrew from a consultation concerning his case.
+  -> uncle.to_study
+
+NODE uncle.plate
+  > sound plate
+  NARRATOR: From the hall came a crash of china. Everybody stopped talking.
+  ROLL twenty_hands 3 "On his feet before he has thought"
+    PASS
+      TWENTY_HANDS: You have stood up and said you will see what it was. Your hand is on the door. I report it so that their faces do not surprise you.
+      > set uncle_on_feet
+    FAIL
+      NARRATOR: K. found he was holding both arms of his chair. The three by the bed looked at the door and then, since somebody ought to go and he was the youngest, at him: all of them, for the first time in an hour.
+  CHOICE
+    * [Go and see what has happened.]
+      -> uncle.hall
+    * [Stay. Let it lie broken. It is your case they are sitting on.] IF breath > 2
+      -> uncle.stay
+    * [Leave the room. There is air in the hall.] IF breath <= 2
+      -> uncle.hall
+
+NODE uncle.stay
+  > set stayed_in_sickroom
+  > add the_case 1
+  IF uncle_on_feet
+    NARRATOR: K. took his hand from the door and sat down again, which took longer than standing up had.
+  NARRATOR: In the hall somebody swept up china, slowly, with pauses. The Chief Clerk finished with the seal, looked at his watch, rose, and for the first time turned his whole body to K.
+  CHIEF_CLERK: Herr K. One thing, since you have sat it out. A defendant who attends unsummoned is entered as having attended. One who is summoned and stays away is entered as having been summoned. In thirty years I have not seen a file in which the first entry did a man good or the second did him harm. I do not say there is none. I have not seen the files above mine.
+  IF renounced_hearings
+    CHIEF_CLERK: You told the Examining Magistrate he might keep his interrogations. He has kept them. They are entered in the order in which they would have been held.
+  FILE: The accused remained seated throughout.
+  CHOICE
+    * CHECK plea 5 "Then permit me, sir, since the Court has at last sent somebody one can address." TAG oration
+      MOD +2 IF stayed_in_sickroom "He has an audience, and it is seated"
+      PASS
+        NARRATOR: K. said it in one sentence of five clauses, standing. The Chief Clerk heard all five with his head on one side.
+        CHIEF_CLERK: That is well put. It should be put in writing. Everything should.
+        PLEA: He said "well put", which an official of that grade does not say out of politeness, and which can only mean, gentlemen, that you have been heard at the proper level.
+      FAIL
+        NARRATOR: He got as far as "gentlemen", and the air did the rest. He coughed until the uncle struck him between the shoulders. The Chief Clerk took a flat tin from his coat and gave him a lozenge that tasted of camphor.
+        CHIEF_CLERK: We carry them for the street. In here I should not have thought it necessary.
+        FILE: The accused was given a lozenge.
+      > hurt breath 1
+    * "Thank you. How does a defendant learn which entry has been made?"
+      CHIEF_CLERK: He does not learn it. He infers it from what follows, and later he finds that he inferred wrongly. Good evening.
+    * [Bow, and let him go.]
+      NARRATOR: The Chief Clerk went out with short steps, sideways, as through a gap in a partition.
+  NARRATOR: The advocate was tired. He gave the uncle his hand, and K. a look in which K. was already a client. In the hall the nurse held the candle, and when the uncle had gone ahead she put something cold into K.'s hand.
+  LENI: You stayed in there, so you will have to come back for the rest. That is the house key.
+  > give house_key
+  -> uncle.rain
+
+// ---------------------------------------------------------------- Leni
+
+NODE uncle.hall
+  NARRATOR: He was hardly in the dark hall, his hand still on the handle, when a hand a good deal smaller than his own was laid over it and drew the door shut.
+  LENI: Nothing has happened. I threw a plate at the wall to fetch you out.
+  FILE: The accused left the consultation to inquire after a plate.
+  -> uncle.to_study
+
+NODE uncle.to_study
+  > set went_to_leni
+  > set chief_clerk_offended
   > unset court_scene
-  NARRATOR: (He was carried out of "uncle".)
+  > move uncle.study
+  NARRATOR: She took him into the advocate's study, where moonlight lay on the floor in three squares. On the wall hung a large picture: a man in a judge's robe on a gilded throne, half risen, one hand gripping its arm, as if he must next moment be on his feet to pronounce something.
+  LENI: I know him. He comes here. He is an examining magistrate, and tiny, and as vain as all of them. He sat for that on a kitchen chair with an old horse blanket folded on it. Sit on the chest. Call me Leni.
+  EXIT
+
+NODE uncle.study_windows
+  NARRATOR: Below in the street stood the cab, its lamps lit. In the cab window was the shape of a panama.
+  WINDOW [2]: Your uncle is in the cab. He saw a candle cross this room. He has not taken his eyes from the house door since.
+  EXIT
+
+NODE uncle.leni
+  IF uncle_leni_asked
+    LENI: Well? Have you a sweetheart, or not?
+  ELSE
+    NARRATOR: Leni sat on the chest with her knees drawn up, and made room.
+    LENI: You are too unyielding. I have heard it.
+    IF took_notebook
+      LENI: You picked up a magistrate's notebook between two fingers. He tells it at every table, he is so hurt.
+    ELIF renounced_hearings
+      LENI: You told them to keep their interrogations. One should not make them a present of anything. They keep it.
+    ELSE
+      LENI: They say you answer where a bow would do.
+    LENI: Nobody can defend himself against this Court. One has to confess. Confess at the next chance you are given. Only after that can one slip away.
+    ACCUSED [3]: She has it from the advocate, who has it from his clients, none of whom has done it. It is therefore established.
+    LENI: Have you a sweetheart?
+    > set uncle_leni_asked
+  CHOICE
+    * CHECK intercessor 5 "You know the gentlemen who come here. What could you do for me with them?" TAG helper
+      MOD +2 IF help_inked "He has it in ink that help comes through women"
+      PASS
+        LENI: A good deal, perhaps. He tells me things to keep himself awake, and I can tell him things. I shall begin tonight, with his broth.
+        NARRATOR: She said it as one accepts a commission.
+        FILE: The accused engaged the advocate's nurse in his interest.
+        > add debts 1
+        > offer help_through_women
+      FAIL
+        LENI: You ask in the first quarter of an hour. They all do. One of them asks me every day, and has for years. He is in the house now. You will not see him.
+      LOOP
+    * "How long have you nursed him? What do you do when the clients have gone?" ONCE
+      NARRATOR: She looked at him to see what the question was for. It was not for anything, and that took her a moment.
+      LENI: Since the winter before last. When they have gone I wash eleven cups, because they all take tea and none of them drinks it. Then I sit in the kitchen until he rings. There is a lamp there, and nothing in it is anybody's case.
+      > set asked_leni_about_her
+      > add regard 1
+      LOOP
+    * [Show her the photograph of Elsa.]
+      -> uncle.claw
+    * [Not yet. Go to the windows.] IF !seen(uncle.study_windows)
+      EXIT
+    * [Get up. Your uncle is waiting below.]
+      -> uncle.study_door
+
+NODE uncle.claw
+  NARRATOR: It was in his wallet: Elsa after a dance at the wine-house, her skirt still flying, laughing at somebody outside the picture.
+  LENI: She is laced very tight. I do not like her. Has she any bodily defect?
+  K: A bodily defect?
+  LENI: I have one. Look.
+  NARRATOR: She spread the middle and ring fingers of her right hand. Between them the skin went up almost to the top joint.
+  K: What nature gets up to. What a pretty claw.
+  NARRATOR: He kissed the two fingers, she told him that he had now exchanged the other one for her, and the hour that followed was spent on the advocate's carpet under the judge, who went on being about to rise.
+  FILE: The accused was absent from the consultation for one hour and ten minutes.
+  LENI: Here is the key of the house. Come when you like.
+  > give house_key
+  CHOICE
+    * [Go down to the cab.]
+      -> uncle.rain
+    * [Go back into the sickroom and make your excuses, in that air.] DOOR
+      DOORKEEPER: Not now. The gentleman will have gone. Or he will not have gone. Either would be awkward.
+      > set court_scene
+      NARRATOR: The sickroom was dark and the candle out. Nobody sat in the corner. K. felt for the chair there, and it was still warm.
+      HULD: Not now, Herr K. I shall send for you.
+      > hurt breath 1
+      -> uncle.rain
+
+NODE uncle.study_door
+  NARRATOR: She was at the door before him, and held it shut with her back while she found something in her apron.
+  LENI: You are going down to him. Then take this, and come when nobody is waiting for you. It is the house key.
+  > give house_key
+  -> uncle.rain
+
+// ---------------------------------------------------------------- the uncle in the rain
+
+NODE uncle.rain
+  > sound rain
+  IF went_to_leni
+    NARRATOR: K. had hardly stepped out into the rain when the uncle came out of the cab, took him by both arms and pressed him against the house door as if to fasten him there.
+    UNCLE: Boy, how could you! The Chief Clerk of the Court sat and waited for you. He spoke of other things for as long as a man can, and then he went. The advocate could not speak when I took my leave. And I have stood in the rain. Feel my coat.
+  ELSE
+    NARRATOR: It was raining. The uncle stood on the pavement with the cab door in his hand and did not get in.
+    UNCLE: He addressed a remark to you. To you. In forty years no official of that grade has addressed one to me. And you sat there like a sack of oats. I saw him to his cab bareheaded. Feel my coat.
+  CHOICE
+    * "You are wet through, Uncle. Take mine."
+      NARRATOR: The uncle took K.'s coat. It did not meet across him. He went on from inside it, about the family, and K. rode back in his jacket.
+      > add regard 1
+    * "It was you who took me there. I did not ask for an advocate."
+      UNCLE: Nobody asks for one. One is taken to one.
+      > add protest 1
+    * [Feel the coat.]
+      NARRATOR: The coat was wet. The key in K.'s own pocket was dry, and no longer cold.
+  -> uncle.represented
+
+NODE uncle.after_faint
+  > sound rain
+  NARRATOR: He came round in the cab, with rain on the roof and his collar open. Opposite him the uncle had evidently been speaking for some streets.
+  UNCLE: Carried out, Josef. Down the advocate's stairs, like a trunk.
+  IF !went_to_leni
+    UNCLE: The Chief Clerk of the Court was good enough to hold the door.
+  UNCLE: The advocate could not speak when I took my leave. And I stood in the rain while they got you into the cab. Feel my coat.
+  IF !has(house_key)
+    NARRATOR: In his waistcoat pocket K. found a house key that had not been there in the afternoon. He did not ask about it.
+    > give house_key
+  -> uncle.represented
+
+NODE uncle.represented
+  > unset court_scene
+  NARRATOR: Nobody had asked K. whether he wished to engage an advocate. By the time the cab reached the river he had one, and the uncle was telling him on which days to call.
+  FILE: The accused was thereafter represented by Advocate Huld.
   -> interim.five

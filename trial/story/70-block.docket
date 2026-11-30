@@ -1,67 +1,464 @@
-// STAND-IN for the chapter "block". The real chapter replaces this whole file.
+// Chapter 7: Block. The advocate's house, past ten at night, in the tenth month.
+//
+// Sets (carried): dismissed_huld, kept_huld, knelt, defended_block, betrayed_block.
+// Reads (carried): asked_leni_about_her, clause_for_all, colleague_to_accused,
+//   seized_accused, stayed_in_sickroom, chief_clerk_offended, noticed_albert,
+//   bought_landscapes, chose_apparent, chose_protraction, refused_both; the item
+//   house_key; innocence_inked, arithmetic_inked, seasick_inked.
+// Offers: dogs_patience. Task: dismiss_advocate.
+// Everything else it keeps to itself begins "block_".
 
-LOCATION block.standin "A place still to be written"
+LOCATION block.kitchen "The advocate's kitchen"
   ART kitchen
-  ABOUT: Nothing is here yet.
-  SPOT stove "Nothing yet" -> block.standin_look
+  ABOUT: An enormous stove, one small lamp, one armchair. Beside the stove, a little door with a hatch in it.
+  ENTER -> block.leni IF block_met and !block_leni_spoke
+  SPOT in_armchair "The merchant" AS block -> block.merchant IF block_seated
+  SPOT middle "The merchant" AS block -> block.merchant IF !block_seated
+  SPOT at_stove "Leni, at the stove" AS leni -> block.leni
+  SPOT stove "The soup" -> block.soup ONCE
+  SPOT armchair "The armchair" -> block.armchair ONCE
+  SPOT maid_door "The little door" -> block.little_door IF !block_been_in
+  WAY door "The advocate's bedroom" -> block.sickroom IF block_leni_spoke
+
+LOCATION block.maids_room "The maid's room"
+  ART maids_room
+  ABOUT: No window. A narrow bed, and a niche in the wall with a candle, ink and papers.
+  SPOT bed "The bed" -> block.bed
+  SPOT niche "The niche" -> block.niche ONCE
+  WAY door "Back to the kitchen" -> block.kitchen
+
+LOCATION block.sickroom "The advocate's bedroom"
+  ART sickroom
+  ABOUT: The big bed in the corner, and one candle. The window is not discussed.
+  ENTER -> block.advocate
+  SPOT in_bed "The advocate" AS huld -> block.advocate
+  SPOT at_bedside "The merchant" AS block -> block.advocate IF seen(block.called) and !betrayed_block
+  SPOT by_door "Leni" AS leni -> block.advocate IF seen(block.called)
+
+// ---------------------------------------------------------------- the door
 
 NODE block.begin
   > chapter block
-  > move block.standin
+  > move block.kitchen
   > set court_scene
-  NARRATOR: (The chapter "block" is still to be written.)
-  IF clause_for_all
-    NARRATOR: (stand-in: clause_for_all is set)
-  IF colleague_to_accused
-    NARRATOR: (stand-in: colleague_to_accused is set)
-  IF seized_accused
-    NARRATOR: (stand-in: seized_accused is set)
-  IF stayed_in_sickroom
-    NARRATOR: (stand-in: stayed_in_sickroom is set)
-  IF went_to_leni
-    NARRATOR: (stand-in: went_to_leni is set)
-  IF chief_clerk_offended
-    NARRATOR: (stand-in: chief_clerk_offended is set)
-  IF asked_leni_about_her
-    NARRATOR: (stand-in: asked_leni_about_her is set)
-  IF noticed_albert
-    NARRATOR: (stand-in: noticed_albert is set)
-  IF bought_landscapes
-    NARRATOR: (stand-in: bought_landscapes is set)
-  IF chose_apparent
-    NARRATOR: (stand-in: chose_apparent is set)
-  IF chose_protraction
-    NARRATOR: (stand-in: chose_protraction is set)
-  IF refused_both
-    NARRATOR: (stand-in: refused_both is set)
+  > task dismiss_advocate
+  NARRATOR: K. had decided to withdraw his case from the advocate. He would do it in person, to see how the man took it, and he went after ten at night, when an invalid has no excuse for being out.
+  IF has(house_key)
+    NARRATOR: Leni's key was in his pocket. He rang all the same. One does not let oneself in to give notice.
+  > sound bell
+  NARRATOR: The door was opened by a small, thin, bearded man in shirtsleeves, holding a candle. Far down the passage behind him Leni ran from one door to another in her shift.
+  PROCURIST [3]: You are in an overcoat. He is in shirtsleeves, with the house's candle. Establish whose staff he is.
   CHOICE
-    * [stand-in: dismissed_huld] ONCE
-      > set dismissed_huld
-      LOOP
-    * [stand-in: kept_huld] ONCE
-      > set kept_huld
-      LOOP
-    * [stand-in: knelt] ONCE
-      > set knelt
-      LOOP
-    * [stand-in: defended_block] ONCE
-      > set defended_block
-      LOOP
-    * [stand-in: betrayed_block] ONCE
-      > set betrayed_block
-      LOOP
-    * [stand-in: offer dogs_patience] ONCE
-      > offer dogs_patience
-      LOOP
-    * [stand-in: go on]
-      > unset court_scene
-      -> interim.seven
-
-NODE block.standin_look
-  NARRATOR: (Nothing yet.)
+    * CHECK procurist 3 "Are you employed here?" TAG rank
+      MOD +2 IF standing >= 3 "He is in his overcoat, and the other man is in shirtsleeves"
+      PASS
+        NARRATOR: The man brought his heels together, which in slippers made no sound.
+        BLOCK: No, sir. Only a client. Block, corn merchant. I am here on business, sir, though it does not look like it.
+      FAIL
+        NARRATOR: The man raised the candle and, before he looked K. in the eye, looked him in the mouth, as a cashier looks at a signature.
+        BLOCK: Employed? No. A client, like yourself. Block, corn merchant. One need not be told who is accused, Herr K. One sees it.
+        > set block_was_read
+    * "Josef K. And you are?"
+      BLOCK: Block. Corn merchant. A client of the advocate's. I know who you are, Herr K. We all know.
+    * [Walk past him, the way she went.]
+      TWENTY_HANDS [2]: You have walked past him. He is following you down his own passage, lighting your back and apologising.
+  NARRATOR: The passage ended in the kitchen, where K. had never been. Leni, in an apron now, stood at the stove beating an egg into the advocate's soup.
+  IF asked_leni_about_her
+    LENI: You asked me once what I do when the clients have gone. This. Though as you see, they have not all gone.
+  ELSE
+    LENI: You have not come for weeks. He has noticed. Wait here until the soup is done. That is only Block.
+  FILE: The accused called on his advocate after ten at night. He had no appointment.
   EXIT
+
+// ---------------------------------------------------------------- the kitchen
+
+NODE block.merchant
+  IF !block_met
+    > set block_met
+    IF block_seated
+      NARRATOR: Block sat on the front edge of the armchair, ready to get up.
+    ELSE
+      NARRATOR: Block had set his candle on the table and stood beside it with his hands at his trouser seams, like a man who has found that standing, at least, cannot be held against him.
+  CHOICE
+    * "How long has he been your advocate?" ONCE
+      BLOCK: In business matters, twenty years. In my own case, since it began: more than five. It began soon after my wife died. I can show you the dates.
+      BLOCK: I had a whole floor then, and eleven men in the counting-house. Now it is a back room and an apprentice. A man who means to do something for his case has no hours left for corn. I sleep behind that little door, to be at hand. Sometimes he sends for me at night.
+      LEDGER [3]: Twenty years, five years, one floor, eleven men. Every figure but the result. Carry the result forward as nil.
+      CHOICE
+        * "What was the firm like, when it was a whole floor?"
+          NARRATOR: Nobody had asked him that in five years. It took him a moment to find where the answer was kept.
+          BLOCK: You could smell the barley from the second landing. I knew every sack by its stitching. The apprentice is a good boy. He writes to me here when a customer comes.
+          > add regard 1
+        * "And what have five years bought you?"
+          BLOCK: Five years. You say it as though that were nothing. Men have been finished with in one.
+      LOOP
+    * "Is he your only advocate?" ONCE
+      IF block_read_papers
+        BLOCK: You have been at my shelf, Herr K. I watched through the hatch; I know what a hatch is for. What you wished to learn about me you have taken.
+      ELSE
+        NARRATOR: Block looked round at Leni's back and lowered his voice until it was mostly beard.
+        BLOCK: I will tell you a secret, if you will tell me one of yours afterwards. Then each holds something of the other's, and neither can go to the advocate.
+        INTERCESSOR [3]: He has one thing to sell and you are the only customer in the kitchen. Take it. What you owe him can be settled afterwards, or carried.
+        CHOICE
+          * "Agreed. Yours first."
+            BLOCK: I have other advocates besides him. Five. Small ones; one receives in a coffee-house until noon. And I am negotiating with a sixth. It is not allowed, least of all beside a real one.
+            BLOCK: Then there are the great advocates. Nobody has seen one. They defend whom they choose. I think of them more than is good for a man with five small ones.
+            FILE: The accused learned that another client retained five further advocates, and undertook to keep it to himself.
+            > set block_knows_lawyers
+            > set block_owes_secret
+          * "Keep it. I have nothing I care to give for it."
+            BLOCK: Then we shall each know nothing about the other. It is how he prefers his clients.
+      LOOP
+    * "You look at me as if we had met." ONCE
+      BLOCK: I was on the bench in the offices the day the usher led you through. We all stood up. You will have thought it was for you. It was for the usher.
+      IF clause_for_all
+        BLOCK: It was being said that at your examination you had spoken for all of us. We were curious to know what we had said.
+      IF seized_accused
+        BLOCK: The grey man you took by the arm screamed, you remember. He told us why afterwards. He had seen on your lips the sign of his own conviction.
+      ELIF colleague_to_accused
+        BLOCK: You spoke civilly to the grey man and let him be. He said afterwards that a defendant who can afford manners up there has been promised something. Then he described your lips.
+      ELSE
+        BLOCK: You spoke to nobody. We looked at your lips all the same.
+      BLOCK: It is a superstition. The outcome is supposed to show in the line of the lips. Going by yours, they said, you would be convicted, and soon. I do not hold with it.
+      NARRATOR: He was looking at K.'s mouth while he said so.
+      ACCUSED [3]: The verdict shows on the lips. He had it from a merchant, who had it from an usher. It is therefore established.
+      CHOICE
+        * CHECK accused 5 [Read his lips, then, since it can be done.] FINAL
+          MOD +1 IF block_was_read "He has seen where the merchant looks first"
+          PASS
+            NARRATOR: Under the beard the lips were thin and a little parted, like those of a man waiting at a counter for his receipt. They said five years, and five more. Block put his hand over them.
+            FILE: The accused read the lips of another defendant and formed an opinion.
+          FAIL
+            NARRATOR: He found only beard. But a copper pan on the wall gave him his own mouth, pressed thin, and he caught himself arranging it into something more favourable.
+            NIGHTSHIRT [2]: Not like that. That is worse. You will have to take this mouth into the next room, and it will be looked at.
+            FILE: The accused examined his own mouth in the side of a copper pan.
+            > set block_minds_mouth
+        * "A superstition. I have no time for them."
+          BLOCK: Nobody has. That is why there are so many.
+      LOOP
+    * "Now mine. I have come here tonight to dismiss him." IF block_owes_secret
+      -> block.uproar
+    * [Leave him to his candle.]
+      EXIT
+
+NODE block.leni
+  IF block_leni_spoke
+    LENI: Go in, or stay out here. The soup will not keep, and neither will he.
+    EXIT
+  > set block_leni_spoke
+  NARRATOR: Leni tasted the soup, considered, and added nothing.
+  LENI: Nearly. He will ask who rang. What am I to tell him?
+  IF chose_apparent or chose_protraction
+    LENI: And you have been to Titorelli. His girls tell the stair, and the stair tells me. Say nothing of it in there. He has an opinion of painters.
+  CHOICE
+    * "Tell him I am here, and see that he is in a good humour." TAG helper
+      NARRATOR: She was gone some minutes, and came back smoothing her apron.
+      LENI: He is in a good humour. It cost me the story of how you looked on the doorstep. You owe me for it.
+      > add debts 1
+      > set block_leni_announced
+    * "Tell him nothing. I shall go in when I choose."
+      LENI: Then choose soon. He blames a cold soup on whoever came in before it.
+  EXIT
+
+NODE block.soup
+  NARRATOR: The soup stood at the back of the stove, in a pan too small for the stove and too large for one sick man.
+  CHOICE
+    * CHECK breakfast 3 [Taste it. It is past ten and he has not dined.]
+      PASS
+        > sound spoon
+        NARRATOR: Barley, an egg, and more pepper than an invalid is usually allowed.
+        BREAKFAST [2]: A house in which the soup is good cannot be wholly against you.
+        > heal breath 1
+      FAIL
+        NARRATOR: Leni took the spoon out of his hand and gave what was on it to Block, who ate it standing and thanked her twice. He had had nothing since noon, she said. He got what the advocate left.
+    * [Leave the advocate his soup.]
+  EXIT
+
+NODE block.armchair
+  NARRATOR: The only armchair stood by the stove, hollowed by long use. Block, who lived here, was standing.
+  CHOICE
+    * [Sit down in it, in his overcoat.]
+      NARRATOR: K. sat. Block came and stood a little nearer, as one does to a desk.
+      BREAKFAST [2]: Good. Whatever is said tonight, some of it will have been said from an armchair.
+    * "Sit, Herr Block. You were here first."
+      NARRATOR: Block looked to Leni before he sat, and then used only the front edge of it.
+      BLOCK: Thank you. I shall get up if he rings.
+      > set block_seated
+      > add regard 1
+  EXIT
+
+// ---------------------------------------------------------------- the maid's room
+
+NODE block.little_door
+  NARRATOR: Beside the stove was a door a head lower than the others, with a hatch in it at the height of a face.
+  CHOICE
+    * [Open it and go in, at the cost of breath.] DOOR
+      DOORKEEPER: Not now. It is a bedroom, and somebody's. Nobody has said you may not. I should let the merchant ask you in.
+      > set block_been_in
+      > hurt breath 1
+      > move block.maids_room
+      NARRATOR: There was no window. A narrow bed filled the room so exactly that one would have to climb in over its foot. Block spoke from the threshold, then drew the door to behind K., from habit.
+      STAIR [3]: No window and no second door. The air in here cannot have come from anywhere.
+      BLOCK: The maid's room, when the house kept a maid. I sleep here now. It is very convenient.
+      FILE: The accused inspected the sleeping quarters of another client.
+      EXIT
+    * [Leave it shut.]
+      EXIT
+
+NODE block.bed
+  NARRATOR: The blanket had been folded by somebody who expected an inspection. In the mattress was a dent the length of a small man.
+  BREAKFAST [3]: A bed, a candle, soup next door, and somebody else to decide when you get up. People pay for less at a spa.
+  WINDOW [2]: The cover of the hatch has moved. There is an eye at it, at about the merchant's height.
+  EXIT
+
+NODE block.niche
+  NARRATOR: In the niche above the pillow were a candle end, an inkwell, a pen, and a stack of papers squared to its edge. One page lay apart, its margin worn pale where a finger had travelled down it.
+  DOORKEEPER [1]: Not now. They are another man's papers. He is not in the room to refuse you. That is not the same as being asked.
+  CHOICE
+    * CHECK ledger 5 [Read what is there, at the cost of the merchant's good opinion.] FINAL DOOR
+      PASS
+        NARRATOR: He took the open page. It was the paper the advocate had lent: a printed opinion, thirty years old, on whether a petition may be handed in folded. It may. There was a second page beneath, and that he left.
+        FILE: The accused read a paper lent to another client. It concerned neither of them.
+      FAIL
+        NARRATOR: His hand went past the open page to the top of the stack. A merchant's clear hand: six names, each with a street, a fee and a date, and a tick against the first five. He had read to the bottom before he saw what it was.
+        LEDGER [2]: Five retained, a sixth pending, and none of them called Huld. Carry that forward. Somebody would pay to know it.
+        FILE: The accused read the private accounts of another client.
+        > set block_knows_lawyers
+      > set block_read_papers
+    * [Leave them squared as they are.]
+  EXIT
+
+// ---------------------------------------------------------------- the secret
+
+NODE block.uproar
+  NARRATOR: Block stared at him. Then he threw up both arms and ran, once round the table and twice round the armchair, shouting it at the stove, the lamp and the ceiling.
+  BLOCK: He is dismissing the advocate! He is dismissing the advocate!
+  FILE: The accused's intention was announced in his advocate's kitchen by another client, several times.
+  NARRATOR: Leni let the spoon fall and came at K. with both hands out, to hold him or to hold him back.
+  ROLL twenty_hands 3 "Reach the bedroom door before she does"
+    PASS
+      > sound door
+      TWENTY_HANDS [2]: You have gone through the door, shut it and turned the key. She is on the other side, knocking with the flat of her hand. I report it for completeness.
+      > set block_locked
+    FAIL
+      NARRATOR: She had him by the wrist, with the two fingers that were joined, and they went through the bedroom door together like two clerks with one message. It was Leni who delivered it.
+      LENI: He wants to dismiss you. Do not let him.
+      > set block_warned
+      > hurt breath 1
+  > move block.sickroom
+  -> block.advocate
+
+// ---------------------------------------------------------------- the advocate
+
+NODE block.advocate
+  > hurt breath 1
+  IF block_owes_secret and !seen(block.uproar)
+    FILE: The accused received a confidence in the kitchen and gave none in return.
+    > add use 1
+  NARRATOR: The advocate lay under his feather bed with his beard spread on the quilt and one candle beside him. The air was warm and had been kept.
+  IF block_warned
+    HULD: So I hear. Leni, outside. Sit down, Herr K. A thing of that kind is not said standing.
+  ELIF block_leni_announced
+    HULD: Leni says that you are here and that I am to be in a good humour. I am in one. It is late for a client.
+  ELSE
+    HULD: You have not come for a long time. It is late for a client. For an accused man it is the usual hour.
+  WINDOW [2]: The keyhole behind you was light when you came in. It is dark now.
+  CHOICE
+    * [Say it from the doorway and be gone before he can answer.] TAG haste
+      -> block.from_door
+    * "I have come to withdraw my case from you."
+      HULD: Yes. I thought it would be that. It is not a thing I can let you do quickly.
+      > set block_stood
+    * [Sit down and let him come to it himself.] TAG as_required IF !innocence_inked
+      NARRATOR: K. sat on the chair by the bed. The advocate spoke for some time of the first submission, which was nearly finished, and then looked at him.
+      HULD: You have come to dismiss me. Do not say it yet.
+  -> block.too_well
+
+NODE block.from_door
+  K: I withdraw my case from you as of today. Good night.
+  NARRATOR: He was in the passage before the beard had finished turning towards him. Something was said behind him about showing him how other clients were treated. It was said to a shut door.
+  APPOINTMENT [2]: One sentence, said standing. On the stairs before eleven. The matter is settled.
+  FILE: The accused withdrew his case from Advocate Huld from the doorway. The advocate's reply is not recorded.
+  > set dismissed_huld
+  > done dismiss_advocate
+  -> block.out
+
+NODE block.too_well
+  HULD: Has Leni been making up to you? Do not let it flatter you. Leni finds all accused men beautiful. She attaches herself to each of them and tells me of it afterwards, to amuse me. There is something in it: the proceedings cling to a man, and those with an eye see it on him.
+  IF chief_clerk_offended
+    HULD: The evening your uncle Albert brought you, you left the Chief Clerk of the Court in that corner and went out to my nurse. I have spent five months explaining it.
+  ELIF stayed_in_sickroom
+    HULD: The evening your uncle Albert brought you, you sat it out on that chair. I thought: there is a client who can sit.
+  ELSE
+    HULD: Your uncle Albert is my friend, and I have grown fond of you, which an advocate should not.
+  IF noticed_albert
+    NIGHTSHIRT [2]: Albert. You noticed it in the autumn and let it pass. It is too late now to correct him without correcting yourself.
+  HULD: My mistake has been to treat you too well. You were never kept waiting. Hence this. An accused man may be better served by being handled as he deserves. You shall see how I deal with other clients.
+  IF block_stood and !seasick_inked
+    > hurt breath 1
+  CHOICE
+    * "I did not come here to be shown anything."
+      HULD: Nor did he.
+    * "Then show me."
+      HULD: You see. Already you ask properly.
+  -> block.called
+
+// ---------------------------------------------------------------- what is done to Block
+
+NODE block.called
+  > sound bell
+  NARRATOR: The advocate rang.
+  IF block_locked
+    NARRATOR: It was K. who had to turn the key and let them in.
+  NARRATOR: Block came on tiptoe, without his candle, Leni behind him, and stopped a pace inside the door with his head lowered.
+  HULD: Is that Block? You come at the wrong time.
+  BLOCK: I was sent for, was I not?
+  HULD: You were sent for. You come at the wrong time all the same.
+  NARRATOR: Block knelt on the fur rug beside the bed. The advocate, his face to the wall, said that he had spoken of him yesterday to the third judge, and that nothing favourable had been said. He asked Leni how Block had behaved today.
+  LENI: Quietly, and he worked. I locked him in the maid's room, out of my way, and looked through the hatch now and then. He knelt on the bed and read the paper you lent him. The same page all day. He followed the lines with his finger.
+  HULD: The judge said: Block is merely cunning. What would he say if he were told that his case has not even begun? That the bell which opens it has not yet been rung?
+  NARRATOR: Block said nothing. He stroked the fur of the rug with the nap, slowly, as one keeps an animal quiet.
+  > hurt breath 1
+  IF arithmetic_inked
+    LEDGER [2]: Before you complain: a complaint made in this room is paid for by the man on the rug. Enter him as the cost.
+  PROCURIST [3]: Twenty years' credit and a whole floor, on a bedside rug. Do not stand so near it.
+  CHOICE
+    * "Get up, Herr Block. Nobody is obliged to kneel to an advocate."
+      NARRATOR: Block looked up from the rug, and it was K. he was angry with.
+      BLOCK: Who are you to say so? You are accused as I am. Ten months, and you instruct a man of five years.
+      HULD: Herr K. has opinions about kneeling. We shall remember that he has them.
+      FILE: The accused objected to the treatment of another client. The client did not join in the objection.
+      > set defended_block
+      > add regard 1
+    * [Look at the candle until it is over.]
+      NARRATOR: It was a good wax candle, burned down by a third. K. gave it the attention he gave at the bank to a colleague's private telephone call.
+      FILE: The accused was present and looked at the candle.
+    * [Watch how it is done.]
+      NARRATOR: K. watched as he would have watched another bank's cashier: where the hands were kept, how long a silence was let run, that Block answered nothing he had not been asked. It was not a client he was watching. It was the advocate's dog. And the dog had kept his case alive five years.
+      FILE: The accused observed attentively.
+      > offer dogs_patience
+  -> block.asked
+
+NODE block.asked
+  IF !block_knows_lawyers
+    -> block.decision
+  IF defended_block
+    HULD: Herr K. sat some time in my kitchen with this client. Perhaps he has information as well as opinions.
+  ELSE
+    HULD: You sat some time in my kitchen with him, Herr K. Clients talk there. Is there anything I ought to be told?
+  INTERCESSOR [3]: He does not know about the five. An advocate who is obliged to you is rarer than a merchant who is, and worth more.
+  CHOICE
+    * "He keeps five other advocates, and is negotiating with a sixth."
+      NARRATOR: For the first time that night the advocate turned from the wall.
+      HULD: Five. One learns nothing in this bed. I am obliged to you, Herr K. Block, to the maid's room. You will not read tonight.
+      NARRATOR: Block went out backwards. He looked at K. as a depositor looks at a counter that has been closed in front of him.
+      FILE: The accused informed his advocate that another client retained five further advocates.
+      > set betrayed_block
+      > add use 2
+    * "Nothing that is mine to repeat."
+      NARRATOR: Block's hand stopped on the rug, and then went on.
+      HULD: Then he is more discreet in my kitchen than at my bed.
+  -> block.decision
+
+// ---------------------------------------------------------------- the decision
+
+NODE block.decision
+  IF chose_apparent or chose_protraction
+    HULD: I know that you have been to the painter. A painter knows the judges as a barber does: he has had their heads in his hands, and nothing that was in them.
+    IF bought_landscapes
+      HULD: You will have bought the heath. They all buy the heath.
+  ELIF refused_both
+    HULD: I hear that you went to a painter and refused what he had. It is the first thing in your conduct that I could show a judge.
+  HULD: And now, what you came to say.
+  PLEA [4]: Begin with gratitude, pass through doubt to the submission that is never finished, and put the withdrawal last, where the room will feel it. Do not hurry the middle.
+  CHOICE
+    * CHECK plea 5 "Herr Advocate, permit me to say this properly, and at some length." FINAL TAG oration IF breath > 2
+      MOD +2 IF !betrayed_block "The merchant is listening from the rug"
+      MOD +1 IF betrayed_block "The advocate is obliged to him"
+      MOD +1 IF block_leni_announced "Leni has spoken for him"
+      MOD -1 IF defended_block "The advocate is cold to him"
+      MOD -1 IF block_warned "The advocate was told before he could tell him"
+      MOD -1 IF block_minds_mouth "He is minding the line of his mouth"
+      MOD +1 IF seasick_inked "He has written the air down, and it troubles him less"
+      PASS
+        NARRATOR: It was a long sentence and it held: thanks for what had been done, doubt as to what had not, the first submission, and at the end, where he had put it for effect, the withdrawal.
+        HULD: You are impatient. It is a mistake, and you make it well. Go, then. I have seen men do better in chains than at liberty.
+        FILE: The accused withdrew his case from Advocate Huld. He is at present without representation.
+      FAIL
+        NARRATOR: It was a long sentence. In its third clause the advocate turned his face to the wall, and K. finished it to the back of a head. Leni, at the door, said she would tell him in the morning what it had come to, and that he would want it in writing.
+        FILE: The accused gave notice to his advocate. It was received on the advocate's behalf by his nurse.
+        > add debts 1
+      > set dismissed_huld
+      > done dismiss_advocate
+      -> block.out
+    * CHECK procurist 5 "You are dismissed. The papers may be sent to my office at the bank." FINAL IF breath > 2
+      MOD +1 IF betrayed_block "The advocate is obliged to him"
+      MOD +1 IF block_leni_announced "Leni has spoken for him"
+      MOD -1 IF defended_block "The advocate is cold to him"
+      MOD -1 IF block_warned "The advocate was told before he could tell him"
+      MOD +1 IF seasick_inked "He has written the air down, and it troubles him less"
+      PASS
+        NARRATOR: He said it as he would have given notice to a firm of carriers: the date, the reason in four words, the address for the papers.
+        HULD: Very well. Leni will make up the file. You will find it thinner than you expect. The first submission is still not quite finished.
+        FILE: The accused withdrew his case from Advocate Huld. The first submission was returned to him unfinished.
+      FAIL
+        NARRATOR: It came out louder than notice is given at the bank, and in the voice he kept for messengers.
+        HULD: You dismiss me as one dismisses a porter. I accept it as an advocate. The withdrawal must reach the Court through the man who lodged the papers. I shall see to it when my health allows.
+        FILE: The accused dismissed his advocate. The advocate undertook to notify the Court when his health allowed.
+        > add debts 1
+      > set dismissed_huld
+      > done dismiss_advocate
+      -> block.out
+    * "I leave the case in your hands, Herr Advocate." TAG as_required IF !innocence_inked
+      -> block.kept
+    * [Say nothing tonight, and let it stand.] IF breath > 2
+      -> block.kept
+    * [Leave the room. He has not the breath for the sentence.] IF breath <= 2
+      -> block.short
+  -> block.short
+
+NODE block.kept
+  > set kept_huld
+  HULD: That is sensible. You will come when you are sent for, and you will be sent for.
+  FILE: The accused remained represented.
+  IF mulling(dogs_patience) or idea(dogs_patience)
+    IF betrayed_block
+      NARRATOR: The rug beside the bed was empty now.
+    ELSE
+      NARRATOR: Block was still on the rug. There was room on it for two.
+    CHOICE
+      * [Kneel.]
+        NARRATOR: The fur was still warm. One's knees, K. found, knew how at once, and from down there the edge of the bed stood as high as his own desk does to the people who are not offered a chair. The advocate did not turn round.
+        HULD: Leni, give Herr K. the page. The same one. He may begin tonight.
+        FILE: The accused knelt.
+        > set knelt
+      * [Remain standing.]
+        NARRATOR: He stood. He noticed that standing had become a thing he did on purpose.
+  -> block.out
+
+NODE block.short
+  > set kept_huld
+  NARRATOR: The sentence he had carried up the stairs wanted more air than the room had left him. He found that he had bowed, which he had not intended, and that he was in the passage.
+  FILE: The accused left without stating his business.
+  -> block.out
+
+NODE block.out
+  > unset court_scene
+  IF dismissed_huld
+    NARRATOR: In the street the air was the ordinary kind. He was his own advocate now, and found at the first corner that he was already dissatisfied with him.
+  ELIF knelt
+    NARRATOR: Leni let him out and told him to come when he was sent for and not before. K. heard himself thank her.
+  ELSE
+    NARRATOR: In the street the air was the ordinary kind. Nothing had been altered, which at the bank K. would have entered as a decision.
+  -> interim.seven
+
+// ---------------------------------------------------------------- carried out
 
 NODE block.after_faint
   > unset court_scene
-  NARRATOR: (He was carried out of "block".)
+  > move block.maids_room
+  NARRATOR: He came round on a narrow bed in a room without a window. A candle burned in a niche. On the floor, with his back against the bed, Block sat reading, one finger under the line.
+  BLOCK: The two gentlemen carried you as far as the kitchen. Then they felt unwell themselves, and Leni had to give them the soup. Nothing was decided, so nothing is lost. He is still your advocate.
+  > set kept_huld
+  FILE: The accused rested on another client's bed. His advocate was not changed.
   -> interim.seven

@@ -56,12 +56,22 @@ export function createSaveStore(): SaveStore {
 
 // ---------------------------------------------------------------- settings
 
-export const DEFAULT_SETTINGS: Readonly<Settings> = {
+/**
+ * The settings as the interface keeps them: those of the contract, and one
+ * more of its own. Sound can be switched off without losing where its volume
+ * was set.
+ */
+export interface UiSettings extends Settings {
+  soundOn: boolean;
+}
+
+export const DEFAULT_SETTINGS: Readonly<UiSettings> = {
   musicVolume: 0.7,
   effectsVolume: 0.8,
   pace: 'line',
   textSize: 0,
   reducedMotion: false,
+  soundOn: true,
 };
 
 function unit(v: unknown, fallback: number): number {
@@ -69,8 +79,8 @@ function unit(v: unknown, fallback: number): number {
 }
 
 /** The saved settings, with anything missing or strange replaced by the default. */
-export function loadSettings(store: SaveStore): Settings {
-  const settings: Settings = { ...DEFAULT_SETTINGS };
+export function loadSettings(store: SaveStore): UiSettings {
+  const settings: UiSettings = { ...DEFAULT_SETTINGS };
   try {
     const raw: unknown = JSON.parse(store.read(SETTINGS_SLOT) ?? 'null');
     if (typeof raw === 'object' && raw !== null) {
@@ -81,6 +91,7 @@ export function loadSettings(store: SaveStore): Settings {
       const size = bag['textSize'];
       if (typeof size === 'number' && Number.isInteger(size) && size >= -1 && size <= 2) settings.textSize = size;
       if (typeof bag['reducedMotion'] === 'boolean') settings.reducedMotion = bag['reducedMotion'];
+      if (typeof bag['soundOn'] === 'boolean') settings.soundOn = bag['soundOn'];
     }
   } catch {
     // Not JSON: the defaults stand.
@@ -88,8 +99,13 @@ export function loadSettings(store: SaveStore): Settings {
   return settings;
 }
 
-export function saveSettings(store: SaveStore, settings: Settings): void {
+export function saveSettings(store: SaveStore, settings: UiSettings): void {
   store.write(SETTINGS_SLOT, JSON.stringify(settings));
+}
+
+/** Actual acquittal: the game in progress, the settings and the archive are all destroyed. */
+export function destroyEverything(store: SaveStore): void {
+  for (const slot of [SAVE_SLOT, SETTINGS_SLOT, ARCHIVE_SLOT]) store.remove(slot);
 }
 
 // ---------------------------------------------------------------- the archive

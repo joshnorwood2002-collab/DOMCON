@@ -1,6 +1,5 @@
 // The cover: the notebook shut. The title, the standing figure, and Begin,
-// Resume, Archive and Settings. (Archive and Settings are placeholders here:
-// the buttons are present and say "soon".)
+// Resume, Archive and Settings.
 
 import type { Art } from '../contracts.ts';
 import { button, el, svgBox } from './dom.ts';
@@ -14,6 +13,8 @@ export interface CoverOptions {
   readonly resume: string | null;
   onBegin(): void;
   onResume(): void;
+  onArchive(): void;
+  onSettings(): void;
 }
 
 export function buildCover(options: CoverOptions): HTMLElement {
@@ -42,10 +43,7 @@ export function buildCover(options: CoverOptions): HTMLElement {
   } else {
     actions.append(begin);
   }
-  for (const label of ['Archive', 'Settings']) {
-    const later = el('button', { class: 'cover-button later', type: 'button', disabled: true }, label, el('span', { class: 'cover-button-note', text: 'soon' }));
-    actions.appendChild(later);
-  }
+  actions.appendChild(el('div', 'cover-pair', button('cover-button lesser', 'Archive', options.onArchive), button('cover-button lesser', 'Settings', options.onSettings)));
 
   return el(
     'main',

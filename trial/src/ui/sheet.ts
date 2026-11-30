@@ -3,6 +3,12 @@
 // waiting for a tap (or all at once, when the setting says so), keeps the
 // newest line in view, and holds whatever stands at the foot of the page:
 // the Continue button while lines are waiting, then the choices.
+//
+// Every entry is given a row of its own, and a voice's note is put in a box
+// that shares the row of the line it follows. On a phone that changes nothing:
+// the page is read straight down. On a wide page the stylesheet makes the page
+// a grid of two columns, and the notes then stand in the left margin beside
+// their lines, a row growing to hold whichever of the two is the taller.
 
 import type { GameEvent, Settings } from '../contracts.ts';
 import { add, button, clear, el, fitText, lessMotion } from './dom.ts';
@@ -93,6 +99,9 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
   root.tabIndex = 0;
 
   const cont: Continuity = { last: null };
+  /** The row of the last entry on the page, and the box of margin notes that goes with it, if it has one yet. */
+  let row = 0;
+  let notes: HTMLElement | null = null;
   let queue: Step[] = [];
   let pace: Settings['pace'] = 'line';
   let settledOwed = false;
@@ -113,11 +122,30 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
     else root.scrollTo({ top: target, behavior: 'smooth' });
   }
 
+  /** Puts an entry on a new row of the page. */
+  function onNewRow(node: HTMLElement): void {
+    row++;
+    notes = null;
+    node.style.gridRow = String(row);
+    page.appendChild(node);
+  }
+
+  /** Puts a voice's note with the line it follows. */
+  function inMargin(node: HTMLElement): void {
+    if (!notes) {
+      notes = el('div', 'notes');
+      notes.style.gridRow = String(Math.max(1, row));
+      page.appendChild(notes);
+    }
+    notes.appendChild(node);
+  }
+
   function put(event: GameEvent, fresh: boolean): HTMLElement | null {
     const node = entryFor(ctx, event, cont);
     if (!node) return null;
     if (fresh && !lessMotion()) node.classList.add('fresh');
-    page.appendChild(node);
+    if (event.t === 'line' && event.who.kind === 'voice') inMargin(node);
+    else onNewRow(node);
     for (const name of node.querySelectorAll<HTMLElement>('.fit')) fitText(name);
     return node;
   }
@@ -195,11 +223,11 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
     },
     note(text) {
       cont.last = null;
-      page.appendChild(aside(text));
+      onNewRow(aside(text));
     },
     append(node) {
       cont.last = null;
-      page.appendChild(node);
+      onNewRow(node);
       bringIntoView(node);
     },
     setFoot(node) {
@@ -226,6 +254,8 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
       queue = [];
       settledOwed = false;
       cont.last = null;
+      row = 0;
+      notes = null;
       clear(page);
       clear(footSlot);
       showFoot();

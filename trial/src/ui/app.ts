@@ -6,13 +6,17 @@
 // text and back.
 
 import type { Art, AudioEngine, Engine, GameState, Id, SaveStore, Settings } from '../contracts.ts';
-import { clear, el } from './dom.ts';
+import { openArchive } from './archive.ts';
 import { buildCover } from './cover.ts';
+import { dialogOpen } from './dialog.ts';
+import { clear, el } from './dom.ts';
 import { createGameScreen } from './game.ts';
 import type { GameScreen } from './game.ts';
 import { createPortraits } from './portraits.ts';
+import { openSettings } from './settings.ts';
 import { bindSound } from './sound.ts';
-import { SAVE_SLOT, addToArchive, endingsReached, loadArchive, loadSettings } from './store.ts';
+import { DEFAULT_SETTINGS, SAVE_SLOT, addToArchive, destroyEverything, endingsReached, loadArchive, loadSettings, saveSettings } from './store.ts';
+import type { UiSettings } from './store.ts';
 import { leavesText, monthText } from './words.ts';
 
 export interface InterfaceDeps {
@@ -35,7 +39,7 @@ export interface InterfaceDeps {
 export interface Interface {
   /** Shows the cover. Call once, when the page is ready. */
   start(): void;
-  /** The settings in force. The settings page (not built yet) changes them through here. */
+  /** The settings in force. */
   readonly settings: Readonly<Settings>;
 }
 
@@ -60,11 +64,51 @@ export function createInterface(deps: InterfaceDeps): Interface {
   deps.root.replaceChildren(portraits.keep, stage);
 
   let game: GameScreen | null = null;
+  /** False until the cover has been shown once: the page does not take the focus as it loads. */
+  let shownBefore = false;
 
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    // While Settings, the Archive or a portrait is open, the keys are theirs.
+    if (dialogOpen()) return;
     if (game?.key(event)) event.preventDefault();
   });
+
+  function changeSettings(patch: Partial<UiSettings>): void {
+    Object.assign(settings, patch);
+    applySettings(settings);
+    sound.volumes(settings);
+    saveSettings(store, settings);
+    game?.settingsChanged();
+  }
+
+  function showSettings(): void {
+    const inGame = game !== null;
+    openSettings({
+      host: deps.root,
+      settings,
+      change: changeSettings,
+      exportSave: () => (game !== null ? deps.writeSave(engine.state) : savedGame() !== null ? store.read(SAVE_SLOT) : null),
+      canImport: (text) => deps.readSave(text) !== null,
+      importSave(text) {
+        const loaded = deps.readSave(text);
+        if (!loaded) return;
+        // Written out again in this version's own hand, and left on the cover to be resumed.
+        store.write(SAVE_SLOT, deps.writeSave(loaded.state));
+        showCover();
+      },
+      hasGame: () => game !== null || savedGame() !== null,
+      destroy() {
+        destroyEverything(store);
+        Object.assign(settings, DEFAULT_SETTINGS);
+        applySettings(settings);
+        sound.volumes(settings);
+        game?.settingsChanged();
+        showCover();
+      },
+      ...(inGame ? { onShutNotebook: showCover } : {}),
+    });
+  }
 
   function save(): void {
     store.write(SAVE_SLOT, deps.writeSave(engine.state));
@@ -84,6 +128,7 @@ export function createInterface(deps: InterfaceDeps): Interface {
       settings,
       save,
       onClosed: closeFile,
+      onSettings: showSettings,
     });
     game = screen;
     clear(stage);
@@ -137,8 +182,13 @@ export function createInterface(deps: InterfaceDeps): Interface {
         resume: saved ? resumeLine(saved.state) : null,
         onBegin: begin,
         onResume: resume,
+        onArchive: () => openArchive(deps.root, story, loadArchive(store)),
+        onSettings: showSettings,
       }),
     );
+    // Coming back to the cover, the focus has nowhere to be: it goes to the first thing on it.
+    if (shownBefore) stage.querySelector<HTMLElement>('.cover-button')?.focus({ preventScroll: true });
+    shownBefore = true;
   }
 
   return { start: showCover, settings };

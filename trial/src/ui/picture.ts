@@ -40,8 +40,9 @@ export interface Picture {
 /** How long after opening the picture ignores scrolling, so that bringing a new line into view does not shut it at once. */
 const HOLD_MS = 900;
 const KEEP = 10;
-/** The least distance, in pixels, between the centres of two marks. */
-const MARK_APART = 30;
+/** The least distance, in pixels, between the centres of two marks: each is a place to put a thumb, 44 pixels across. */
+const MARK_APART = 44;
+const MARK_EDGE = 22;
 
 export function createPicture(art: Art): Picture {
   const plateBox = el('div', { class: 'plate', role: 'img' });
@@ -110,38 +111,61 @@ export function createPicture(art: Art): Picture {
       // at neighbouring anchors can be moved apart, and then set as percentages.
       const width = plateBox.clientWidth > 0 ? plateBox.clientWidth : 360;
       const height = width * 0.6;
-      const placed: { x: number; y: number }[] = [];
+      const placed: { mark: PictureMark; x: number; y: number }[] = [];
       for (const mark of marks) {
         const at = anchors?.[mark.anchor];
         if (!at) continue;
-        let x = (at.x / 1000) * width;
-        let y = (at.y / 600) * height;
-        for (let tries = 0; tries < 8; tries++) {
-          const hit = placed.find((p) => Math.hypot(p.x - x, p.y - y) < MARK_APART);
-          if (!hit) break;
-          const dx = x - hit.x;
-          const dy = y - hit.y;
-          const d = Math.hypot(dx, dy);
-          if (d < 1) {
-            x = hit.x + MARK_APART + 1;
-          } else {
-            x = hit.x + (dx / d) * (MARK_APART + 1);
-            y = hit.y + (dy / d) * (MARK_APART + 1);
+        // Two marks at the very same anchor start a hair apart, so that there is a direction to push them in.
+        placed.push({ mark, x: (at.x / 1000) * width + placed.length * 0.37, y: (at.y / 600) * height + placed.length * 0.21 });
+      }
+      const keepIn = (p: { x: number; y: number }): void => {
+        p.x = Math.min(width - MARK_EDGE, Math.max(MARK_EDGE, p.x));
+        p.y = Math.min(height - MARK_EDGE, Math.max(MARK_EDGE, p.y));
+      };
+      placed.forEach(keepIn);
+      // Marks that would lie on top of each other are eased apart, a little at a time, each pair sharing the move.
+      for (let pass = 0; pass < 60; pass++) {
+        let moved = false;
+        for (let i = 0; i < placed.length; i++) {
+          for (let k = i + 1; k < placed.length; k++) {
+            const a = placed[i];
+            const b = placed[k];
+            if (!a || !b) continue;
+            let dx = b.x - a.x;
+            let dy = b.y - a.y;
+            let d = Math.hypot(dx, dy);
+            if (d >= MARK_APART) continue;
+            if (d < 0.01) {
+              dx = 1;
+              dy = 0;
+              d = 1;
+            }
+            const push = (MARK_APART - d) / 2 + 0.5;
+            a.x -= (dx / d) * push;
+            a.y -= (dy / d) * push;
+            b.x += (dx / d) * push;
+            b.y += (dy / d) * push;
+            keepIn(a);
+            keepIn(b);
+            moved = true;
           }
-          x = Math.min(width - 16, Math.max(16, x));
-          y = Math.min(height - 16, Math.max(16, y));
         }
-        placed.push({ x, y });
-        const dot = el('button', {
-          class: `mark${mark.way ? ' way' : ''}${mark.used ? ' before' : ''}`,
-          type: 'button',
-          text: String(mark.n),
-          aria: { label: `${mark.n}: ${mark.label}` },
-          onclick: (event) => {
-            event.stopPropagation();
-            mark.pick();
+        if (!moved) break;
+      }
+      for (const { mark, x, y } of placed) {
+        const dot = el(
+          'button',
+          {
+            class: `mark${mark.way ? ' way' : ''}${mark.used ? ' before' : ''}`,
+            type: 'button',
+            aria: { label: `${mark.n}: ${mark.label}` },
+            onclick: (event) => {
+              event.stopPropagation();
+              mark.pick();
+            },
           },
-        });
+          el('span', { class: 'mark-dot', text: String(mark.n), aria: { hidden: 'true' } }),
+        );
         dot.style.left = `${((x / width) * 100).toFixed(2)}%`;
         dot.style.top = `${((y / height) * 100).toFixed(2)}%`;
         marksBox.appendChild(dot);

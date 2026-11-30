@@ -1,91 +1,565 @@
-// STAND-IN for the chapter "cathedral". The real chapter replaces this whole file.
+// Chapter 8. In the Cathedral. The Italian who does not come; the nave looked
+// around; "Josef K.!"; the chaplain reading K. his accounts and the count of
+// doors; Before the Law, told once; five readings, each courteously undone;
+// the reading kept. Sets court_scene from the call on and unsets it at the wall.
+//
+// Carried flags set here: walked_on, reading_deceived, reading_duty,
+// reading_keeper_deceived, reading_only_for_him, reading_necessary.
+// Read here: reenacted_arrest, offered_inspector_hand, clause_organisation,
+// took_notebook, wife_ally, asked_wife_about_her, offered_bribe_whipper,
+// offered_self, shut_the_door, went_to_leni, asked_leni_about_her,
+// left_clients_waiting, bought_landscapes, lost_client_list, visited_mother,
+// dismissed_huld, kept_huld, defended_block, betrayed_block, and the inked
+// paragraphs joke_inked, innocence_inked, organisation_inked, help_inked,
+// seasick_inked.
+//
+// Breath is spent only after the story has been told (the one cost before it
+// is guarded), so a K. who is carried out has always heard it and never kept
+// a reading: cathedral.after_faint relies on that.
 
-LOCATION cathedral.standin "A place still to be written"
+// The chaplain before he has said who he is.
+CHARACTER cathedral_priest "A priest"
+  ROLE: In the small pulpit
+  LOOK: build=medium age=young hair=short face=clean dress=cassock skin=violet ground=red medium=colour
+
+// ---------------------------------------------------------------- the places
+
+LOCATION cathedral.office "His office"
+  ART office
+  ABOUT: The big desk with its two telephones, the great window over the square, a door to the anteroom and one to the Deputy Director.
+  SPOT at_desk "The Deputy Director" AS deputy -> cathedral.deputy ONCE
+  SPOT door_anteroom "The anteroom, and the cathedral" -> cathedral.leave
+
+LOCATION cathedral.nave "The cathedral"
   ART nave
-  ABOUT: Nothing is here yet.
-  SPOT bench "Nothing yet" -> cathedral.standin_look
+  ABOUT: Pillars going up into the dark. One tall candle on a pillar, a triangle of flames far off on the high altar, benches, the great pulpit.
+  ENTER -> cathedral.sexton IF cathedral_saw_knight and (cathedral_sat or cathedral_saw_candle or cathedral_saw_great) and !cathedral_followed
+  SPOT bench "A bench" -> cathedral.bench ONCE
+  WAY side_chapel "The side chapel" -> cathedral.chapel
+  SPOT great_pulpit "The great pulpit" -> cathedral.great_pulpit ONCE
+  SPOT pillar_candle "The tall candle" -> cathedral.candle ONCE
+  SPOT sexton "The sexton" AS sexton -> cathedral.sexton
+  SPOT doors "The doors" -> cathedral.doors
+
+LOCATION cathedral.chapel "A side chapel"
+  ART altarpiece
+  ABOUT: A circle of greenish light from the pocket lamp, on a painting too dark to be seen in any other way.
+  SPOT knight "The altarpiece" -> cathedral.knight
+  WAY balustrade "Back into the nave" -> cathedral.nave
+
+LOCATION cathedral.pulpit "The small pulpit"
+  ART side_pulpit
+  ABOUT: A second pulpit, small and bare, fixed to a pillar at the edge of the choir. Above it a lamp is burning.
+  ENTER -> cathedral.priest IF cathedral_saw_lamp
+  SPOT lamp "The lamp" -> cathedral.lamp ONCE
+  SPOT below "The nave, and the way out" -> cathedral.go
+
+// ---------------------------------------------------------------- the bank
 
 NODE cathedral.begin
   > chapter cathedral
-  > move cathedral.standin
-  > set court_scene
-  NARRATOR: (The chapter "cathedral" is still to be written.)
-  IF offered_inspector_hand
-    NARRATOR: (stand-in: offered_inspector_hand is set)
-  IF clause_organisation
-    NARRATOR: (stand-in: clause_organisation is set)
-  IF took_notebook
-    NARRATOR: (stand-in: took_notebook is set)
-  IF wife_ally
-    NARRATOR: (stand-in: wife_ally is set)
-  IF asked_wife_about_her
-    NARRATOR: (stand-in: asked_wife_about_her is set)
-  IF visited_mother
-    NARRATOR: (stand-in: visited_mother is set)
-  IF lost_client_list
-    NARRATOR: (stand-in: lost_client_list is set)
-  IF lost_signature
-    NARRATOR: (stand-in: lost_signature is set)
-  IF lost_private_office
-    NARRATOR: (stand-in: lost_private_office is set)
-  IF offered_bribe_whipper
-    NARRATOR: (stand-in: offered_bribe_whipper is set)
-  IF offered_self
-    NARRATOR: (stand-in: offered_self is set)
-  IF shut_the_door
-    NARRATOR: (stand-in: shut_the_door is set)
-  IF went_to_leni
-    NARRATOR: (stand-in: went_to_leni is set)
-  IF asked_leni_about_her
-    NARRATOR: (stand-in: asked_leni_about_her is set)
-  IF left_clients_waiting
-    NARRATOR: (stand-in: left_clients_waiting is set)
-  IF bought_landscapes
-    NARRATOR: (stand-in: bought_landscapes is set)
-  IF refused_both
-    NARRATOR: (stand-in: refused_both is set)
-  IF dismissed_huld
-    NARRATOR: (stand-in: dismissed_huld is set)
-  IF kept_huld
-    NARRATOR: (stand-in: kept_huld is set)
-  IF defended_block
-    NARRATOR: (stand-in: defended_block is set)
-  IF betrayed_block
-    NARRATOR: (stand-in: betrayed_block is set)
+  > move cathedral.office
+  NARRATOR: The bank had an Italian client, new to the city, and K. was to show him its monuments. He sat up half the night over an Italian grammar.
+  NARRATOR: In the morning the Director presented the gentleman, who had a scented grey-blue moustache and spoke a dialect from somewhere far to the south of the grammar. The moustache hid whatever the lips might have told.
   CHOICE
-    * [stand-in: walked_on] ONCE
-      > set walked_on
-      LOOP
-    * [stand-in: reading_deceived] ONCE
-      > set reading_deceived
-      LOOP
-    * [stand-in: reading_duty] ONCE
-      > set reading_duty
-      LOOP
-    * [stand-in: reading_keeper_deceived] ONCE
-      > set reading_keeper_deceived
-      LOOP
-    * [stand-in: reading_only_for_him] ONCE
-      > set reading_only_for_him
-      LOOP
-    * [stand-in: reading_necessary] ONCE
-      > set reading_necessary
-      LOOP
-    * [stand-in: offer door_only_for_me] ONCE
-      > offer door_only_for_me
-      LOOP
-    * [stand-in: offer only_necessary] ONCE
-      > offer only_necessary
-      LOOP
-    * [stand-in: go on]
-      > unset court_scene
-      -> interim.eight
-
-NODE cathedral.standin_look
-  NARRATOR: (Nothing yet.)
+    * "Sir, if you would be so good as to interpret." TAG helper
+      NARRATOR: The Director interpreted, with pleasure, and so easily that K. could measure what the night had bought him.
+      > add debts 1
+    * CHECK ledger 5 [Follow the dialect yourself.]
+      PASS
+        NARRATOR: A dialect is a system of errors, and by the third sentence K. had the system. He answered in the grammar's Italian. The Italian shook his hand twice.
+        > heal standing 1
+      FAIL
+        NARRATOR: K. caught the word for ten and nodded at it. The Italian seized his hand and laughed. Afterwards the Director told K. what he had agreed to, all but one item, which the Director had not caught either.
+  DIRECTOR: The cathedral, then, Herr K., at ten. He has time for nothing else.
+  FILE: The accused was summoned to the cathedral for ten o'clock. The summons was delivered in Italian.
+  > task show_cathedral
   EXIT
+
+NODE cathedral.deputy
+  NARRATOR: The Deputy Director had come in for a paper and stayed for K.'s dictionary. He was leafing through it at K.'s desk, as through a file left open.
+  DEPUTY: Processo. A proceeding at law; but also, I see, simply the course a thing takes. A useful language, Herr K.
+  IF lost_client_list
+    DEPUTY: Your clients will not miss you this morning. They are on my list now.
+  ELIF left_clients_waiting
+    DEPUTY: Do not think of your anteroom. I shall see whoever waits, as I did in the winter.
+  EXIT
+
+NODE cathedral.leave
+  NARRATOR: He had the album of the city's sights under his arm and, the day being so dark, his pocket lamp in his coat, when the telephone rang.
+  > give album
+  > give pocket_lamp
+  > sound telephone
+  IF dismissed_huld
+    LENI: It is Leni. You are not his client now, so I may ring for myself. Where are you going?
+  ELSE
+    LENI: It is Leni. He is asleep, so I can ask how you are. Where are you going?
+  NARRATOR: To the cathedral, K. said, with an Italian, for the bank.
+  LENI: To the cathedral? They are hounding you.
+  INTERCESSOR [3]: She hears what is said at the advocate's bedside before the advocate does. Ask what is being said this week.
+  CHOICE
+    * "What have you heard, Leni? About me."
+      LENI: Only that it is going quickly now. He said so to the wall.
+      > add use 1
+    * "And you, Leni? You did not ring about a cathedral."
+      IF asked_leni_about_her
+        LENI: You asked me that once before. I rang because nobody had said my name all day. Say it, and go.
+      ELSE
+        LENI: Nobody asks me that. I rang because the house was quiet. Go to your cathedral.
+      > add regard 1
+      > set cathedral_asked_leni
+    * "Yes. They are hounding me."
+      NARRATOR: He hung up. Only with the receiver down did he agree with her.
+  -> cathedral.square
+
+// ---------------------------------------------------------------- the nave
+
+NODE cathedral.square
+  > sound rain
+  NARRATOR: It was raining. The cathedral square was empty, and in the houses round it nearly every blind was down. Ten was striking as K. went in. The Italian was not there.
+  NARRATOR: Inside it was darker than the day. An old woman in a shawl knelt before a Madonna. Far off on the high altar stood a triangle of candle flames.
+  APPOINTMENT [2]: Ten exactly. You are punctual for a man who is not.
+  > move cathedral.nave
+  EXIT
+
+NODE cathedral.bench
+  NARRATOR: K. sat down in a front bench with the album on his knees. It was cold in the way of strongrooms.
+  > set cathedral_sat
+  CHOICE
+    * CHECK breakfast 3 [Wait the half-hour out in comfort.]
+      PASS
+        NARRATOR: He turned up his collar and went through the album: the town hall, the bridge, the cathedral from the square. For a quarter of an hour nothing was required of him.
+        > heal breath 1
+      FAIL
+        NARRATOR: The night over the grammar came due. He woke with the album on the flagstones and the old woman looking round at him. She crossed herself, at the noise or at him.
+    * [Get up again.]
+  EXIT
+
+NODE cathedral.knight
+  IF cathedral_saw_knight
+    NARRATOR: The knight leaned on his sword as before.
+    EXIT
+  NARRATOR: The pocket lamp's light was greenish and showed a hand's width at a time. What it showed first, at the edge of the painting, was a tall knight in armour, leaning on his sword.
+  IF !joke_inked
+    WINDOW [2]: The knight is watching something in front of him, attentively. He has not gone any nearer to it.
+  > set cathedral_window_spoke
+  > set cathedral_saw_knight
+  CHOICE
+    * CHECK ledger 3 [Go over the whole picture, a hand's width at a time.]
+      PASS
+        NARRATOR: He added the patches up: an entombment of Christ, conventional and not old. The knight was only a figure at the margin, posted there.
+        FILE: The accused examined an altarpiece by pocket lamp and identified its subject.
+      FAIL
+        NARRATOR: The patches would not add. Each time he lost his place the lamp came back to the knight. What the knight was watching seemed to lie outside the frame, about where K. stood.
+        FILE: The accused examined an altarpiece by pocket lamp. Its subject was not established.
+    * [Put the lamp away.]
+  EXIT
+
+NODE cathedral.great_pulpit
+  NARRATOR: The great pulpit hung on its pillar halfway down the nave, stone leaves and stone angels all the way up, cut so deep that the dark seemed caught in them.
+  > set cathedral_saw_great
+  EXIT
+
+NODE cathedral.candle
+  NARRATOR: One tall candle was fixed to a pillar. It was handsome, and it made matters worse: beyond its circle one saw less than with no light at all.
+  ACCUSED [3]: A candle lit on a weekday for nobody has been lit for somebody. That is how it is done.
+  > set cathedral_saw_candle
+  EXIT
+
+NODE cathedral.doors
+  NARRATOR: One went in and out by a small door let into the great one. Rain was coming in under it. The Italian had still not come.
+  APPOINTMENT [3]: Nobody can say you did not wait. Go. What one walks out of is finished.
+  CHOICE
+    * [Go back to the bank. He is not coming.] TAG haste
+      -> cathedral.called
+    * [Give him a little longer.]
+      EXIT
+
+NODE cathedral.sexton
+  NARRATOR: By a pillar stood a sexton in a black coat that hung in folds, a pinch of snuff ready in one hand. He pointed with the other into the dark and limped off that way, looking back to see whether K. followed. K. followed. The old man kept just ahead, like somebody holding open a door that is always the next door.
+  NARRATOR: Then he was gone. Where he had pointed there was a second pulpit: small, of plain pale stone, fixed to a pillar. Above it a lamp was burning.
+  > set cathedral_followed
+  > move cathedral.pulpit
+  EXIT
+
+NODE cathedral.lamp
+  NARRATOR: The lamp was lit and trimmed, as before a sermon. The vault over the pulpit began so low that a man could not have stood upright in it; it seemed made to torment the preacher. K. looked at his watch: eleven, on a weekday.
+  > set cathedral_saw_lamp
+  EXIT
+
+NODE cathedral.priest
+  NARRATOR: At the foot of the pulpit's stair stood a priest, young, with a smooth dark face, looking at K. He nodded slightly. K. crossed himself and bowed, which he ought to have done sooner. The priest went up with short quick steps.
+  NARRATOR: A sermon, to a congregation of one? K. did not mean to find out.
+  > set cathedral_saw_priest
+  -> cathedral.called
+
+NODE cathedral.go
+  IF !cathedral_saw_priest
+    NARRATOR: As K. turned away a priest was going up the pulpit's little stair. K. did not wait to see what for.
+  -> cathedral.called
+
+// ---------------------------------------------------------------- the call
+
+NODE cathedral.called
+  > set court_scene
+  IF cathedral_followed
+    NARRATOR: K. went down the nave between the empty benches. On the stone every step rang, and the vault gave each one back a little late. He had almost reached the doors.
+  ELSE
+    NARRATOR: K. had his hand on the small door.
+  > sound footsteps
+  CATHEDRAL_PRIEST: Josef K.!
+  NARRATOR: It was a strong, practised voice, and it went through the waiting cathedral as through a room built for it.
+  IF !cathedral_followed
+    NARRATOR: It came from a small side pulpit that K. had not noticed, where a priest leaned out under a lamp.
+  NARRATOR: K. stopped. He was still free: he could walk on, and it would mean only that he had not understood, or had understood and did not care.
+  IF reenacted_arrest
+    NIGHTSHIRT [2]: You shouted that name yourself once, at midnight, in a lady's room, to show how it was done. This is how it is done.
+  IF cathedral_window_spoke or !joke_inked
+    WINDOW [2]: He has leaned out over the rail. He has been looking at your back since your first step.
+  CHOICE
+    * [Go back and stand where the voice wants you.] TAG as_required IF !innocence_inked
+      NARRATOR: He went back the length of the nave with long steps, so as not to look fetched; which is how the fetched walk. The priest pointed to a place close beneath the pulpit, and K. stood on it.
+      FILE: The accused answered to his name, as required.
+    * [Turn round.]
+      NARRATOR: The priest beckoned with one finger. Having turned, K. could find no reason for standing at a distance. When the finger pointed straight down, to a place close beneath the pulpit, he went there too.
+      FILE: The accused answered to his name, on consideration.
+    * [Walk on, as though it were some other Josef K. It will cost you standing.] DOOR
+      DOORKEEPER: Not now. He has only called you; that forbids nothing. I merely notice that nobody leaves while his own name is still in the air.
+      NARRATOR: K. walked on. Nobody called a second time. In the porch, with rain blowing in on his shoes, he knew that he was not alone: the priest had come down without hurrying and stood behind him with the lamp. The old woman at the Madonna had turned to watch.
+      FILE: The accused did not answer to his name. He was attended in the porch.
+      > set walked_on
+      > hurt standing 1
+  IF walked_on
+    > move cathedral.nave
+  ELSE
+    > move cathedral.pulpit
+  -> cathedral.accused
+
+NODE cathedral.accused
+  CATHEDRAL_PRIEST: You are Josef K.
+  NARRATOR: Yes, said K. He had once given his name freely. For some time now it had been a thing to carry: people had it already whom he was meeting for the first time.
+  CATHEDRAL_PRIEST: You are accused.
+  CHOICE
+    * "I am the senior clerk of a bank, here on the bank's business." TAG rank
+      CATHEDRAL_PRIEST: The bank lent you for the morning. It was not told why, and it did not ask.
+      > hurt standing 1
+    * "Yes. I have been informed of it."
+      CATHEDRAL_PRIEST: Then you are the man I am looking for.
+    * "So I keep being told. Nobody has yet said of what."
+      CATHEDRAL_PRIEST: Nor shall I. I was given a name and a day.
+      > add protest 1
+  CHAPLAIN: I am the prison chaplain. I had you summoned here, to speak with you.
+  IF organisation_inked
+    FILE: The accused made the acquaintance of the prison chaplain.
+  > done show_cathedral
+  CHAPLAIN: What is that in your hand? A prayer book?
+  NARRATOR: No, K. said: an album of the sights of the city.
+  CHAPLAIN: Put it down.
+  ROLL twenty_hands 3 "Put the album down"
+    PASS
+      TWENTY_HANDS [2]: You have thrown it. It has opened in the air and gone along the floor on its own pages. He did say down.
+      FILE: The accused threw down an album of the city's sights.
+      > take album
+    FAIL
+      NARRATOR: K. looked for a place to put it. There was no ledge, and the floor of a church was no place for the property of a bank. He kept it, in both hands, like a hymn book.
+      FILE: The accused retained an album of the city's sights throughout.
+  -> cathedral.badly
+
+NODE cathedral.badly
+  CHAPLAIN: Do you know that your case is going badly? For the present, at least, your guilt is held to be proved.
+  IF dismissed_huld
+    CHAPLAIN: You have sent your advocate away. That is not held against you. Nothing he wrote was being held for you.
+  ELIF kept_huld
+    CHAPLAIN: Your advocate's first submission is nearly finished. It was nearly finished in every report I was shown.
+  CHOICE
+    * CHECK plea 5 "But I am not guilty. How can a man be guilty at all? We are all men here, one like another." TAG oration
+      PASS
+        NARRATOR: It was the best sentence he had made in a year, and the vault gave him the whole of it back, a little slower.
+        CHAPLAIN: That is true. But that is how the guilty speak.
+        > set cathedral_spoke_well
+      FAIL
+        NARRATOR: He began well. But the vault returned only the ends of his clauses, in a larger voice than his: guilty; at all; here.
+        CHAPLAIN: You hear it. That is how the guilty speak.
+      FILE: The accused submitted orally that no man can be guilty.
+      IF breath > 1
+        > hurt breath 1
+    * "I am not guilty. It is a mistake."
+      CHAPLAIN: That is how the guilty speak. I do not say it against you; only that they use the same words.
+    * [Say nothing.]
+      CHAPLAIN: Most say here that they are not guilty, which is how the guilty speak. How the innocent keep silent I cannot tell you. I have not been sent one.
+  CHAPLAIN: You misunderstand the facts. The verdict does not come all at once. The proceedings pass over into it, by degrees.
+  ACCUSED [4]: A defendant had it from an usher, who had it through a door: there is no day of judgement, only days. It is therefore established.
+  -> cathedral.accounts
+
+// ---------------------------------------------------------------- the accounts
+
+NODE cathedral.accounts
+  CHAPLAIN: You look for too much help from others, and above all from women. Do you not see that it is not the right help?
+  IF help_inked
+    CHAPLAIN: You have put it in writing: a list of them, with what each can do, and nothing else about any of them.
+  CHAPLAIN: I say it from your accounts, which were given to me this morning. I can tell you what stands in them. I cannot tell you what it comes to.
+  IF helper > 0 and helper >= rank and helper >= haste and helper >= oration
+    CHAPLAIN: The longest column is headed Helper: the times you found somebody to do a thing for you.
+  ELIF rank > 0 and rank >= haste and rank >= oration
+    CHAPLAIN: The longest column is headed Rank: the times you told somebody who you were.
+  ELIF oration > 0 and oration >= haste
+    CHAPLAIN: The longest column is headed Oration. Most of the speeches were made to people at work.
+  ELIF haste > 0
+    CHAPLAIN: The longest column is headed Haste: the rooms you left before the thing in them was said.
+  ELSE
+    CHAPLAIN: Your habits have left their columns nearly bare. It is not counted a merit. It is less to copy.
+  IF protest > deference
+    CHAPLAIN: You objected more often than you complied. Both are entered in the same hand.
+  ELSE
+    CHAPLAIN: You complied at least as often as you objected. Both are entered in the same hand.
+  CHOICE
+    * "Who keeps these accounts?"
+      CHAPLAIN: You do. The Court only makes the fair copy.
+    * [Let him read on.]
+  CHAPLAIN: Under Use.
+  IF wife_ally
+    CHAPLAIN: An usher's wife, who was to read a magistrate's papers for you.
+  IF went_to_leni
+    CHAPLAIN: An advocate's nurse, for whom you left the room where your case was being discussed.
+  IF betrayed_block
+    CHAPLAIN: A corn merchant, whose confidence you handed to his advocate.
+  IF offered_bribe_whipper
+    CHAPLAIN: A whipper, to whom you showed your wallet.
+  IF bought_landscapes
+    CHAPLAIN: A painter, from whom you bought the same picture three times.
+  IF !wife_ally and !went_to_leni and !betrayed_block and !offered_bribe_whipper and !bought_landscapes
+    CHAPLAIN: Small entries only. Staff, mostly.
+  CHAPLAIN: Under Regard.
+  IF asked_wife_about_her
+    CHAPLAIN: An usher's wife, whom you asked what she wanted for herself.
+  IF asked_leni_about_her or cathedral_asked_leni
+    CHAPLAIN: An advocate's nurse, whom you asked about her own day.
+  IF offered_self
+    CHAPLAIN: Two warders, in whose place you offered to stand. It was declined. It is entered.
+  ELIF shut_the_door
+    CHAPLAIN: Two warders. That entry was begun and struck out: you shut the door.
+  IF defended_block
+    CHAPLAIN: A corn merchant, for whom you spoke up before his advocate.
+  IF visited_mother
+    CHAPLAIN: Your mother, whom you went to see.
+  IF !asked_wife_about_her and !asked_leni_about_her and !cathedral_asked_leni and !offered_self and !shut_the_door and !defended_block and !visited_mother
+    CHAPLAIN: The heading, and very little beneath it.
+  -> cathedral.count
+
+NODE cathedral.count
+  CHAPLAIN: Last, the doors. At certain doors you were told: not now. The clerk has counted those you tried and those you left. Tried:
+  IF doors_tried == 0
+    CHAPLAIN: None.
+  ELIF doors_tried == 1
+    CHAPLAIN: One.
+  ELIF doors_tried == 2
+    CHAPLAIN: Two.
+  ELIF doors_tried == 3
+    CHAPLAIN: Three.
+  ELIF doors_tried == 4
+    CHAPLAIN: Four.
+  ELIF doors_tried == 5
+    CHAPLAIN: Five.
+  ELIF doors_tried == 6
+    CHAPLAIN: Six.
+  ELIF doors_tried == 7
+    CHAPLAIN: Seven.
+  ELIF doors_tried == 8
+    CHAPLAIN: Eight.
+  ELIF doors_tried == 9
+    CHAPLAIN: Nine.
+  ELIF doors_tried == 10
+    CHAPLAIN: Ten.
+  ELIF doors_tried == 11
+    CHAPLAIN: Eleven.
+  ELIF doors_tried == 12
+    CHAPLAIN: Twelve.
+  ELSE
+    CHAPLAIN: More than twelve. The column has twelve lines.
+  CHAPLAIN: Left:
+  IF doors_untried == 0
+    CHAPLAIN: None.
+  ELIF doors_untried == 1
+    CHAPLAIN: One.
+  ELIF doors_untried == 2
+    CHAPLAIN: Two.
+  ELIF doors_untried == 3
+    CHAPLAIN: Three.
+  ELIF doors_untried == 4
+    CHAPLAIN: Four.
+  ELIF doors_untried == 5
+    CHAPLAIN: Five.
+  ELIF doors_untried == 6
+    CHAPLAIN: Six.
+  ELIF doors_untried == 7
+    CHAPLAIN: Seven.
+  ELIF doors_untried == 8
+    CHAPLAIN: Eight.
+  ELIF doors_untried == 9
+    CHAPLAIN: Nine.
+  ELIF doors_untried == 10
+    CHAPLAIN: Ten.
+  ELIF doors_untried == 11
+    CHAPLAIN: Eleven.
+  ELIF doors_untried == 12
+    CHAPLAIN: Twelve.
+  ELSE
+    CHAPLAIN: More than twelve.
+  CHAPLAIN: I do not say which number is the better. I was not told, and I have asked.
+  DOORKEEPER [2]: I did not know that a count was being kept. I only ever said how it looked from where I stood.
+  FILE: The accused was read his accounts. He disputed no figure.
+  CHOICE
+    * "You may not know what kind of Court it is that you serve."
+      NARRATOR: He told him what kind: its judges, its books, its attics.
+      IF clause_organisation
+        NARRATOR: He had said most of it once before, from a platform, to a full room. It had gone better there.
+      ELIF took_notebook
+        NARRATOR: He left out the notebook he had once lifted by its corner.
+      > add protest 1
+    * [Say nothing. It has grown too dark to see his face.]
+  NARRATOR: The priest did not answer. Outside, the dull day must have turned into something worse: no colour was left in the great window.
+  CHAPLAIN: Can you not see two steps in front of you?
+  NARRATOR: It was shouted in anger. It was also the cry of a man who sees another fall and, being frightened himself, cries out without meaning to.
+  -> cathedral.down
+
+NODE cathedral.down
+  NARRATOR: For a long time neither spoke.
+  IF walked_on
+    NARRATOR: Then the priest gave K. the lamp to carry and turned back out of the porch into the side aisle. K. found that he was walking beside him.
+  ELSE
+    NARRATOR: Then the priest unhooked the lamp and came down. He gave K. his hand, and after it the lamp to carry.
+    CHAPLAIN: I had to speak to you first from a distance. Otherwise I am too easily swayed, and forget my office.
+    IF offered_inspector_hand
+      NIGHTSHIRT [3]: A hand, held out to you by an official, first. On your birthday one of them looked at yours and put his hat on.
+  INTERCESSOR [3]: He shouted because he is not indifferent. That is rare in this Court. Get him talking as a friend talks.
+  CHOICE
+    * "You are not like the others. With you I can speak openly." TAG helper
+      CHAPLAIN: So each of us is told, by somebody. It is entered on our side as well.
+      FILE: The accused applied to the prison chaplain for assistance.
+      > add debts 1
+    * "That pulpit is too low to stand in. Is it always that one they give you?"
+      CHAPLAIN: The great one is for sermons. That one is for telling people things. One gets used to the stoop. One gets used to all of it; I say so as a warning.
+      > add regard 1
+    * [Walk beside him and wait.]
+  CHAPLAIN: Do not deceive yourself about the Court. In the writings that introduce the Law it is said of this deception:
+  -> cathedral.parable
+
+// ---------------------------------------------------------------- Before the Law
+
+NODE cathedral.parable
+  CHAPLAIN: Before the Law stands a doorkeeper. A man from the country comes and asks to be let into the Law. The doorkeeper says that he cannot let him in now. The man considers, and asks whether he may come in later. It is possible, says the doorkeeper, but not now.
+  CHAPLAIN: The door to the Law stands open, as always, and the man stoops to look through. The doorkeeper laughs. If it draws you so, he says, try to go in, though I forbid it. But mark: I am powerful, and I am only the lowest doorkeeper. Hall after hall has its own, each mightier than the last. The third is more than I can bear to look at myself.
+  CHAPLAIN: The man had not expected such difficulties. The Law, he thinks, should be open to everyone, always. But he looks at the fur coat, the great pointed nose, the long thin black beard, and decides to wait until he is given leave. The doorkeeper gives him a stool and lets him sit beside the door. There he sits for days and years.
+  CHAPLAIN: He asks many times. He has brought a good deal with him for the journey, and spends all of it on bribing the doorkeeper, who accepts each thing and says: I take it only so that you shall not think you have left anything undone. The man grows old. He comes to know the very fleas in the fur collar, and begs them to help him.
+  CHAPLAIN: At last his sight fails, and he cannot tell whether it is growing dark round him or only in his eyes. But in that dark he now sees a radiance pouring from the door of the Law, and it does not go out.
+  CHAPLAIN: Before he dies, all the years gather into one question that he has never put. Everyone strives after the Law, he says. How is it that in all this time nobody but me has asked to be let in? The doorkeeper sees that the man is at his end, and shouts, to reach his failing ear: Nobody else could have been let in here. This door was meant only for you. I am going now to shut it.
+  IF plea >= procurist
+    PLEA [3]: The doorkeeper withheld the one material fact until it could no longer be acted upon. In any court, gentlemen, that is deception.
+  ELSE
+    PROCURIST [3]: A porter was given a post and kept it. One does not blame staff for following instructions. Say so.
+  IF twenty_hands >= accused
+    TWENTY_HANDS [3]: You have already gone through that door, in your head, at the word open. He had only to do what you have just done.
+  ELSE
+    ACCUSED [3]: Do not ask whether it is true. Nobody at the Court asks that. One asks whether it is necessary, and it always is. I have this from the benches.
+  -> cathedral.readings
+
+NODE cathedral.readings
+  CHOICE
+    * "The doorkeeper deceived the man." ONCE
+      CHAPLAIN: Do not take up an opinion untested. The doorkeeper says two things: at the beginning, that he cannot admit the man now; at the end, that the door was meant only for him. The commentators find no contradiction. Is a man deceived who is told the truth the first time he asks for it?
+      > set cathedral_try_deceived
+      -> cathedral.keep
+    * "The doorkeeper did his duty. More cannot be asked of him." ONCE
+      CHAPLAIN: Many hold so, and praise him: in all those years he never leaves his post. Others note how much he does that is no part of a post. He lends the stool. He takes the gifts, to spare the man's feelings. Duty was to say no once. It was by his kindness, they say, that the man was kept.
+      > set cathedral_try_duty
+      -> cathedral.keep
+    * "It is the doorkeeper who was deceived." ONCE
+      CHAPLAIN: That is argued, and well. He knows only the outermost hall. He fears the third doorkeeper himself. He is tied to his post, while the man may go where he likes. But see what you have then: a free man who stayed, and a servant who served. You have nobody left to accuse.
+      > set cathedral_try_keeper
+      -> cathedral.keep
+    * [Say that the door was his own, and that he might have gone in. It will cost a breath.] ONCE DOOR
+      DOORKEEPER: Not now. He is an official, and he has not said it himself. Let him say it first. Then you may hold it with permission.
+      CHAPLAIN: That is the doorkeeper's own reading, from his last words, and it has his authority and no more. He also said: not now. And suppose the man had gone in. He would have stood in the first hall, before the second doorkeeper, who would have told him: not now.
+      > set cathedral_try_door
+      > hurt breath 1
+      -> cathedral.keep
+    * "None of it has to be true. It only had to be necessary." ONCE
+      CHAPLAIN: One need not hold everything to be true; one need only hold it to be necessary. I have said so myself, so I must be careful with it. It excuses the doorkeeper, the man, the Court and you, all alike. An opinion under which nobody could have done otherwise is very restful. The commentators distrust the restful ones.
+      -> cathedral.keep
+  NARRATOR: He had held five opinions of one short story, and the priest had taken each from him as courteously as one takes a man's hat.
+  FILE: The accused was told a story. He formed five opinions of it and retained none.
+  -> cathedral.wall
+
+NODE cathedral.keep
+  IF !cathedral_told_despair
+    CHAPLAIN: I only show you the opinions that exist. What is written does not change. The opinions are often no more than the despair of those who have read it.
+    > set cathedral_told_despair
+  CHOICE
+    * "I keep my reading all the same." IF breath > 2
+      IF cathedral_try_deceived
+        > set reading_deceived
+      ELIF cathedral_try_duty
+        > set reading_duty
+      ELIF cathedral_try_keeper
+        > set reading_keeper_deceived
+      ELIF cathedral_try_door
+        > set reading_only_for_him
+        > offer door_only_for_me
+      ELSE
+        > set reading_necessary
+        > offer only_necessary
+      CHAPLAIN: Then it is yours. I have not said that it is wrong. I have told you what else is held.
+      FILE: The accused was told a story and kept an opinion of it.
+      -> cathedral.wall
+    * [You have not the breath to hold an opinion. Ask him for the way out.] IF breath <= 2
+      FILE: The accused was told a story. He was not well enough to keep an opinion of it.
+      -> cathedral.wall
+    * "Then I do not hold it. Let me think again."
+      IF cathedral_gave_one_up
+        NARRATOR: He gave that up too.
+      ELSE
+        NARRATOR: He gave it up. Each opinion put down left the dark of the aisle a little warmer and closer.
+        > set cathedral_gave_one_up
+      > unset cathedral_try_deceived
+      > unset cathedral_try_duty
+      > unset cathedral_try_keeper
+      > unset cathedral_try_door
+      > hurt breath 1
+      -> cathedral.readings
+
+// ---------------------------------------------------------------- the wall
+
+NODE cathedral.wall
+  NARRATOR: They walked on in the dark. The lamp in K.'s hand had long gone out. K. said that he must go: he was the senior clerk of a bank, and had come only to show a business friend the cathedral.
+  CHAPLAIN: Then go.
+  NARRATOR: He had been so kind before, K. said; and now he let him go as though he were nothing to him.
+  CHAPLAIN: See first who I am. I am the prison chaplain, and so I belong to the Court. Why should I want anything from you? The Court wants nothing from you. It receives you when you come and it lets you go when you leave.
+  CHOICE
+    * CHECK stair 3 [Find the door in the dark yourself.]
+      MOD -1 IF breath <= 2 "He is short of breath"
+      MOD -1 IF cathedral_spoke_well "He is still listening to his own sentence"
+      MOD +1 IF seasick_inked "He has written down what such air does"
+      PASS
+        NARRATOR: Left, until his hand met stone; then along the stone, counting pillars as one counts landings. At the ninth the wall turned to wood, and the wood had a handle.
+      FAIL
+        NARRATOR: He went left and came to a rail, and behind the rail his hand met varnish. There the sexton took him by the sleeve and led him along the wall, as one returns a child to its doorstep.
+    * "Which way is the door? I cannot find it alone."
+      CHAPLAIN: Go left as far as the wall. Then keep to the wall and do not leave it, and you will come to a door.
+  > sound door
+  > unset court_scene
+  IF seasick_inked
+    NARRATOR: The air of the square met him on the step, and he had to hold the door-post until he could bear it.
+    > hurt breath 1
+  NARRATOR: On the square it was still raining. At the bank the morning would be entered as spent on an Italian.
+  FILE: The accused came and was received. He left and was let go.
+  -> interim.eight
 
 NODE cathedral.after_faint
   > unset court_scene
-  NARRATOR: (He was carried out of "cathedral".)
+  NARRATOR: He came round on the cathedral steps, with rain on his shoes. The sexton sat beside him, turning over the album's sights of the city with a thumb brown from snuff.
+  IF !has(album)
+    > give album
+  NARRATOR: K. remembered the story, every word: the stool, the fleas, the light, the door shut. He had no reading of it.
+  FILE: The accused was told a story. He was removed before forming an opinion of it.
+  NIGHTSHIRT [2]: You were carried out of a church, on a weekday, past an old woman at a Madonna. She will have crossed herself.
   -> interim.eight

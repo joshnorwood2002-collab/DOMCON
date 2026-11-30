@@ -1,74 +1,681 @@
-// STAND-IN for the chapter "painter". The real chapter replaces this whole file.
+// Chapter 6. Advocate, Manufacturer, Painter. Month 8.
+// A winter morning at the bank; the painter's stair; his room; the three
+// outcomes; the three landscapes; and what is behind his bed.
+// Sets court_scene from the painter's room on, and provides painter.after_faint.
+// Every flag that is this chapter's own begins painter_.
 
-LOCATION painter.standin "A place still to be written"
+// ---------------------------------------------------------------- the places
+
+LOCATION painter.office "His office"
   ART office
-  ABOUT: Nothing is here yet.
-  SPOT desk "Nothing yet" -> painter.standin_look
+  ABOUT: A big desk with two telephones. A great window over the square, and snow. The anteroom on one side, the Deputy Director on the other.
+  ENTER -> painter.manufacturer IF painter_called or (painter_idle and painter_looked)
+  SPOT desk "The desk" -> painter.desk
+  SPOT window "The window, and the snow" -> painter.snow
+  SPOT visitor_chair "The visitor's chair" -> painter.chair
+  SPOT telephones "The two telephones" -> painter.telephones
+  SPOT door_anteroom "The door to the anteroom" -> painter.anteroom
+  SPOT door_deputy "The Deputy Director's door" -> painter.deputy_door
+
+LOCATION painter.stair "The painter's stair"
+  ART painter_stair
+  ABOUT: A narrow stair with no turn in it and no air. At the top, a door of unpainted planks.
+  SPOT door "The door marked TITORELLI" -> painter.knock
+  SPOT girls "The girls" -> painter.girls
+  SPOT window "The window on the stair" -> painter.stair_window
+
+LOCATION painter.studio "The painter's room"
+  ART studio
+  ABOUT: All wood: floor, walls and ceiling, with cracks between the planks. A bed, an easel, an iron stove. One pane in the roof.
+  ENTER -> painter.innocent IF painter_saw_judge
+  SPOT easel "The easel" -> painter.easel
+  SPOT on_chair "Titorelli" AS titorelli -> painter.talk
+  SPOT bed "The bed" -> painter.bed
+  SPOT stove "The iron stove" -> painter.stove
+  SPOT window "The pane in the roof" -> painter.pane
+  SPOT under_bed "Under the bed" -> painter.under_bed
+  SPOT door "The door with the cracks" -> painter.cracks
+
+LOCATION painter.offices "The Court offices"
+  ART offices
+  ABOUT: An attic corridor with benches down both sides. It begins behind a painter's bed.
+  SPOT near "The usher" AS usher -> painter.usher
+  SPOT bench_left "The men on the bench" -> painter.bench
+  SPOT opening "A gap in the lattice" -> painter.further
+
+// ---------------------------------------------------------------- the bank
 
 NODE painter.begin
   > chapter painter
-  > move painter.standin
-  > set court_scene
-  NARRATOR: (The chapter "painter" is still to be written.)
-  IF saw_law_books
-    NARRATOR: (stand-in: saw_law_books is set)
-  IF wife_ally
-    NARRATOR: (stand-in: wife_ally is set)
-  IF promised_usher
-    NARRATOR: (stand-in: promised_usher is set)
-  IF fainted_in_offices
-    NARRATOR: (stand-in: fainted_in_offices is set)
-  IF lost_client_list
-    NARRATOR: (stand-in: lost_client_list is set)
-  IF lost_signature
-    NARRATOR: (stand-in: lost_signature is set)
+  > move painter.office
+  NARRATOR: One winter morning, with snow falling outside in a dull light, K. sat in his office and was already tired out, though it was barely ten.
+  NARRATOR: He had told the servant to admit nobody: he was engaged on a large piece of work. That was true. The large piece of work was his case, and for weeks it had not let him do any other.
   IF lost_private_office
-    NARRATOR: (stand-in: lost_private_office is set)
-  IF opened_again
-    NARRATOR: (stand-in: opened_again is set)
-  IF stayed_in_sickroom
-    NARRATOR: (stand-in: stayed_in_sickroom is set)
-  IF went_to_leni
-    NARRATOR: (stand-in: went_to_leni is set)
-  IF chief_clerk_offended
-    NARRATOR: (stand-in: chief_clerk_offended is set)
+    NARRATOR: The room was no longer his by right. The Deputy Director let him have the use of it from one week to the next, and mentioned the arrangement often.
+  APPOINTMENT [2]: Ten minutes to ten. A manufacturer and three other gentlemen are sitting in your anteroom. You have sat in here since half past eight with the door shut.
+  EXIT
+
+NODE painter.desk
+  IF painter_idle
+    NARRATOR: The sheet lay where he had left it. Nothing had been added to it in his absence, which in this matter was almost a comfort.
+    EXIT
+  NARRATOR: Under the unopened post lay a sheet with the date on it and nothing else. He had meant to ask the advocate, in writing, how far the first submission had got.
+  NARRATOR: It was nearly finished. It had been nearly finished at every visit. It might never be read, the advocate said, and the charge was shown to nobody, so that one answered it by guesswork; which was no reason to hurry.
+  LEDGER [3]: Visits to the advocate, eleven. Pages of the submission shown to you, none. Enter both. The second figure has not moved since the first visit.
+  NARRATOR: Then he could write it himself: a short account of his whole life, with the reason for each thing he had done. For a man with his office hours it could hardly be done at all, and he found that this was no argument against it.
+  > offer account_of_my_life
+  PLEA [3]: Nobody will put your case as you would put it, with every clause in its place. "Gentlemen, I was born." Begin there, and leave nothing out as too small.
   CHOICE
-    * [stand-in: left_clients_waiting] ONCE
-      > set left_clients_waiting
+    * [Write the first sentence now, in office hours.]
+      NARRATOR: He wrote that he had been born, and where. It looked like the opening of something a clerk would be told to shorten. He put the sheet under the blotter, where the servant did not look.
+      FILE: The accused began an account of his life on his employer's paper.
+    * [Put the sheet away and open the post.]
+      NARRATOR: The post was three letters about other people's money. He read each twice, and at the end of the third could not have said what the first had wanted.
+  > set painter_idle
+  EXIT
+
+NODE painter.snow
+  NARRATOR: Down on the square men with shovels were clearing the snow, and the snow was gaining on them. K. stood at the glass a good while. It was not a thing he had done in office hours before this year.
+  IF !joke_inked
+    WINDOW [2]: On the square a man has stopped shovelling and is looking up at the bank. He is counting the floors with his finger, and has reached yours.
+  BREAKFAST [3]: You slept four hours. A chair by a window is nobody's business. Sit in it until eleven and the day can still be put right.
+  > set painter_looked
+  EXIT
+
+NODE painter.chair
+  NARRATOR: The chair was empty. At the advocate's bedside it was K. who sat in the visitor's chair and was told things. The defence, for one, was not actually allowed by the Law, only put up with, and even that was in dispute.
+  NARRATOR: The lawyers had a room in the offices, low, lit by one hatch, with a hole in its floor big enough for a leg. The leg then hung down into the corridor where the accused waited. The hole had been there over a year. To complain of it would have attracted attention.
+  ACCUSED [2]: Only attract no attention. The advocate has it from the officials, and they have it from nobody, since nobody ever needed to tell them. It is therefore established.
+  IF chief_clerk_offended
+    NARRATOR: K. himself, he was reminded each time, had done his case great harm with the Chief Clerk of the Court. It might be mended. It was being seen to.
+  ELIF stayed_in_sickroom
+    NARRATOR: K. had sat such talk out once, to the end, and had got one remark for it. He had turned the remark over so often since that it no longer meant anything.
+  > set painter_looked
+  EXIT
+
+NODE painter.telephones
+  NARRATOR: Two telephones, one for the house and one for the town. On the second he could have the advocate in a minute, or rather Leni, who would say that the advocate was at work on his case that moment and must not be disturbed.
+  IF went_to_leni
+    NARRATOR: She would then ask when he was coming. It was the one question in the whole matter to which he could have given a date.
+  IF wife_ally
+    NARRATOR: No telephone reached the usher's wife. She had offered him her help once, in a courtroom, and that was the last he had heard of it.
+  NARRATOR: The advocate's favourite story was of an old official who, after a day and a night on one hard case, stood at his door and threw every lawyer down the stairs as he came up. The lawyers took turns until he was tired. Then they went in. It was told as an instance of good relations.
+  PROCURIST [3]: Two instruments. The Deputy Director has two as well. Touch neither. A man who is seen telephoning before noon has nothing on his desk.
+  > set painter_looked
+  EXIT
+
+NODE painter.anteroom
+  NARRATOR: Through the door came the sound of four men not speaking to one another. The servant reported that the manufacturer had been there since half past eight, the three other gentlemen since nine, and that the manufacturer had twice stood up.
+  CHOICE
+    * "Show the manufacturer in."
+      > set painter_called
+    * [Shut the door again.]
+      APPOINTMENT [3]: Every quarter of an hour in there is entered against you by four men who keep excellent books.
+  EXIT
+
+NODE painter.deputy_door
+  NARRATOR: Behind this door the Deputy Director was laughing into a telephone. He had a laugh for clients and a laugh for the Director, and lately a third, which K. heard only through wood.
+  IF lost_client_list
+    NARRATOR: K.'s list of clients was in there now as well, in a drawer of that desk. It had been taken over for the present.
+  NIGHTSHIRT [3]: Three of his clerks stood in a strange lady's room on the morning it began, and watched. Clerks report upward. He has known since nine o'clock that day.
+  > set painter_looked
+  EXIT
+
+NODE painter.manufacturer
+  > sound knock
+  NARRATOR: The manufacturer came in, a small brisk man, and had his papers across the desk before he was in the chair. K. had dealt with him for years, and gladly. Today he saw a mouth moving and a finger going down a column, and could not make the one belong to the other.
+  MANUFACTURER: It is intricate, I grant you. But you need only come with me as far as the total.
+  CHOICE
+    * CHECK ledger 3 [Follow his finger down the column.]
+      MOD -1 IF mulling(account_of_my_life) "His mind is on another piece of writing"
+      PASS
+        NARRATOR: Halfway down a figure had been carried wrongly, and K. put his pencil on the place. The manufacturer was delighted to be caught. For the length of one column K. was the senior clerk of a bank again, and remembered what it had been like.
+        > heal standing 1
+      FAIL
+        NARRATOR: The figures stayed where they were and meant nothing. The manufacturer stopped, laid his hand flat over the column and looked at K. as one looks at a clerk who has had bad news from home.
+        MANUFACTURER: You have something else on your mind. I believe I know what. We shall speak of it afterwards. I came partly for that.
+        > set painter_seen_through
+    * [Nod at the total.]
+      NARRATOR: K. nodded at the total. The manufacturer, who had come prepared to be contradicted on three points at least, went on to the next sheet more slowly.
+  NARRATOR: The door of the next office opened. K. saw the Deputy Director a little blurred, as one sees a man through a wet pane. He came across, shook the manufacturer's hand and bent over the papers.
+  DEPUTY: Herr K. has too much before him today. One sees it. Come through to me, and we shall have it settled while he is still finding the place.
+  IF lost_signature
+    DEPUTY: It would have wanted my signature in any case.
+  NARRATOR: He gathered the papers up, with one among them that was K.'s, and took the manufacturer off by the elbow.
+  CHOICE
+    * CHECK procurist 5 "Herr Deputy Director, those papers are back on this desk by noon." TAG rank
+      PASS
+        NARRATOR: The Deputy Director turned in the doorway and looked at him with interest, as at a piece of furniture that had been found to open. At noon the papers were back, initialled by him on every sheet.
+        > heal standing 1
+      FAIL
+        DEPUTY: By noon? You will not be here at noon, Herr K. You have affairs of your own in the town, I am told. One hears nothing but good of how seriously you take them.
+        NARRATOR: The manufacturer studied the carpet. So it was known on that side of the door too, and had been for some time.
+        > hurt standing 1
+    * [Go to the window until they have finished.]
+      NARRATOR: He stood with his back to the room. The two of them, bent over his desk a moment ago, had looked very large, and had seemed to be settling something over his head that concerned himself.
+    * [Follow them in. It will cost him standing.] DOOR
+      DOORKEEPER [1]: Not now. It is his door, though it is in your wall. Nobody has said you may not use it. Wait until you are sent for.
+      NARRATOR: He went in after them. They had their heads together over the desk like two men over one plate. The Deputy Director looked up and said: Not now, Herr K. We shall call you. Behind him the door to the Director's rooms was shut, as it always was.
+      FILE: The accused entered a superior's room without being called, and withdrew.
+      > hurt standing 1
+  -> painter.letter
+
+NODE painter.letter
+  NARRATOR: Half an hour passed in which K. did nothing that could have been entered anywhere. Then the manufacturer came back alone, closed the Deputy Director's door with care, and stood near the desk.
+  MANUFACTURER: A delightful man, your Deputy Director, and not at all safe.
+  IF painter_seen_through
+    MANUFACTURER: Now, the other matter, as I said. You have a trial, Herr K., have you not?
+  ELSE
+    MANUFACTURER: Now. You have a trial, Herr K., have you not?
+  CHOICE
+    * "Who told you that?"
+      MANUFACTURER: One hears things from the Court, if one buys pictures.
+    * "The Deputy Director told you."
+      MANUFACTURER: He? He does not need telling, and he did not tell me. I have it from nearer the Court.
+    * [Say nothing.]
+      MANUFACTURER: You need not answer. I ask only so that you know I know.
+  MANUFACTURER: There is a painter. Titorelli, he calls himself. He paints the judges' portraits and is in and out of their rooms. When he is short he comes to me and I buy a little picture, a heath, as one gives to a beggar. He spoke of your case. I thought: Herr K. has been good to me, he should know the man. I have written him a line.
+  > give letter_of_introduction
+  > task see_the_painter
+  NARRATOR: He laid a sealed letter on the desk, with an address in a suburb K. had never had occasion to enter, and went out past the three gentlemen, who watched him as men in a queue watch one who has been served.
+  INTERCESSOR [2]: A poor man who talks, and who stands in the judges' rooms with his colours for hours. That is a great deal of corridor for the price of one letter.
+  -> painter.go_or_stay
+
+NODE painter.go_or_stay
+  APPOINTMENT [2]: A quarter past eleven. The painter now costs you three clients who have waited two hours. The painter tonight costs you the afternoon with them first. Price it and go.
+  CHOICE
+    * [Go to the painter at once.] TAG haste
+      NARRATOR: He had one arm in his overcoat when the Deputy Director came out, looked at the overcoat and at the three gentlemen rising from their bench, and asked whether Herr K. was going out. On business, K. said. Then he would see the gentlemen himself, said the Deputy Director, and held his own door for them like a host.
+      -> painter.leave_bank
+    * CHECK appointment 3 [See the three gentlemen first, and go this evening.]
+      MOD -1 IF lost_client_list "They are no longer on his list"
+      PASS
+        NARRATOR: He had them in one after another and was brisk and exact. By four it was done. One of them said on leaving that it had been worth the wait, and K. decided to believe him.
+        > heal standing 1
+      FAIL
+        NARRATOR: The first took an hour. Of the second K. twice asked what he had just been told. The third, an elderly agent, laid a hand on his sleeve: he need not trouble. A brother-in-law of his had had a trial, eleven years, and had not been able to add either. He would go to the Deputy Director.
+        FILE: The accused's condition was remarked on by a client.
+      -> painter.suburb
+    * [Go out to the three gentlemen and ask their pardon yourself. Then go.]
+      NARRATOR: They stood up together. K. said that an urgent matter of his own called him away, which was true and sounded like an excuse. He asked each what he had come about and wrote it down, standing. The eldest thanked him for saying it to their faces. In his doorway the Deputy Director waited, with a host's patience, for K. to have finished.
+      > add regard 1
+      -> painter.leave_bank
+
+NODE painter.leave_bank
+  > set left_clients_waiting
+  NARRATOR: Looking back from the corridor, K. saw him already in K.'s office, running a finger along K.'s shelves as if they were his own, in search of something.
+  > hurt standing 2
+  FILE: The accused left his place of work in the forenoon on business connected with his case.
+  -> painter.suburb
+
+// ---------------------------------------------------------------- the stair
+
+NODE painter.suburb
+  > move painter.stair
+  NARRATOR: The painter lived at the far end of the town from the Court's offices, in a district that was poorer still.
+  IF left_clients_waiting
+    NARRATOR: K. reached it at noon, in a cab he could not have justified to anybody at the bank.
+  ELSE
+    NARRATOR: K. reached it after dark, by tram, at an hour when the lamps there were already not being lit.
+  NARRATOR: Beside the gateway a hole in the wall let out something yellow that steamed in the snow, and a rat ran from it to the gutter. In the yard three apprentices stood round a sheet of tin and beat it.
+  > sound stairs
+  NARRATOR: The stair was narrow and had no turn in it and no air. Halfway up, a troop of small girls came running out of a door and on ahead of him, laughing. One of them, about thirteen and a little crooked in the back, dropped behind to walk at his elbow.
+  K: Does a painter called Titorelli live here?
+  GIRLS: What do you want with him?
+  NARRATOR: He said that he wanted to be painted. She looked him over as a cashier looks at a note he has doubts about, laughed, and ran up after the rest.
+  ROLL stair 3 "Reach the top with breath to spare"
+    PASS
+      NARRATOR: He counted the flights and kept his mouth shut, and at the top he could still have given his name and his business in one breath.
+    FAIL
+      NARRATOR: The stair was longer than the house. On the last flight the crooked girl came back down, took him by the sleeve and towed him, calling upward that she was bringing a gentleman and that he could not breathe.
+      > hurt breath 1
+  STAIR [2]: One flight more, and it serves a single door. The air has stopped coming up with you. That is how you know the floor.
+  EXIT
+
+NODE painter.girls
+  NARRATOR: They had lined both sides of the top flight, backs to the wall, pinafores smoothed, to let him by. They had the look of children who have been sent to find something out.
+  CHOICE
+    * CHECK procurist 5 "Stand aside. I am here on business." TAG rank
+      MOD -2 IF seen(painter.suburb) "Nobody on this stair is employed by the bank"
+      PASS
+        NARRATOR: They stood aside in a row and the crooked one curtsied. It was a good curtsy. She had plainly been taught it for gentlemen who came up on business.
+      FAIL
+        GIRLS: Business! He is here on business!
+        NARRATOR: It went up the stair from mouth to mouth and through the plank door, behind which a man's voice asked what kind.
+        > set painter_announced
+    * "Do you know the painter well?"
+      GIRLS: He paints us when he has no judge. He has a judge now, so nobody may disturb him. So we are disturbing him.
+    * [Leave them to it.]
+      NARRATOR: He left them to it. They went on looking.
+  EXIT
+
+NODE painter.stair_window
+  NARRATOR: The one window was above the height of a man's head and looked onto a wall. It was shut, and had been painted shut.
+  WINDOW [2]: Eleven girls on the stair. Nine are watching you. Two are watching the door.
+  EXIT
+
+NODE painter.knock
+  NARRATOR: The door was of unpainted planks, with TITORELLI across it in red, in broad strokes. It opened a hand's width before K. had knocked. A man in a nightshirt and wide yellowish linen trousers, barefoot, looked out.
+  IF painter_announced
+    TITORELLI: The gentleman on business. Titorelli, painter.
+  ELSE
+    TITORELLI: Titorelli, painter. And the gentleman?
+  CHOICE
+    * [Hand him the manufacturer's letter.] TAG helper
+      NARRATOR: The painter read it on the threshold, moving his lips, and tossed it behind him onto a bed.
+      TITORELLI: He writes that you are a friend of his. With him that means a buyer or a sitter. Which, he does not say.
+      > take letter_of_introduction
+      > add debts 1
+    * "Josef K. I am told that you know the Court."
+      TITORELLI: I am told that you do. Come in, before they do.
+    * "I should like to see your pictures."
+      TITORELLI: Then you are the first this month who has not come about something else. Come in. You will have come about something else.
+  NARRATOR: One of the girls had a foot in the door. The painter lifted her out by the band of her pinafore, set her on the landing like a parcel put out for collection, and turned the key on all of them.
+  > move painter.studio
+  > set court_scene
+  > done see_the_painter
+  K: They are a great nuisance to you.
+  TITORELLI: They have had a key cut. Last week I came home and found three of them in here, tidying. These girls belong to the Court too.
+  K: How is that?
+  TITORELLI: Everything belongs to the Court.
+  NARRATOR: The room was a wooden box, two long strides each way: a bed, an easel with a shirt over it, an iron stove, one pane in the roof. It was very hot. The air had been in the room a long time, and K. knew it at once for an air he had met before.
+  > hurt breath 1
+  STAIR [3]: This is office air, in a room with a bed in it. Breathe through the nose. You have something under an hour.
+  EXIT
+
+// ---------------------------------------------------------------- the painter's room
+
+NODE painter.easel
+  IF painter_saw_judge
+    NARRATOR: The judge was still getting up from his throne. He had got no further.
+    EXIT
+  NARRATOR: The painter took the shirt off the easel. Under it, in pastel, a stout judge with a black bushy beard was getting up from a throne, gripping both arms of it, as if about to say something that would settle a matter.
+  TITORELLI: My present commission. No, he has never sat on such a chair. I have never seen him on any chair. It is invention, all of it; but I am told what to invent.
+  NARRATOR: Behind the throne stood a tall figure the painter was still working at with a crayon: a bandage over the eyes, a pair of scales, and wings at her heels.
+  CHOICE
+    * CHECK ledger 3 [Look at the figure until it is clear what she is.]
+      MOD +1 IF saw_law_books "He has seen what is in their law books"
+      PASS
+        NARRATOR: It was Justice, and she was running. K. said that she ought to stand still, or the scales would swing and no weighing be possible.
+        TITORELLI: I follow my instructions. She is Justice and the goddess of Victory in one.
+        LEDGER [2]: One figure, two offices, one salary. Note it.
+      FAIL
+        NARRATOR: He took her for Justice, then for Victory, and while the painter put a reddish shadow round her head, for neither: she now looked exactly like the goddess of the Hunt. He said so. The painter stepped back and said that this had not been ordered, but that the judge would not mind.
+        FILE: The accused described the figure of Justice as a huntress.
+    * "Who tells you how they are to be drawn?"
+      TITORELLI: Nobody, now. There are rules for every rank, and they are secret. My father had them and I have them from him. Nobody else can paint a judge so that the judge is satisfied.
+      INTERCESSOR [3]: A post that goes from father to son cannot be taken away. He is safer in this attic than any judge he paints. Admire the picture.
+    * [Say that it is a good likeness, no doubt.]
+      TITORELLI: It will be. He has not seen it yet. When he has seen it, that is what he will look like.
+  > set painter_saw_judge
+  EXIT
+
+NODE painter.innocent
+  NARRATOR: The painter pushed the one chair against the door, sat down on it, and pointed K. to the bed.
+  TITORELLI: Sit there, and take your coat off. You have not come about a picture. Understand me: I am no judge, only their painter. But a man sitting for his portrait has to talk, and they sit for hours. First, though. You are innocent?
+  CHOICE
+    * "Yes."
+      NARRATOR: It was a pleasure to say it to a private person, who had asked.
+    * "Entirely. I have said so wherever I was asked, and nobody has asked."
+      TITORELLI: No. It is not a question they put. That is why I put it first. It saves a great deal of time.
+    * [Say nothing. Look at the judge on the easel.]
+      TITORELLI: He will not answer for you. I shall take you for innocent. They all are, to begin with, and it shortens the explanation.
+  TITORELLI: Then the matter is very simple.
+  NIGHTSHIRT [3]: He is the one in a nightshirt, and it is you who feel undressed. He asked it as a tailor asks for a measurement.
+  -> painter.talk
+
+NODE painter.talk
+  IF !painter_saw_judge
+    -> painter.easel
+  CHOICE
+    * [Take off your coat and sit on the bed, as he said.] ONCE TAG as_required IF !innocence_inked
+      NARRATOR: The bed was all feathers and took him in to the hips. Without the coat it was better. The painter nodded, as a doctor nods when the patient has at last lain down.
+      > heal breath 1
       LOOP
-    * [stand-in: bought_landscapes] ONCE
-      > set bought_landscapes
+    * "What can you do for me?" ONCE
+      TITORELLI: I can get you out, alone. I say it without vanity. There are three kinds of release: actual acquittal, apparent acquittal, and protraction. The first is the best, and I have no influence over it at all. Nobody has. There, I suppose, only the innocence of the accused decides. You are innocent, so you could rely on that and need neither me nor anybody.
+      LEDGER [3]: Three items. He has no influence over the first and recommends it. He has influence over the other two and has not said what they cost. Carry forward.
+      > set painter_heard_three
+      > task choose_outcome
       LOOP
-    * [stand-in: applied_actual_acquittal] ONCE
+    * "What do you paint when nobody has ordered it?" ONCE
+      NARRATOR: The painter looked at him, and then under the bed, and then at him again.
+      TITORELLI: Nobody asks that. Heaths. I grew up beside one. My father painted judges for forty years and never once a tree, and I do trees on Sundays. People find them gloomy. They are gloomy. I shall show you some, later.
+      > add regard 1
+      > set painter_asked_heaths
+      LOOP
+    * "Go on. The three of them." IF painter_heard_three
+      TITORELLI: Ask what you like. I have told it often enough to have it by heart.
+      -> painter.outcomes
+    * [Get up and look about the room.]
+      EXIT
+
+NODE painter.outcomes
+  CHOICE
+    * CHECK plea 99 "I apply for actual acquittal." FINAL
+      PASS
+        NARRATOR: The file was destroyed: the charge, the proceedings and the acquittal with them. Nobody could afterwards say what had been applied for, or by whom, or that there had ever been a painter.
+      FAIL
+        NARRATOR: There being no court in the room, K. made the application to the painter. The painter got up, turned the easel so that the judge in pastel should hear it as well, and stood beside it with his hands at his sides, as one stands for an anthem. The judge went on getting up from his throne.
+        TITORELLI: Nobody has asked me for that since I held my father's chalks for him. I cannot get it for you. I have never seen one. But I am glad that it has been asked for once in this room, and by somebody who meant it.
+      FILE: The accused applied for actual acquittal.
       > set applied_actual_acquittal
       LOOP
-    * [stand-in: chose_apparent] ONCE
-      > set chose_apparent
+    * "The apparent acquittal. How is it done?" ONCE
+      TITORELLI: I write on a sheet that you are innocent. The wording is my father's and cannot be attacked. I take the sheet round the judges I know, beginning tonight with the one on the easel. Some sign. Some want to look at you first; then you come with me and say that it is warm. With enough names I go to your own judge. He has his colleagues' word. He acquits you, and you walk out.
+      K: Free.
+      TITORELLI: Apparently free. My judges are the lowest. They can lift the charge off your shoulders. They cannot take it away, and it stays hanging there. Nothing is destroyed. The file goes on travelling, up and down, like a bill between two banks, and one day a judge picks it up, sees that the charge is still alive, and has you arrested. In ten years. Or that afternoon, on your own stairs. Then the second apparent acquittal. Then the third arrest.
+      APPOINTMENT [3]: His rounds are made in the evening. You have two evenings between one month and the next, and both were spoken for before he opened his mouth.
+      > hurt breath 1
       LOOP
-    * [stand-in: chose_protraction] ONCE
-      > set chose_protraction
+    * "And protraction?" ONCE
+      TITORELLI: Less work and more attention. The case is kept for good at its lowest stage. You call on your judge at regular times, and at a few irregular ones. Now and then you are questioned, briefly; they will fit it round your office hours. The case has to be kept turning in the little circle it is shut in. You are never free. You are also, as good as, never convicted.
+      ACCUSED [3]: The men on the benches are all doing this. One has done it twenty years and was congratulated. An usher says so, who had it from the man.
       LOOP
-    * [stand-in: refused_both] ONCE
-      > set refused_both
-      LOOP
-    * [stand-in: offer same_landscape] ONCE
-      > offer same_landscape
-      LOOP
-    * [stand-in: offer old_acquittals] ONCE
-      > offer old_acquittals
-      LOOP
-    * [stand-in: give heath_landscape] ONCE
-      > give heath_landscape
-      LOOP
-    * [stand-in: go on]
-      > unset court_scene
-      -> interim.six
+    * "These legends of acquittals. Tell me one." ONCE
+      -> painter.legends
+    * "That is enough. Let me think what to ask of you."
+      -> painter.commit
 
-NODE painter.standin_look
-  NARRATOR: (Nothing yet.)
+NODE painter.legends
+  TITORELLI: They are only legends. I have never met an actual acquittal, and I have listened since I could stand. But they are very fine. I have painted several.
+  TITORELLI: A lamplighter, in my grandfather's time. He stood before the highest judge and said nothing at all, and the judge got up, bowed to him, and burned the file in the stove of the room. It is always told that he said nothing.
+  > add legends 1
+  IF before_like_a_dog
+    TITORELLI: Or it was a bank clerk, who talked for a year without stopping. On the last night, in a quarry, a window opened in the house beside it and the acquittal was called down. In that one it is the talking that does it.
+    > add legends 1
+  IF before_not_fetched
+    TITORELLI: Others have it that he dressed in black on the eve and sat facing his door, and nobody came. That was the acquittal: nobody came. In that one there is no judge and no window.
+    > add legends 1
+  IF before_advocates_client
+    TITORELLI: There is one who was acquitted on his knees, in a maid's room, over a page he was reading. The judge came to him. He was not told, and is still on the same page.
+    > add legends 1
+  IF before_apparent_acquittal
+    TITORELLI: In another the acquittal was only apparent, and the file went up one day and never came down. Mislaid. The Court does not mislay files, which is how one knows it for a legend.
+    > add legends 1
+  IF before_protraction
+    TITORELLI: And one man reported to his magistrate so punctually, for so many years, that the third magistrate took him for a colleague and released him with a pension.
+    > add legends 1
+  TITORELLI: They cannot be proved, and nobody may cite them in court. I should not like to be without them.
+  PLEA [4]: A legend has a kernel, and a kernel can be pleaded. Ask him for the kernel, and for the name of the judge who had the stove.
+  > offer old_acquittals
+  > hurt breath 1
+  -> painter.outcomes
+
+NODE painter.commit
+  NARRATOR: K. had now been told what there was. The stove ticked. Behind the door the girls had gone quiet, as an anteroom goes quiet when the handle moves.
+  IF stage >= 5
+    TITORELLI: One thing first. The apparent acquittal is no longer to be had from me. Your file has gone up; a sitter mentioned it. What my judges sign is read below, and your file is not below.
+  ELSE
+    INTERCESSOR [3]: The apparent one is done for you, by a man to whom you owe nothing yet. Let him carry the sheet round. You bring the evenings.
+  PLEA [4]: Observe what the two have in common: each is recommended for what it prevents. You could say so. It would take one long sentence, standing.
+  CHOICE
+    * "Get me the apparent acquittal. I shall come with you to the judges." TAG helper IF breath > 2 and stage < 5
+      TITORELLI: Good. I begin tonight, with him on the easel. You will be wanted some evenings: they like to see whom they sign for. You say good evening, and that it is warm. I say the rest.
+      FILE: The accused commissioned an affirmation of his innocence from a painter.
+      > set chose_apparent
+      > add debts 1
+      > done choose_outcome
+      -> painter.pictures
+    * "Protraction. I shall report to the magistrate, without a gap." IF breath > 2
+      TITORELLI: It is what I should choose, with an office to keep. I shall have you put on his list. You go as the month turns. He asks what he asked before, you answer what you answered, and it is entered as progress. Miss none. A gap is noticed, and nothing else is.
+      FILE: The accused elected to have his case kept at its present stage.
+      > set chose_protraction
+      > done choose_outcome
+      -> painter.pictures
+    * CHECK plea 5 "Both keep a man from being convicted, and both from being acquitted. I want neither." FINAL TAG oration IF breath > 2
+      MOD +2 IF seen(painter.cracks) "He knows that he has an audience at the cracks"
+      PASS
+        NARRATOR: He said it standing, to the painter and to the cracks in the door, and went on to say what kind of court kept two such things on offer. Behind the planks there was clapping, which somebody hushed.
+        TITORELLI: You have got to the heart of it. Most take a year.
+        > set painter_orated
+      FAIL
+        NARRATOR: He stood up to say it, and the heat took the end of the sentence, so that it came out as a question. The painter answered it.
+        TITORELLI: Yes. They prevent the acquittal as well. That is so. I had not thought you would mind.
+      FILE: The accused declined both forms of release that were explained to him.
+      > set refused_both
+      > hurt breath 1
+      > done choose_outcome
+      -> painter.pictures
+    * [Stand up. Say that you will think it over and come again.] TAG haste IF breath > 2
+      TITORELLI: Come soon. These things should not be left hanging; they hang as it is.
+      -> painter.pictures
+    * [Leave the room. There is no air in it to decide anything with.] IF breath <= 2
+      NARRATOR: He was on his feet before he had chosen to be. The painter said that most gentlemen found it close the first time, and that nothing ran away.
+      -> painter.pictures
+    * [Not yet. Sit down again.]
+      -> painter.talk
+
+NODE painter.pictures
+  NARRATOR: K. had his hat. The painter said one moment, went down on his knees, and dragged a stack of unframed canvases from under the bed. They were so thick with dust that when he blew on the top one, K. had it before his eyes and in his throat for some time.
+  IF painter_asked_heaths
+    TITORELLI: You asked what I paint for myself.
+  ELSE
+    TITORELLI: You will not go without seeing something I could sell you.
+  INTERCESSOR [2]: Buy. A man who has sold you a picture has you in his book, and has to keep you in mind.
+  -> painter.landscape
+
+NODE painter.landscape
+  IF painter_has_two
+    TITORELLI: You like the subject, I see. By good luck I have a third of the kind.
+  ELIF painter_has_one
+    TITORELLI: And here is the companion piece to it.
+  ELSE
+    TITORELLI: A heath landscape.
+  NARRATOR: Two frail trees stood far apart in dark grass. Behind them the sun was going down in a great many colours.
+  IF painter_has_two
+    LEDGER [2]: The same. Entered three times.
+  ELIF painter_has_one
+    LEDGER [3]: The same two trees, the same distance apart, the same sunset. One item, entered twice.
+  CHOICE
+    * "Good. I will take it."
+      > give heath_landscape
+      IF painter_has_two
+        NARRATOR: The painter tied the three together with string. K. now owned them, and could not have said at which of the three sentences it had happened.
+        > set bought_landscapes
+        > offer same_landscape
+        -> painter.way_out
+      ELIF painter_has_one
+        > set painter_has_two
+        -> painter.landscape
+      ELSE
+        > set painter_has_one
+        > add use 1
+        -> painter.landscape
+    * "What is the price?" ONCE
+      TITORELLI: We shall speak of that next time. You are in a hurry, and we remain in touch in any case.
+      LOOP
+    * "No. No more pictures."
+      TITORELLI: As you like. They keep, under the bed. I have not known one go off.
+      -> painter.way_out
+
+NODE painter.way_out
+  NARRATOR: K. turned to the door he had come in by. On the other side there was a scuffle, and the sound of a number of small persons arranging themselves against it.
+  > sound laugh
+  GIRLS: He is coming out! He is coming out now!
+  TITORELLI: They will go down with you, all of them, as far as the street. I can turn the key. I cannot do more than that.
+  NARRATOR: Low in the wall behind the bed was the other door.
+  IF opened_again
+    NIGHTSHIRT [2]: You opened a door at the bank on two evenings running, and it was the same evening inside. Think what you looked like, holding the handle.
+  CHOICE
+    * [Go out as you came, through the girls.]
+      -> painter.through_girls
+    * [Climb over the bed and open the door behind it. It will cost him breath.] DOOR
+      -> painter.behind_bed
+
+NODE painter.through_girls
+  NARRATOR: The painter turned the key.
+  ROLL twenty_hands 3 "Get through the girls"
+    MOD -1 IF painter_orated "They have heard his speech and would like another"
+    PASS
+      TWENTY_HANDS [2]: You have opened the door, gone through the middle of them and taken the first flight two steps at a time. I am reporting from the landing below.
+      NARRATOR: They came after him only as far as the turn of the yard, where the tinsmith's apprentices were, and there they stopped, as at a frontier.
+    FAIL
+      NARRATOR: They had him by the coat on both sides before he was over the threshold, and came down the whole stair with him, one of them carrying his hat. At the gateway the crooked girl told him, as a thing he would wish to know, that the judge on the easel had four of those heaths already.
+  > hurt breath 1
+  -> painter.drawer
+
+NODE painter.behind_bed
+  DOORKEEPER [1]: Not now. It is a door with a bed standing across it. That is not a prohibition. It is only a bed.
+  > sound door
+  > move painter.offices
+  > hurt breath 1
+  NARRATOR: He had to stand on the quilt to reach the handle. The door opened, and K. stepped back onto the bed. Beyond lay a long corridor with benches down both sides, and from it came an air beside which the air of the painter's room was fresh.
+  K: What is that?
+  TITORELLI: What surprises you? Those are the Court offices. Did you not know? There are Court offices in almost every attic. Why should this one be the exception? My room belongs to them as well, strictly. They let me have the use of it.
+  ACCUSED [2]: The rule is to be ready. A man two planks from the offices was looking at heaths. It has been noticed. It is always noticed.
+  ROLL stair 5 "Keep his feet in the corridor"
+    MOD +2 IF seasick_inked "He has written this air down and knows its motion"
+    MOD -1 IF fainted_in_offices "He has been carried along such a corridor before"
+    PASS
+      NARRATOR: He climbed down into the corridor and walked. The floor held level. An usher came towards him without hurrying; K. knew them now by the gilt button among the ordinary ones.
+    FAIL
+      NARRATOR: Three steps in, the benches rose on the left and sank on the right. A hand took him under the arm. It belonged to an usher; K. knew them now by the gilt button among the ordinary ones.
+      > hurt breath 1
+  FILE: The accused presented himself at the offices by way of a painter's bed.
   EXIT
+
+// ---------------------------------------------------------------- behind the bed
+
+NODE painter.bench
+  NARRATOR: Four men sat on the nearer bench with their hats on their knees. They half rose when K. looked at them, as he had seen it done before, and one asked whether the painter was at home, and in what temper.
+  ACCUSED [2]: They are waiting for their sheets. The one at the end is on his second apparent acquittal and says it is very like the first. I have this from his neighbour.
+  IF fainted_in_offices
+    NIGHTSHIRT [2]: You went the length of a corridor like this on two men's arms, in the second month. These are the faces that watched.
+  EXIT
+
+NODE painter.further
+  NARRATOR: Farther along, the lattice had a gap in it the width of a man.
+  CHOICE
+    * [Go through. It will cost him breath.] DOOR
+      DOORKEEPER [1]: Not now. Nobody is posted there, so nobody can have forbidden it. Nobody can have permitted it either. I should wait.
+      NARRATOR: Behind the lattice a second corridor ran off at an angle, with the same benches and fewer men. At its end was a door like the one behind the painter's bed. A clerk came out of it, saw K., and said pleasantly: Not now.
+      FILE: The accused looked into a further corridor and was not required there.
+      > hurt breath 1
+    * [Leave it.]
+      NARRATOR: He left it. The gap stayed the width of a man.
+  EXIT
+
+NODE painter.usher
+  IF promised_usher
+    USHER: It is the gentleman who was going to see about the student. I have not liked to ask, sir. He still carries her off.
+    CHOICE
+      * "It is in hand."
+        USHER: Thank you, sir. I thought it would be.
+        > add use 1
+      * "I have done nothing about it. I am sorry."
+        USHER: No, sir. Nobody does. I only ask so as to have asked.
+        > add regard 1
+  ELSE
+    USHER: The painter's gentlemen come out this way as a rule. One gets to know the pictures.
+  CHOICE
+    * [Let him carry the pictures down.] TAG helper IF has(heath_landscape)
+      USHER: Heaths. There is one in every judge's room, sir. I carried most of them.
+      > add debts 1
+    * [Carry the pictures yourself.] IF has(heath_landscape)
+      NARRATOR: The usher walked beside him with his hands empty, which plainly troubled him more than the weight would have. K. had their dust on his coat by the second landing.
+      > hurt breath 1
+    * [Follow him to the stairs.] IF !has(heath_landscape)
+      NARRATOR: The usher went ahead and looked back twice, at K.'s empty hands, as at an irregularity he was not competent to deal with.
+  -> painter.drawer
+
+NODE painter.drawer
+  > unset court_scene
+  > move painter.office
+  IF has(heath_landscape)
+    NARRATOR: At the bank he locked what he had bought in the bottom drawer of his desk, so as to keep it for the next few days at least from the eyes of the Deputy Director.
+    FILE: The accused placed an exhibit in a drawer belonging to his employer.
+  ELSE
+    NARRATOR: At the bank he opened the bottom drawer of his desk, found that he had nothing to put in it, and shut it again.
+  IF left_clients_waiting
+    NARRATOR: The three gentlemen were gone. On his shelves the files stood a little straighter than he kept them.
+  IF chose_apparent
+    NARRATOR: Somewhere in the town a sheet with his name on it was being carried from judge to judge by a man in a nightshirt. K. found that he could work.
+  ELIF chose_protraction
+    NARRATOR: He wrote the magistrate into his diary for the turn of the month, between two clients, in the same hand.
+  ELIF refused_both
+    NARRATOR: He had refused two things that day and been given nothing. It had felt, in that room, like a result.
+  ELSE
+    NARRATOR: He had asked for nothing. The painter expected him again all the same, and had not said when.
+  -> interim.six
+
+NODE painter.bed
+  NARRATOR: The bed filled the wall opposite the door, under a feather quilt and pillows of several colours. In the wall behind it, low down, was a second door, which could have been opened only by somebody standing on the bed.
+  DOORKEEPER [2]: Nobody has said that door is not to be used. A bed has been put across it, which says something, though not that.
+  EXIT
+
+NODE painter.stove
+  NARRATOR: The small iron stove in the corner was glowing, though the room had no need of it. K. asked whether it had to be lit.
+  TITORELLI: I must have it warm. It is snug here, is it not? The room is very well placed.
+  BREAKFAST [3]: A stove at full heat and no kettle on it. A house that heats and offers nothing is short of something. Ask for a glass of water.
+  EXIT
+
+NODE painter.pane
+  NARRATOR: Over the bed was a pane through which one saw the snow on the next roof, and nothing else. K. asked whether it could be opened.
+  TITORELLI: No. It is only a pane, set in fast. Air comes through the cracks in the wood, more than you would think. When I want a great deal of it I open a door, or both.
+  STAIR [3]: One pane, fixed. Air by the cracks only. He has not noticed that there is none. So this is his air, and he is one of theirs.
+  EXIT
+
+NODE painter.under_bed
+  NARRATOR: Under the bed, pushed well back, lay a stack of unframed canvases in a fur of dust, and beside them a brush that had rolled there and stayed.
+  TITORELLI: Leave those. They are for later. One does not show a client everything in the first quarter of an hour.
+  LEDGER [4]: Thirty canvases, by the edges. All of one size. A man who paints to order does not keep one size in stock. Carry it forward.
+  EXIT
+
+NODE painter.cracks
+  IF painter_complained
+    NARRATOR: The cracks between the planks were dark now, all but one, low down, where an eye had stayed.
+  ELSE
+    NARRATOR: Between the planks of the door were cracks a finger wide, and in each crack, low down, an eye. A straw came through one of them and felt about in the air.
+    GIRLS: Titorelli, is he staying long? Titorelli, has he got his coat off?
+    WINDOW [2]: Seven eyes at the door, at the height of a table. An eighth has just been lifted to a higher crack by the others.
+  CHOICE
+    * [Tell the painter that they ought to be reported.] ONCE IF !arithmetic_inked and !painter_complained
+      -> painter.complain
+    * [Tell the painter that they ought to be reported. The crooked girl will pay for it.] ONCE IF arithmetic_inked and !painter_complained
+      -> painter.complain
+    * CHECK breakfast 3 [Sit down by the door, where a little air comes in under it.]
+      PASS
+        NARRATOR: Under the door came a draught that had been on the stair and, before that, conceivably in the street. K. sat by it as a traveller sits by a tap.
+        > heal breath 1
+      FAIL
+        NARRATOR: Something touched his ear. Through the crack beside it a voice said, low and exactly, that the painter told every gentleman the same three things and sold him the same three pictures, and that the last gentleman had cried.
+    * [Come away from the door.]
+      NARRATOR: He came away, and was watched across the room.
+  EXIT
+
+NODE painter.complain
+  TITORELLI: Reported to whom? I have told you whose they are.
+  NARRATOR: He rapped on the door with the handle of a brush all the same, and called through it that the gentleman had complained and that it would be passed on. There was a silence. Then the eyes left the cracks, all but the lowest pair.
+  FILE: The accused complained of certain children.
+  > add protest 1
+  > set painter_complained
+  EXIT
+
+// ---------------------------------------------------------------- carried out
 
 NODE painter.after_faint
   > unset court_scene
-  NARRATOR: (He was carried out of "painter".)
+  > move painter.stair
+  NARRATOR: He came round in the street, on the step of the tinsmith's shop, with snow on his hat. Beside him against the wall, tied with string, stood three unframed pictures.
+  IF bought_landscapes
+    NARRATOR: He remembered buying them. He counted them all the same.
+  ELSE
+    IF painter_has_one
+      NARRATOR: He remembered agreeing to fewer. There were three. A slip under the string said, in red crayon, that the price would be spoken of next time.
+    ELSE
+      NARRATOR: He had no memory of having agreed to buy them. He had bought them. A slip under the string said, in red crayon, that the price would be spoken of next time.
+    IF !painter_has_one
+      > give heath_landscape
+    IF !painter_has_two
+      > give heath_landscape
+    > give heath_landscape
+    > set bought_landscapes
+    > offer same_landscape
+    FILE: The accused acquired three pictures while unwell.
+  IF chose_apparent or chose_protraction or refused_both
+    NARRATOR: What he had said to the painter had been said. It was the one thing in that room he was certain of.
+  ELSE
+    NARRATOR: He had decided nothing.
+  NARRATOR: He took them to the bank in a cab and locked them in the bottom drawer of his desk.
   -> interim.six

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CheckResult, Story } from '../contracts.ts';
-import { checkKind, closeness, difficultyName, isInverted, noticeText, percent, remainingText, seededRandom, stageName, stampWord } from './words.ts';
+import { CountWord, checkKind, closeness, countWord, difficultyName, isInverted, noticeText, percent, remainingText, seededRandom, stageName, stampWord } from './words.ts';
 
 test('a difficulty takes the name of the odd number at or below it', () => {
   assert.equal(difficultyName(0), 'A Formality');
@@ -119,7 +119,10 @@ test('the Submission halves and never reaches nothing', () => {
   assert.equal(remainingText(0), 'All of it remains to be written.');
   assert.equal(remainingText(1), 'One half remains to be written.');
   assert.equal(remainingText(2), 'One quarter remains to be written.');
-  assert.equal(remainingText(5), 'One part in 32 remains to be written.');
+  assert.equal(remainingText(3), 'One eighth remains to be written.');
+  assert.equal(remainingText(6), 'One sixty-fourth remains to be written.');
+  assert.equal(remainingText(7), 'One part in 128 remains to be written.');
+  assert.equal(remainingText(40), 'One part in 1,073,741,824 remains to be written.');
 });
 
 test('the interface draws with a steady hand: the same seed, the same numbers', () => {
@@ -130,4 +133,10 @@ test('the interface draws with a steady hand: the same seed, the same numbers', 
   assert.deepEqual([b(), b(), b()], first);
   assert.notDeepEqual([c(), c(), c()], first);
   assert.ok(first.every((n) => n >= 0 && n < 1));
+});
+
+test('small counts are given in words', () => {
+  assert.deepEqual([0, 1, 12, 13, 19, 20, 21, 47, 99].map(countWord), ['no', 'one', 'twelve', 'thirteen', 'nineteen', 'twenty', 'twenty-one', 'forty-seven', 'ninety-nine']);
+  assert.equal(countWord(100), '100');
+  assert.equal(CountWord(3), 'Three');
 });
