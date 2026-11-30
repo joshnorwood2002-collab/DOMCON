@@ -112,12 +112,12 @@ test('a scripted path to the first ending: through the door nobody opened for hi
     view.options.map((o) => o.door),
     [false, false, false, false, true, false, false],
   );
-  // Pride 3 against 3 is 21 in 36; Reason 4 against 6 is 6 in 36.
+  // Pride 3 against 3: his die need only not be behind, 21 ways in 36. Reason 4 against 6: ahead by two, 10 in 36.
   assert.deepEqual(
     view.options.flatMap((o) => (o.check ? [[o.check.voice, o.check.difficulty, Math.round(o.check.chance * 36), o.check.final]] : [])),
     [
       ['pride', 3, 21, false],
-      ['reason', 6, 6, true],
+      ['reason', 6, 10, true],
     ],
   );
 

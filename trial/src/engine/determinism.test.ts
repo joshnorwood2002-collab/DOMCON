@@ -20,11 +20,12 @@ const story = corridorStory();
 function step(engine: Engine, n: number): { call: string; events: GameEvent[] } | null {
   const view = engine.view();
   if (view.mode === 'ended' || view.mode === 'unstarted') return null;
-  // Every few steps, something from the character sheet as well.
+  // Every few steps, something from the sheet as well.
   if (n % 5 === 0) {
     for (const id of Object.keys(story.ideas)) engine.takeUpIdea(id);
     engine.spendPoint(Object.keys(story.voices)[n % 3] ?? 'reason');
   }
+  if (n % 23 === 0) engine.dropIdea(Object.keys(story.ideas)[n % 2] ?? '');
   if (n % 17 === 0 && (engine.state.items['apple'] ?? 0) > 0) return { call: 'useItem apple', events: engine.useItem('apple') };
   if (view.mode === 'choice') {
     const open = view.options.filter((o) => !o.check?.locked);
@@ -64,7 +65,9 @@ const game = (seed: number): NewGame => ({ seed, before: ['walked_out'], build: 
 
 test('two engines given the same calls produce identical events and end in identical states', () => {
   let checks = 0;
-  for (const seed of [1, 2, 3, 44, 1000]) {
+  let coincidences = 0;
+  let habits = 0;
+  for (const seed of [1, 2, 3, 44, 1000, 1001, 1002, 1003]) {
     const numbers = script(seed * 7, 300);
     const a = createEngine(story);
     const b = createEngine(story);
@@ -78,10 +81,15 @@ test('two engines given the same calls produce identical events and end in ident
     assert.deepEqual(a.state, b.state);
     assert.ok(playedA.calls.length >= 3, `seed ${seed} played ${playedA.calls.length} steps`);
     checks += playedA.events.filter((e) => e.t === 'check').length;
+    coincidences += playedA.events.filter((e) => e.t === 'coincidence').length;
+    habits += playedA.events.filter((e) => e.t === 'notice' && e.notice.kind === 'voice' && e.notice.habit).length;
     assert.equal(a.view().mode, 'ended');
   }
-  // The comparison is only worth something if dice were rolled along the way.
+  // The comparison is only worth something if dice were rolled along the way, and if the
+  // things that hang on the dice (a coincidence drawn, a voice grown by habit) happened too.
   assert.ok(checks >= 10, `only ${checks} checks were rolled`);
+  assert.ok(coincidences >= 1, 'no coincidence was drawn');
+  assert.ok(habits >= 1, 'no voice grew by habit');
 });
 
 test('the dice follow the seed: another seed rolls differently', () => {

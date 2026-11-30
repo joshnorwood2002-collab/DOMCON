@@ -18,14 +18,23 @@ function run(...args: string[]): { status: number | null; out: string; err: stri
 }
 
 test('a healthy sweep passes, strictly or not', () => {
-  const report = sweep(corridorStory(), { runs: 300 });
+  // Long enough for the corridor's rare second ending to turn up (see bot.test.ts), or a strict playtest would rightly complain.
+  const report = sweep(corridorStory(), { runs: 4000 });
   assert.deepEqual(verdict(report, false), { ok: true, reasons: [] });
   assert.deepEqual(verdict(report, true), { ok: true, reasons: [] });
   const text = formatReport(corridorStory(), report, 'a test', false);
-  assert.match(text, /300 runs/);
-  assert.match(text, /finished 300, stuck 0, errors 0/);
+  assert.match(text, /4000 runs/);
+  assert.match(text, /finished 4000, stuck 0, errors 0/);
   assert.match(text, /walked_out\s+\d+\s+[\d.]+%/);
+  assert.match(text, /carried_out\s+\d+\s+[\d.]+%\n/);
   assert.match(text, /nodes: none/);
+});
+
+test('a short sweep that misses a rare ending passes, but not strictly', () => {
+  const report = sweep(corridorStory(), { runs: 60 });
+  assert.deepEqual(report.endingsNeverReached, ['carried_out']);
+  assert.equal(verdict(report, false).ok, true);
+  assert.deepEqual(verdict(report, true), { ok: false, reasons: ['1 ending(s) never reached'] });
 });
 
 test('stuck runs and errors fail the playtest and are printed with the command that replays them', () => {
@@ -69,7 +78,7 @@ test('content never reached fails only a strict playtest, and is listed with whe
   const text = formatReport(story, report, 'a test', false);
   assert.match(text, /acquitted\s+0\s+0\.0%\s+NEVER REACHED/);
   assert.match(text, /a\.acquittal {2}\(testkit:0\)/);
-  assert.match(text, /a\.desk#1 {2}"Produce the acquittal"/);
+  assert.match(text, /a\.desk#o2 {2}"Produce the acquittal"/);
 });
 
 test('the command plays the fixture and exits 0', () => {
@@ -86,6 +95,15 @@ test('the command replays one run in full', () => {
   assert.match(result.out, /Replaying seed 3, policy first/);
   assert.match(result.out, /> start as thinker/);
   assert.match(result.out, /The Clerk: Yes\?/);
+  // The settled rules, as a writer reads them in a replay: both sides of a check, the points, the pencil and the ink.
+  assert.match(result.out, /==== 1\. The Corridor \(month 1; A Sunday morning\) ====/);
+  assert.match(result.out, /\[application: Pride 3 [^\]]*\+ die \d = \d+ against the Court 3 \+ die \d = \d+[^\]]*: (PASSED|FAILED)\]/);
+  assert.match(result.out, /\[hearing: Reason \d [^\]]*against the Court 6 \+ die \d = \d+[^\]]*: (PASSED|FAILED)\]/);
+  assert.match(result.out, /\[a point to place\]/);
+  assert.match(result.out, /> place a point on reason/);
+  assert.match(result.out, /> take up the paragraph all_a_joke/);
+  assert.match(result.out, /\[paragraph fair-copied: It Is All a Joke\]/);
+  assert.match(result.out, /THE FILE: The accused submitted that the matter was a joke\./);
   assert.match(result.out, /THE END: Walked Out/);
   assert.match(result.out, /reached the ending walked_out after \d+ steps/);
   // The same seed prints the same game.
