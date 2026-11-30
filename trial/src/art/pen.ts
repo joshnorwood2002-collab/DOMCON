@@ -189,6 +189,13 @@ export function grow(poly: readonly Pt[], amount: number): Pt[] {
   });
 }
 
+/** The area of a polygon. */
+export function area(poly: readonly Pt[]): number {
+  let sum = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) sum += (poly[j] as Pt)[0] * (poly[i] as Pt)[1] - (poly[i] as Pt)[0] * (poly[j] as Pt)[1];
+  return Math.abs(sum) / 2;
+}
+
 export function inside(poly: readonly Pt[], x: number, y: number): boolean {
   let hit = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -263,9 +270,9 @@ export interface Style {
 export interface LineStyle extends Style {
   /** How many times the line is gone over. Default 2. */
   passes?: number;
-  /** How far each pass wanders, in units. Default 1.3. */
+  /** How far each pass wanders, in units. Default 1.7. */
   wob?: number;
-  /** How far the ends may run on past where they were meant to stop. Default 2.5. */
+  /** How far the ends may run on past where they were meant to stop. Default 3. */
   over?: number;
   /** Polygons the line is not drawn inside: something stands in front of it. */
   mask?: readonly (readonly Pt[])[];
@@ -286,6 +293,8 @@ export interface HatchStyle extends Style {
   skip?: number;
   /** How far strokes wander sideways. Default 0.7. */
   wob?: number;
+  /** Thins the strokes out from the first point (all there) toward the second (almost none): shading that dies away. */
+  fade?: readonly [Pt, Pt];
 }
 
 interface Layer {
@@ -377,11 +386,14 @@ export class Pen {
   }
 
   /** One pass of the pen through some points: bowed between corners when `soft` is false, one flowing curve when true. */
-  private pass(points: readonly Pt[], soft: boolean, wob: number, over: number): string {
+  private pass(points: readonly Pt[], soft: boolean, wob: number, over: number, drift = 0): string {
     const r = this.rnd;
     const n = points.length;
     if (n < 2) return '';
-    const p: Pt[] = points.map((q) => [q[0] + r.gauss() * wob, q[1] + r.gauss() * wob] as Pt);
+    // The whole pass sits a little off the line it restates, and each point wanders from that.
+    const dx = r.gauss() * drift;
+    const dy = r.gauss() * drift;
+    const p: Pt[] = points.map((q) => [q[0] + dx + r.gauss() * wob, q[1] + dy + r.gauss() * wob] as Pt);
     // The ends run on, or stop short.
     if (over !== 0) {
       const a = p[0] as Pt;
@@ -450,8 +462,8 @@ export class Pen {
 
   private restate(points: readonly Pt[], soft: boolean, style: LineStyle): void {
     const passes = style.passes ?? 2;
-    const wob = (style.wob ?? 1.3) * this.unit;
-    const over = (style.over ?? 2.5) * this.unit;
+    const wob = (style.wob ?? 1.7) * this.unit;
+    const over = (style.over ?? 3) * this.unit;
     const runs = style.mask && style.mask.length > 0 ? this.unmasked(points, style.mask) : [points];
     for (const run of runs) {
       if (run.length < 2) continue;
@@ -464,7 +476,7 @@ export class Pen {
           const to = run.length - this.rnd.int(0, Math.floor(run.length / 3));
           if (to - from >= 2) pts = run.slice(from, to);
         }
-        d += this.pass(pts, soft, wob * (k === 0 ? 0.6 : 1), over);
+        d += this.pass(pts, soft, wob * 0.55, over, k === 0 ? wob * 0.3 : wob * 1.1);
       }
       this.raw(d, style, passes);
     }
@@ -492,7 +504,7 @@ export class Pen {
     for (let k = 0; k < passes; k++) {
       const s = this.rnd.int(0, points.length - 1);
       const loop = points.slice(s).concat(points.slice(0, s + 1));
-      this.restate(loop, false, { ...style, passes: 1, wob: (style.wob ?? 1.3) * (k === 0 ? 0.6 : 1) });
+      this.restate(loop, false, { ...style, passes: 1, wob: (style.wob ?? 1.7) * (k === 0 ? 0.5 : 1.5) });
     }
   }
 
@@ -546,7 +558,7 @@ export class Pen {
     const rows: [number, number][][] = [];
     const vs: number[] = [];
     let v = exact ? Math.ceil((lo - phase) / gap) * gap + phase : lo + gap * this.rnd.range(0.2, 0.8);
-    for (; v < hi; v += exact ? gap : gap * this.rnd.range(0.72, 1.28)) {
+    for (; v < hi; v += exact ? gap : gap * this.rnd.range(0.6, 1.4)) {
       const xs = cuts(outer, v);
       let runs: [number, number][] = [];
       for (let i = 0; i + 1 < xs.length; i += 2) runs.push([xs[i] as number, xs[i + 1] as number]);
@@ -572,7 +584,11 @@ export class Pen {
     return { rows, v: vs, c, s };
   }
 
-  /** Parallel strokes across a polygon. Returns nothing; counts its strokes. */
+  /**
+   * Parallel strokes across a polygon, as a hand makes them: none quite
+   * parallel, some pressed harder than others, some run together without the
+   * pen being lifted.
+   */
   hatch(poly: readonly Pt[], style: HatchStyle = {}): void {
     if (poly.length < 3) return;
     const r = this.rnd;
@@ -583,41 +599,72 @@ export class Pen {
     const wob = (style.wob ?? 0.7) * u;
     const skip = style.skip ?? 0.04;
     const { rows, v, c, s } = this.scan(poly, style.holes ?? [], style.angle ?? HATCH_ANGLE, gap, false);
-    let d = '';
-    let count = 0;
+    const fade = style.fade;
+    const fx = fade ? fade[1][0] - fade[0][0] : 0;
+    const fy = fade ? fade[1][1] - fade[0][1] : 0;
+    const fl = fx * fx + fy * fy || 1;
+    // Two pressures: most strokes firm, some light. (A small patch of hatching is all one pressure.)
+    const light = rows.length > 14 ? 0.3 : 0;
+    const d = ['', ''];
+    const count = [0, 0];
+    let last: { end: Pt; which: number } | null = null;
     for (let i = 0; i < rows.length; i++) {
       const vv = v[i] as number;
+      const reverse = i % 2 === 1;
       for (const run of rows[i] as [number, number][]) {
-        let a = run[0] - r.range(-0.4, 1) * over;
-        const end = run[1] + r.range(-0.4, 1) * over;
+        let a = run[0] - r.range(-0.5, 1) * over;
+        const end = run[1] + r.range(-0.5, 1) * over;
         if (end - a < 1.5 * u) continue;
         while (a < end) {
-          let b = a + maxLen * r.range(0.55, 1.25);
+          let b = a + maxLen * r.range(0.45, 1.25);
           if (end - b < maxLen * 0.3) b = end;
-          if (!r.chance(skip)) {
-            const va = vv + r.gauss() * wob;
-            const vb = vv + r.gauss() * wob;
-            const pa: Pt = [a * c - va * s, a * s + va * c];
-            const pb: Pt = [b * c - vb * s, b * s + vb * c];
+          let leave = skip;
+          if (fade) {
+            const um = (a + b) / 2;
+            const t = (((um * c - vv * s - fade[0][0]) * fx + (um * s + vv * c - fade[0][1]) * fy) / fl);
+            leave = Math.max(skip, clamp(t, 0, 1) * 0.94);
+            if (b - a > 60 * u) b = a + (b - a) * (1 - clamp(t, 0, 1) * 0.5);
+          }
+          if (r.chance(leave)) last = null;
+          else {
+            // Each stroke leans a little off the rest.
+            const tilt = r.gauss() * Math.min(gap * 0.45, (b - a) * 0.035);
+            const va = vv + r.gauss() * wob - tilt;
+            const vb = vv + r.gauss() * wob + tilt;
+            let pa: Pt = [a * c - va * s, a * s + va * c];
+            let pb: Pt = [b * c - vb * s, b * s + vb * c];
+            if (reverse) [pa, pb] = [pb, pa];
+            const which: number = r.chance(light) ? 1 : 0;
+            let seg: string;
+            // Now and then the pen is not lifted between one stroke and the next.
+            if (last && last.which === which && dist(last.end, pa) < gap * 2.6 && r.chance(gap < 4.5 * u ? 0.8 : 0.6)) seg = 'L' + pt(pa);
+            else {
+              seg = 'M' + pt(pa);
+              count[which] = (count[which] as number) + 1;
+            }
             if (b - a > 40 * u) {
-              const vm = (va + vb) / 2 + r.gauss() * Math.min(2.5 * u, (b - a) * 0.012);
+              const vm = (va + vb) / 2 + r.gauss() * Math.min(2.5 * u, (b - a) * 0.014);
               const um = lerp(a, b, r.range(0.35, 0.65));
-              d += 'M' + pt(pa) + 'Q' + pt([um * c - vm * s, um * s + vm * c]) + ' ' + pt(pb);
-            } else d += 'M' + pt(pa) + 'L' + pt(pb);
-            count++;
+              seg += 'Q' + pt([um * c - vm * s, um * s + vm * c]) + ' ' + pt(pb);
+            } else seg += 'L' + pt(pb);
+            d[which] += seg;
+            last = { end: pb, which };
           }
           a = b + r.range(-0.05, 0.03) * maxLen;
         }
       }
     }
-    if (count > 0) this.raw(d, { ink: style.ink, w: style.w ?? WIDTH.fine, o: style.o }, count);
+    const w = style.w ?? WIDTH.fine;
+    const o = style.o ?? 1;
+    if ((count[0] as number) > 0) this.raw(d[0] as string, { ink: style.ink, w, o }, count[0]);
+    if ((count[1] as number) > 0) this.raw(d[1] as string, { ink: style.ink, w, o: Math.round(o * 62) / 100 }, count[1]);
   }
 
   /** Two sets of strokes crossed: middle tone. */
   cross(poly: readonly Pt[], style: HatchStyle = {}): void {
     const angle = style.angle ?? HATCH_ANGLE;
     this.hatch(poly, style);
-    this.hatch(poly, { ...style, angle: angle + this.rnd.range(62, 84), gap: (style.gap ?? 7) * 1.25 });
+    this.hatch(poly, { ...style, angle: angle + this.rnd.range(34, 58), gap: (style.gap ?? 7) * 1.35 });
   }
 
   /**
@@ -633,37 +680,37 @@ export class Pen {
     const over = (style.over ?? 2) * u;
     const wob = (style.wob ?? 1) * u;
     const { rows, v, c, s } = this.scan(poly, style.holes ?? [], style.angle ?? HATCH_ANGLE, gap, false);
+    // Each run that is still being scribbled is a pen that has not been lifted, with its own line so far.
+    type Going = { run: [number, number]; forward: boolean; d: string };
+    let open: Going[] = [];
     let d = '';
     let count = 0;
-    // Each open run is a pen that has not been lifted yet: [where its last stroke ended, whether it is going forward].
-    let open: { run: [number, number]; forward: boolean }[] = [];
     for (let i = 0; i < rows.length; i++) {
       const vv = v[i] as number;
-      const next: { run: [number, number]; forward: boolean }[] = [];
+      const next: Going[] = [];
       for (const run of rows[i] as [number, number][]) {
         if (run[1] - run[0] < 1.2 * u) continue;
         const a = run[0] - r.range(-0.6, 1) * over;
         const b = run[1] + r.range(-0.6, 1) * over;
-        const va = vv + r.gauss() * wob * 0.5;
-        const vb = vv + r.gauss() * wob * 0.5;
+        const tilt = r.gauss() * Math.min(gap * 0.4, (b - a) * 0.03);
+        const va = vv + r.gauss() * wob * 0.5 - tilt;
+        const vb = vv + r.gauss() * wob * 0.5 + tilt;
         const pa: Pt = [a * c - va * s, a * s + va * c];
         const pb: Pt = [b * c - vb * s, b * s + vb * c];
         // Carry on from a run just above that overlaps this one, if there is one.
-        const k = open.findIndex((o) => o.run[0] < run[1] && o.run[1] > run[0] && Math.abs((o.forward ? o.run[1] : o.run[0]) - (o.forward ? run[1] : run[0])) < gap * 6);
-        if (k >= 0 && !r.chance(0.06)) {
-          const prev = open.splice(k, 1)[0] as { run: [number, number]; forward: boolean };
-          if (prev.forward) d += 'L' + pt(pb) + 'L' + pt(pa);
-          else d += 'L' + pt(pa) + 'L' + pt(pb);
-          next.push({ run, forward: !prev.forward });
+        const k = open.findIndex((g) => g.run[0] < run[1] && g.run[1] > run[0] && Math.abs((g.forward ? g.run[1] : g.run[0]) - (g.forward ? run[1] : run[0])) < gap * 7);
+        if (k >= 0 && !r.chance(0.07)) {
+          const prev = open.splice(k, 1)[0] as Going;
+          next.push({ run, forward: !prev.forward, d: prev.d + (prev.forward ? 'L' + pt(pb) + 'L' + pt(pa) : 'L' + pt(pa) + 'L' + pt(pb)) });
         } else {
-          d += 'M' + pt(pa) + 'L' + pt(pb);
-          count++;
-          next.push({ run, forward: true });
+          next.push({ run, forward: true, d: 'M' + pt(pa) + 'L' + pt(pb) });
         }
         count++;
       }
+      for (const g of open) d += g.d;
       open = next;
     }
+    for (const g of open) d += g.d;
     if (count > 0) this.raw(d, { ink: style.ink, w: style.w ?? WIDTH.fine, o: style.o }, Math.ceil(count / 2));
   }
 
@@ -676,20 +723,31 @@ export class Pen {
     if (level <= 0.03 || poly.length < 3) return;
     const angle = style.angle ?? HATCH_ANGLE;
     const t = clamp(level, 0, 1);
-    if (t < 0.38) {
-      this.hatch(poly, { ...style, gap: (style.gap ?? 1) * lerp(15, 6, t / 0.38) });
+    const k = style.gap ?? 1;
+    if (t < 0.3) {
+      this.hatch(poly, { ...style, gap: k * lerp(16, 6.5, t / 0.3) });
       return;
     }
-    if (t < 0.68) {
-      const g = (style.gap ?? 1) * lerp(8.5, 5, (t - 0.38) / 0.3);
+    if (t < 0.55) {
+      // Middle tone: the strokes closed up, and a looser set laid across them, never at a neat right angle.
+      const g = k * lerp(6.5, 4.4, (t - 0.3) / 0.25);
       this.hatch(poly, { ...style, gap: g });
-      this.hatch(poly, { ...style, angle: angle + 74, gap: g * 1.3 });
+      this.hatch(poly, { ...style, angle: angle + 38 + this.rnd.range(-6, 6), gap: g * 1.9, skip: 0.12 });
       return;
     }
-    const g = (style.gap ?? 1) * lerp(5, 2.7, (t - 0.68) / 0.32);
-    this.scribble(poly, { ...style, gap: g, w: style.w ?? WIDTH.line });
-    this.scribble(poly, { ...style, angle: angle + 68, gap: g * 1.25, w: style.w ?? WIDTH.line });
-    if (t > 0.86) this.hatch(poly, { ...style, angle: angle - 38, gap: g * 1.5, w: style.w ?? WIDTH.line });
+    if (t < 0.78) {
+      // Dark: the pen goes back and forth without lifting, then again another way.
+      const g = k * lerp(4.6, 3.3, (t - 0.55) / 0.23);
+      this.scribble(poly, { ...style, gap: g });
+      this.scribble(poly, { ...style, angle: angle + 44 + this.rnd.range(-8, 8), gap: g * 1.8 });
+      return;
+    }
+    // As black as a ballpoint goes: paper still shows between the strokes.
+    const g = k * lerp(3.6, 2.5, (t - 0.78) / 0.22);
+    const w = style.w ?? WIDTH.line;
+    this.scribble(poly, { ...style, gap: g, w });
+    this.scribble(poly, { ...style, angle: angle + 52 + this.rnd.range(-8, 8), gap: g * 1.45, w });
+    if (t > 0.9) this.scribble(poly, { ...style, angle: angle - 34, gap: g * 2.2, w });
   }
 
   // ------------------------------------------------------------ bare paper
@@ -722,7 +780,8 @@ export class Pen {
     layer.halo = h;
     if (this.ruleGap > 0) {
       for (const poly of polys) {
-        if (poly.length < 3) continue;
+        // Small things are not worth ruling again: nobody can see a rule through a chair leg.
+        if (poly.length < 3 || area(poly) < 3500) continue;
         const { rows, v } = this.scan(poly, [], 0, this.ruleGap, true, this.ruleTop);
         let rd = '';
         for (let i = 0; i < rows.length; i++) {
@@ -824,7 +883,7 @@ export class Pen {
         }
         if (points.length >= 2) this.restate(points, false, { passes: 2, wob: size * 0.03 / this.unit, over: size * 0.04 / this.unit, w: WIDTH.line, ...style });
       }
-      cx += size * (ch === 'I' || ch === '1' || ch === '.' || ch === ',' || ch === ':' ? 0.4 : ch === 'M' || ch === 'W' ? 0.86 : 0.76);
+      cx += size * (ch === 'I' || ch === '1' || ch === '.' || ch === ',' || ch === ':' ? 0.6 : ch === 'M' || ch === 'W' ? 0.86 : 0.76);
     }
     return cx;
   }
@@ -863,7 +922,7 @@ export class Pen {
  * and 6 high, written as pairs of digits (x then y, y upward from the line).
  */
 const GLYPHS: Readonly<Record<string, string>> = {
-  A: '002646 1232', B: '00063645342404 34422100', C: '4516050110 0141', D: '000626444200', E: '46060040 0333', F: '460600 0333',
+  A: '002640 1232', B: '000636453404 3443413000', C: '4536160501103041', D: '00062644422000', E: '46060040 0333', F: '460600 0333',
   G: '45160501104143 2343', H: '0006 4640 0343', I: '2026 1030 1636', J: '3646411001', K: '0006 460340', L: '060040', M: '0006234640',
   N: '00064046', O: '1605011041453616', P: '00063645342303', Q: '1605011041453616 2241', R: '00063645342303 2340', S: '45360615043342411001',
   T: '0646 2620', U: '0601104146', V: '062046', W: '0610233046', X: '0046 0640', Y: '062346 2320', Z: '06460040',

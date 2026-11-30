@@ -1,32 +1,75 @@
-// The Arrest: a first, short draft that exercises every part of the game
-// (looking round a room, people standing in it, a way out, a conversation that
-// starts by itself, checks of both kinds, a habit, a door, the file, a voice
-// at a threshold, a paragraph for the Submission, an item, a reserve). The
-// chapter's writer replaces this whole file; the first two nodes are the
-// worked example of docs/STYLE.md and stay as they are.
+// Chapter 1. The Arrest.
+//
+// The morning in three rooms (his own, Frau Grubach's living room, Fräulein
+// Bürstner's), then the evening (the hall, Frau Grubach, Fräulein Bürstner).
+// The first two nodes are the worked example of docs/STYLE.md, word for word.
+//
+// The six nudges: wherever K. does what a voice has just advised, that voice
+// gains a point, until six have been given (the counter "nudges").
+//
+// Flags that begin "arrest_" are this chapter's own. The ones that carry are
+// in docs/NARRATIVE.md, section 4.
+
+// ---------------------------------------------------------------- the morning's rooms
 
 LOCATION arrest.bedroom "His room"
+  ART bedroom_night IF arrest_evening
   ART bedroom
-  ABOUT: One room at Frau Grubach's. The bed, a washstand, a wardrobe, a desk; a window on the house opposite.
-  SPOT washstand "The washstand" -> arrest.apple ONCE
-  SPOT window "The window" -> arrest.window
-  SPOT wardrobe "The wardrobe" -> arrest.wardrobe
+  ABOUT: One room at Frau Grubach's. The bed, a washstand with an apple on it, a wardrobe, a desk; a window on the house opposite.
+  ENTER -> arrest.back_in_room IF arrest_heard_law
+  ENTER -> arrest.the_call IF arrest_heard_law and arrest_ready
   SPOT bed "The bed" -> arrest.bed
-  SPOT by_door "The man in the close black suit" AS franz -> arrest.franz
-  WAY door "The next room" -> arrest.parlour
+  SPOT washstand "The washstand" -> arrest.washstand ONCE
+  SPOT wardrobe "The wardrobe" -> arrest.wardrobe
+  SPOT desk "The desk" -> arrest.desk
+  SPOT window "The window" -> arrest.window
+  SPOT by_door "The man in the close black suit" AS franz -> arrest.franz IF !arrest_seen_parlour
+  SPOT door "The door to the next room" -> arrest.door IF !arrest_seen_parlour
+  WAY door "The next room" -> arrest.parlour IF arrest_seen_parlour
 
 LOCATION arrest.parlour "Frau Grubach's living room"
   ART parlour
-  ABOUT: Too much furniture, rugs, china, photographs. A small table by the open window.
-  ENTER -> arrest.parlour_first
-  ENTER -> arrest.called IF heard_the_law
-  SPOT at_table "The man at the little table" AS willem -> arrest.willem
-  SPOT window "The open window" -> arrest.window
+  ABOUT: Too much furniture, rugs, china, photographs. A small table at the open window, and a door each side.
+  SPOT at_table "The two men at the little table" AS willem -> arrest.warders
+  SPOT table "His breakfast" -> arrest.breakfast ONCE
+  SPOT window "The open window" -> arrest.parlour_window
   WAY door_bedroom "Back to his room" -> arrest.bedroom
+
+LOCATION arrest.inspector_room "Fräulein Bürstner's room"
+  ART burstner
+  ABOUT: A lady's room, borrowed for the morning. Her night table stands in the middle of it as a desk. A white blouse hangs on the window latch.
+  SPOT behind_table "The Inspector" AS inspector -> arrest.inspector
+  SPOT by_photographs "Three young men at the photographs" -> arrest.young_men ONCE
+  SPOT window "The window" -> arrest.blouse_window ONCE
+  SPOT bed "The bed" -> arrest.sit ONCE
+
+// ---------------------------------------------------------------- the evening's rooms
+
+LOCATION arrest.hall "The hall"
+  ART hall
+  ABOUT: Five doors and a coat stand. Half past nine at night, and light under one of the doors.
+  SPOT door_parlour "The door with light under it" -> arrest.grubach IF !arrest_grubach_done
+  SPOT door_burstner "Fräulein Bürstner's door" -> arrest.burstner_door
+  SPOT coatstand "The coat stand" -> arrest.coatstand
+  SPOT door_k "His own door" -> arrest.own_door
+
+LOCATION arrest.grubach_room "Frau Grubach's living room"
+  ART parlour
+  ABOUT: The same room by lamplight. On the table, where the breakfast stood, a heap of stockings.
+  SPOT at_table "Frau Grubach" AS grubach -> arrest.grubach
+
+LOCATION arrest.burstner_room "Fräulein Bürstner's room"
+  ART burstner
+  ABOUT: Everything is back in its place: the night table by the bed, the blouse on the window latch.
+  SPOT middle "Fräulein Bürstner" AS burstner -> arrest.burstner
+
+// ---------------------------------------------------------------- the opening (fixed)
 
 NODE arrest.begin
   > chapter arrest
   > move arrest.bedroom
+  IF before_apparent_acquittal
+    -> arrest.again
   NARRATOR: Somebody must have slandered Josef K., because one morning, without his having done anything wrong, he was arrested.
   NARRATOR: The cook, who brought his breakfast at eight every day, did not come. That had never happened before. From his pillow K. could see the old woman who lived opposite, watching him with a curiosity that was new to her.
   APPOINTMENT [2]: Four minutes past eight. Something in this household has stopped working, and it is not you.
@@ -37,13 +80,42 @@ NODE arrest.begin
       NARRATOR: The man passed over the question, as if his being there simply had to be put up with.
       FRANZ: You rang, I think.
       > raise procurist 1
+      > add nudges 1
     * "Anna is to bring me my breakfast."
       BREAKFAST: Quite right. Take the first irregularity first.
       > raise breakfast 1
+      > add nudges 1
     * [Say nothing. See how long he is prepared to stand there.]
       NARRATOR: He was prepared to stand there a good while. It was K. who ran out of silence.
       > raise doorkeeper 1
+      > add nudges 1
   NARRATOR: The man opened the door a hand's width and said to somebody in the next room: He wants Anna to bring him his breakfast. There was a short laugh. From the sound of it one could not tell how many people were laughing.
+  > sound laugh
+  FRANZ: It can't be done.
+  -> arrest.papers
+
+// A second arrest: only if an earlier game ended in an apparent acquittal.
+NODE arrest.again
+  NARRATOR: Somebody must have taken the file up again, because one morning Josef K., who had been acquitted for the present and had the paper to show for it, was arrested.
+  NARRATOR: The cook did not come at eight. This time it had happened before. Opposite, the old woman was already at her window, with the look of somebody who has kept a seat.
+  NIGHTSHIRT [2]: You were told that it might be years, or the same afternoon. You were not told that it would be in a nightshirt again.
+  NARRATOR: He rang. The man who came in was one he had seen in the flat exactly once before: slim, solidly built, and in the suit. K. knew its pleats, pockets, buckles, buttons and belt. He still did not know what it was for.
+  FRANZ: You rang?
+  CHOICE
+    * "You again. Who is your superior this time?" TAG rank
+      NARRATOR: The man passed over the question as he had the first time. His being there simply had to be put up with, twice.
+      FRANZ: You rang, I think.
+      > raise procurist 1
+      > add nudges 1
+    * "Anna is to bring me my breakfast. You will now tell me that it can't be done."
+      BREAKFAST: Quite right. Order it all the same. A breakfast refused twice has at least been ordered twice.
+      > raise breakfast 1
+      > add nudges 1
+    * [Say nothing. He knows his part, and so do you.]
+      NARRATOR: The man stood there a good while. Practice had improved him.
+      > raise doorkeeper 1
+      > add nudges 1
+  NARRATOR: The man opened the door a hand's width and said to somebody in the next room: He wants his breakfast, and he knows what we shall say. There was a short laugh. This time K. counted, and still could not tell how many.
   > sound laugh
   FRANZ: It can't be done.
   -> arrest.papers
@@ -72,153 +144,637 @@ NODE arrest.papers
       > hurt standing 1
   -> arrest.next_room
 
+// ---------------------------------------------------------------- his own room
+
 NODE arrest.next_room
-  NARRATOR: Nobody had said that he might not get up. He got up.
-  > task go_to_bank
-  EXIT
-
-NODE arrest.apple
-  NARRATOR: On the washstand lay the apple he had put by the evening before. It was now the whole of his breakfast.
-  CHOICE
-    * [Eat it.]
-      NARRATOR: He ate it in large bites. It was a great deal better than anything the two of them would have fetched him from the café across the way.
-      BREAKFAST [2]: The situation is not without resources.
-      > heal breath 1
-    * [Put it in his pocket.]
-      > give apple
-      NARRATOR: One did not know how long the day would be.
-  EXIT
-
-NODE arrest.window
-  WINDOW: Across the street the old woman has brought her chair to the sill. She has been there some time.
-  IF seen(arrest.willem)
-    WINDOW [3]: She has fetched an old man. They have arranged themselves.
-  CHOICE
-    * [Shout across at them.] TAG oration
-      K: Go away. You have no business here.
-      NARRATOR: They drew back one step, to where they could see just as well.
-      > set shouted_at_watchers
-      > hurt standing 1
-    * [Let them look.]
-      NARRATOR: He let them look. It cost him something, though he could not have said what.
-  EXIT
-
-NODE arrest.wardrobe
-  NARRATOR: His black coat hung at the front, the one with the waist that had caused a stir among his acquaintances.
-  NIGHTSHIRT [3]: Whatever this is, it will not be conducted in a nightshirt.
-  EXIT
-
-NODE arrest.bed
-  NARRATOR: The bed was still warm.
-  CHOICE
-    * [Get back into it. It is his birthday.] TAG haste
-      NARRATOR: He lay down. Through the wall a spoon went round the inside of his honey jar. He got up again.
-      > sound spoon
-    * [Leave it.]
-      NARRATOR: He left it.
+  NARRATOR: Nobody had said that he might not get up. He got up, and the man moved one step, to the door of the next room, and stood in front of it without appearing to guard it.
+  FRANZ: You would do better to stay in here. I am not saying that you must.
+  DOORKEEPER [1]: He has not forbidden the next room. He has advised against it, which is different. Look round your own first.
   EXIT
 
 NODE arrest.franz
-  FRANZ: You would do better to give your linen to us than to the depot. Things go astray in the depot.
+  NARRATOR: The man stood with his back to the door and his thumbs in his belt, which had more buckles than a belt needs.
+  PROCURIST [3]: A messenger. You have an office with an anteroom and two telephones. Mention the telephones.
   CHOICE
-    * "Keep it, then. For safety." TAG helper
-      FRANZ: That is sensible, sir.
+    * CHECK procurist 3 "I have an anteroom and two telephones. Who is your superior?" TAG rank
+      MOD +2 IF standing >= 4 "The man is below him, and both of them know it"
+      MOD -1 IF showed_licence "He has shown this man a bicycle licence"
+      PASS
+        NARRATOR: The man took his thumbs out of his belt. It was the first thing that morning K. recognised as service.
+        FRANZ: Sir. Franz, sir. Our superior is the Inspector. He is in the room past the next one. I have not said so.
+        > set arrest_knows_inspector
+      FAIL
+        FRANZ: We were told that, sir. Senior clerk, a bank, the room at the end of the hall. It was in the instructions, under the address.
+        NARRATOR: So there were instructions, and his position stood in them as a way of finding him.
+      IF nudges < 6
+        > raise procurist 1
+        > add nudges 1
+      LOOP
+    * "What is that suit for?" ONCE
+      FRANZ: It is very practical.
+      K: For what?
+      FRANZ: I could not tell you that. It is issued. Willem has the same, one size up.
+      LOOP
+    * [Leave him at his post.]
+      EXIT
+
+NODE arrest.bed
+  IF arrest_seen_parlour and !arrest_heard_law
+    NARRATOR: He lay down and waited, like a man with nothing against him. Nothing came of it. Whatever was to be learned about his position was in the next room, eating.
+    EXIT
+  IF arrest_seen_parlour
+    NARRATOR: He lay down and waited, like a man with nothing against him, to see which of them would tire of it first.
+    > set arrest_ready
+    EXIT
+  NARRATOR: The bed was still warm. It was his birthday, and nobody had yet said in so many words that he must be up.
+  CHOICE
+    * [Get back into it. Let them come and say what they want.] TAG haste
+      NARRATOR: He drew the blanket to his chin. Through the wall a spoon went round the inside of a jar, slowly, as it does when the honey is nearly finished.
+      FRANZ: You are to come next door. Willem does not hold with speaking to people in bed.
+      > set arrest_fetched
+      -> arrest.parlour_first
+    * [Leave it.]
+      NARRATOR: He left it unmade. A made bed would have looked like agreeing that the night was over.
+  EXIT
+
+NODE arrest.washstand
+  NARRATOR: On the washstand lay the apple he had put by the evening before, and beside the basin stood the good schnapps with its small glass. For the present this was the whole of his breakfast.
+  BREAKFAST [2]: An apple at eight is a breakfast. Eat it sitting down, as breakfast is eaten. One thing this morning will then have happened at its usual hour.
+  CHOICE
+    * [Sit down on the bed and eat the apple.]
+      NARRATOR: He ate it in large bites. It was a great deal better than anything likely to be fetched for him that morning.
+      > heal breath 1
+      IF nudges < 6
+        > raise breakfast 1
+        > add nudges 1
+    * [Keep the apple for later.]
+      NARRATOR: He put it on the night table, where a coat pocket would find it when the time came for coats.
+      > give apple
+    * [Leave the apple. Drink a glass of the schnapps, and then a second.]
+      NARRATOR: The first glass was in place of breakfast. The second was for courage, in case courage should be called for, though he could not yet see by whom.
+      > set arrest_schnapps
+  > set arrest_ready
+  EXIT
+
+NODE arrest.wardrobe
+  NARRATOR: The wardrobe held his suits and, at the front, the black coat with the waist, which had caused some stir among his acquaintances when it was new.
+  NIGHTSHIRT [3]: A man has seen you in this nightshirt and has described it to another through a door. Whatever this is, it must not be conducted in a nightshirt.
+  NARRATOR: He did not dress. To dress would have been to admit that this was a visit one dresses for.
+  EXIT
+
+NODE arrest.desk
+  IF showed_licence
+    NARRATOR: The drawer still stood open. His birth certificate lay exactly where the bicycle licence had been lying on top of it.
+  ELSE
+    NARRATOR: The desk was as he had left it: the bank's papers squared to its edge, and a letter to his mother begun, some weeks ago, as far as the date.
+  APPOINTMENT [3]: A quarter past eight. At nine the Deputy Director walks through your anteroom to see whether you are in it.
+  EXIT
+
+NODE arrest.window
+  WINDOW [2]: Across the street the old woman has brought her chair to the sill. She has been there some time.
+  NARRATOR: K. looked back at her until it was clear that, of the two of them, she had more time.
+  EXIT
+
+NODE arrest.door
+  NARRATOR: Behind the door something was set down on china. Whoever had laughed was still in there, and at his ease.
+  LEDGER [2]: One laugh or several: you did not count. What kind of morning this is depends on the number.
+  CHOICE
+    * CHECK ledger 5 [Listen at the door. Work out how many were laughing.] FINAL
+      PASS
+        NARRATOR: One man had laughed. A second had breathed out through his nose, which is how a junior laughs at a senior's joke. With the one behind him that made three, all on duty.
+        LEDGER [2]: Three men, in working hours, in issued suits. Nobody goes to that expense for a joke. Carry it forward.
+      FAIL
+        NARRATOR: One man, and a laugh he had heard somewhere. Then he had it: the bank. It was his thirtieth birthday, and the junior staff had got something up. He was very nearly relieved.
+        > offer joke_for_birthday
+      IF nudges < 6
+        > raise ledger 1
+        > add nudges 1
+      LOOP
+    * [Go in now, unasked, at the cost of the warders' good opinion.] DOOR
+      DOORKEEPER: Not now. He advised against it. That is not forbidding it, and it is not leave either.
+      TWENTY_HANDS [2]: You have already taken hold of the door handle. I mention it so that you are not surprised.
+      > set arrest_unasked
+      IF nudges < 6
+        > raise twenty_hands 1
+        > add nudges 1
+      -> arrest.parlour_first
+    * [Wait on the chair until somebody sends for you.]
+      NARRATOR: He sat by the door with his hands on his knees. It was some minutes before a second voice said through the wall that Franz should bring him in, since he did not come by himself.
+      > set arrest_waited
+      IF nudges < 6
+        > raise doorkeeper 1
+        > add nudges 1
+      -> arrest.parlour_first
+    * [Come away from the door.]
+      EXIT
+
+// ---------------------------------------------------------------- the living room
+
+NODE arrest.parlour_first
+  > set arrest_seen_parlour
+  > move arrest.parlour
+  NARRATOR: The next room was Frau Grubach's living room, as full of furniture, rugs, china and photographs as ever, and fuller this morning by a second man in the same suit, one size up. He sat at the small table by the open window with a book and K.'s breakfast, and he was eating it.
+  IF arrest_unasked
+    WILLEM: You should have stayed in your room. Did Franz not tell you?
+  ELIF arrest_fetched
+    WILLEM: So you are up. That is something.
+  ELSE
+    WILLEM: Good. You wait when you are told. It will be noted in your favour, if anything is.
+  WILLEM: You may not leave. You are arrested.
+  > task go_to_bank
+  NARRATOR: Franz had come in behind K. He took the hem of the nightshirt between two fingers, as one tests cloth.
+  FRANZ: Good linen. You will have to wear much worse now. Give yours to us to keep, and not to the depot. In the depot things go astray, and the rest is sold after a time, whether the case is over or not.
+  INTERCESSOR [3]: Two men who are to watch you ten hours a day. For a few shirts they would be obliged to you. That is cheap.
+  CHOICE
+    * "Keep it for me, then. One likes to know where one's things are." TAG helper
+      FRANZ: That is sensible, sir. We shall look after it as if it were ours.
       FILE: The accused surrendered linen to the warders.
       > set gave_linen
       > add debts 1
-    * "You will take nothing of mine."
-      FRANZ: As you like. You will see how it goes with the depot.
+      IF nudges < 6
+        > raise intercessor 1
+        > add nudges 1
+    * "My linen seems to concern you more than my arrest does. You will take nothing."
+      WILLEM: As you like. The linen we understand.
       > add protest 1
   EXIT
 
-NODE arrest.parlour_first
-  NARRATOR: The next room was Frau Grubach's living room, and it was fuller than usual by one man, who sat at the little table by the open window with a book.
-  WILLEM: You should have stayed in your room. Did Franz not tell you?
-  TWENTY_HANDS [3]: You have already come in. I mention it so that you are not surprised.
-  EXIT
-
-NODE arrest.willem
-  IF heard_the_law
-    WILLEM: I have told you what I know, and it was more than I am supposed to.
+NODE arrest.warders
+  IF arrest_heard_law
+    WILLEM: I have told you more than I am paid to tell. Go to your room and wait.
     EXIT
-  WILLEM: You are not allowed to leave. You are under arrest.
+  NARRATOR: Willem kept a finger in his book and ate with the free hand. Franz had drawn up a chair and was dipping K.'s roll in K.'s honey.
   CHOICE
-    * CHECK procurist 3 "I am the senior clerk of a bank. You will stand up when you speak to me." TAG rank
-      MOD +2 IF !showed_licence "He has kept his dignity so far"
-      PASS
-        NARRATOR: Willem stood up. It took him a moment, and when he was up he was a good deal larger than K.
-        WILLEM: Sir.
-      FAIL
-        WILLEM: And I am to be a whipper one day, if all goes well. We all have our hopes.
-        > hurt standing 1
-      LOOP
-    * CHECK ledger 5 [Count how many were laughing a moment ago.] FINAL
-      PASS
-        NARRATOR: Two had laughed. A third chair had moved instead. That was all that could be known, and it was not nothing.
-        LEDGER: Carry that forward.
-      FAIL
-        NARRATOR: One man, with a disagreeable laugh. Then he had it: the bank. It was his thirtieth birthday, and the junior staff had arranged something. He was very nearly relieved.
-        > offer joke_for_birthday
-      LOOP
-    * "And why am I arrested?" ONCE
-      WILLEM: We are not appointed to tell you that. Our office does not go looking for guilt among the people. It is drawn by guilt, as the law says, and has to send us out. That is the law.
+    * "Why am I arrested?"
+      WILLEM: We are not appointed to tell you. Our office, as far as I know it, and I know only the lowest grades, does not go out looking for guilt among the people. It is drawn by guilt, as the law says, and then it has to send us. That is the law. Where is the mistake in that?
       K: I do not know this law.
       WILLEM: So much the worse for you.
-      ACCUSED [1]: Do not ask again. He has said it, and now it has been said.
+      FRANZ: You see, Willem. He admits that he does not know the law, and he stands there like a man who has kept it.
+      WILLEM: Go to your room and wait. You will be sent for.
+      ACCUSED [1]: Do not ask a second time. It has now been said to you. A man is held to what he has heard.
       FILE: The accused stated that he did not know the law.
-      > set heard_the_law
-      LOOP
-    * "What is required of me?" TAG as_required
-      WILLEM: To go to your room, to stay quiet, and to wait for what is decided about you.
-      LOOP
-    * [Leave him to his book.]
+      > set arrest_heard_law
+      EXIT
+    * [Leave them to the breakfast.]
       EXIT
 
-NODE arrest.called
-  NARRATOR: From the room beyond, somebody shouted.
-  FRANZ: The Inspector wants you!
-  > sound door
-  INSPECTOR: Josef K.? You were very much surprised by this morning's events, I expect.
+NODE arrest.breakfast
+  NARRATOR: Of the breakfast there remained the tray, the cup and some crumbs. Willem ran the spoon once more round the inside of the honey jar and looked at what it brought out.
+  FRANZ: If you have money, I can fetch you something from the café across the way. It is a dirty place, but they know us there.
+  BREAKFAST [3]: A bad breakfast that arrives is worth more than a good one that somebody else has eaten. Pay him.
   CHOICE
-    * "I have done nothing wrong."
-      INSPECTOR: Do not make such a noise about feeling innocent. It spoils the not unfavourable impression you otherwise make.
-      > offer done_nothing_wrong
-    * [Hold out his hand, to settle it between them.]
-      NARRATOR: The Inspector looked at the hand. Then he took his hard round hat from the bed and put it on with both hands, carefully, as one tries on a new one.
-      INSPECTOR: How simple it all seems to you.
-      FILE: The accused offered his hand.
-      > set offered_inspector_hand
-  INSPECTOR: You are arrested. That is all. It is not to stop you going to the bank.
-  CHOICE
-    * [stand-in: showed_licence] ONCE
-      > set showed_licence
-      LOOP
-    * [stand-in: paid_for_breakfast] ONCE
+    * "Here. Coffee and a roll. Bring back the change."
+      NARRATOR: Franz came back with a glass of grey coffee, a saucer on the glass and a roll on the saucer. Nothing was said about change, and K. found that he was not going to ask.
+      FILE: The accused bought a breakfast through the warders. No change was returned.
       > set paid_for_breakfast
-      LOOP
-    * [stand-in: gave_linen] ONCE
-      > set gave_linen
-      LOOP
-    * [stand-in: offered_inspector_hand] ONCE
-      > set offered_inspector_hand
-      LOOP
-    * [stand-in: telephoned_hasterer] ONCE
-      > set telephoned_hasterer
-      LOOP
-    * [stand-in: shouted_at_watchers] ONCE
+      IF nudges < 6
+        > raise breakfast 1
+        > add nudges 1
+    * "You have eaten my breakfast, and now you offer to sell me a worse one."
+      WILLEM: Nobody is forcing you. We mean it kindly. Just now we are nearer to you than anybody else in the world.
+      NARRATOR: The worst of it was that this was, for the moment, a plain statement of fact.
+  EXIT
+
+NODE arrest.parlour_window
+  WINDOW [2]: The old woman has moved to the window that faces this one. She has fetched an old man, a good deal older than herself, and is holding him round the waist.
+  NARRATOR: Willem, at his table in the open window, sat in full view of both of them and turned a page.
+  EXIT
+
+// ---------------------------------------------------------------- the call, and the coat
+
+NODE arrest.back_in_room
+  NARRATOR: Back in his room he walked up and down, and could find nothing in the last quarter of an hour to which the senior clerk of a bank had a customary reply.
+  IF !arrest_ready
+    BREAKFAST [2]: They have had the roll, the butter and the honey. The apple on the washstand is still yours. The situation is not without resources.
+  EXIT
+
+NODE arrest.the_call
+  NARRATOR: A shout from the next room made him start.
+  FRANZ: The Inspector wants you!
+  IF arrest_knows_inspector
+    NARRATOR: That would be the superior whom Franz had not mentioned.
+  NARRATOR: The order he welcomed. He went to the door as he was, and both warders drove him back from it as if that went without saying.
+  WILLEM: In a nightshirt? Before the Inspector? He would have you thrashed, and us with you. A coat. It must be a black coat.
+  NIGHTSHIRT [2]: They are right, and it is intolerable that they should be the ones to say it. Choose the coat yourself, before they choose it for you.
+  CHOICE
+    * CHECK nightshirt 3 [Choose with care: the black coat with the waist.]
+      MOD +1 IF arrest_waited "The warders have noted that he waits when he is told"
+      MOD -1 IF arrest_unasked "The warders have not forgiven his coming in unasked"
+      PASS
+        NARRATOR: He took down the coat with the waist, a fresh shirt, and his time. When he turned round Willem nodded, as at a column correctly added.
+        > set arrest_best_coat
+      FAIL
+        NARRATOR: He held up a coat. Willem shook his head. He held up another. At the third K. noticed that he was holding each one up to be judged, and by whom.
+        WILLEM: That one. You see, it goes quicker when one lets oneself be helped.
+      IF nudges < 6
+        > raise nightshirt 1
+        > add nudges 1
+    * [Take the first black coat that comes to hand.]
+      NARRATOR: It was not yet the main hearing, he said. The warders smiled at that, and looked the coat over all the same.
+  FILE: The accused appeared before the Inspector in a black coat.
+  -> arrest.to_inspector
+
+// ---------------------------------------------------------------- the Inspector
+
+NODE arrest.to_inspector
+  NARRATOR: As they crossed the living room the hall door opened a hand's width. Frau Grubach looked in, begged his pardon, and shut it again with great care, as on a sickroom.
+  > move arrest.inspector_room
+  NARRATOR: The room beyond was Fräulein Bürstner's, a typist with whom K. had exchanged little beyond good mornings. Her night table stood in the middle of it as a desk. Behind it sat the Inspector, moving her candle, her matches, a book and a pincushion about, as if he would need them for the hearing.
+  NARRATOR: In a corner three young men stood looking at her photographs. A white blouse hung on the window latch.
+  INSPECTOR: Josef K.?
+  PROCURIST [3]: He used your surname without your title. A house whose messengers speak like that is in difficulties higher up.
+  WINDOW [2]: The two old people opposite have been joined by a man with a pointed reddish beard. He does not need to lean out.
+  NARRATOR: K. nodded, and looked about for a second chair. There was none.
+  K: May I sit down?
+  INSPECTOR: It is not usual.
+  EXIT
+
+NODE arrest.young_men
+  NARRATOR: The three young men had their hands behind their backs and their faces to the wall, where the photographs were pinned on a mat. One stood very stiffly. One was fair. One was smiling at nothing.
+  CHOICE
+    * CHECK ledger 5 [Place them. You have seen these three before, and not long ago.] FINAL
+      MOD +1 IF mulling(joke_for_birthday) "He is expecting to see colleagues"
+      MOD +1 IF arrest_clerks_stirred "They looked round at the word bank"
+      MOD -1 IF arrest_schnapps "He has had two small glasses of schnapps"
+      MOD -1 IF arrest_plea_won "He is still listening to his own last sentence"
+      PASS
+        NARRATOR: Rabensteiner, Kullich, Kaminer: three junior clerks of his own bank. He had initialled Kullich's leave not a month ago. K. gave no sign of knowing them, and they, who had known him all along, gave none either.
+        > set arrest_knew_clerks
+      FAIL
+        NARRATOR: Friends of Fräulein Bürstner's, he decided, to judge by their interest in her photographs. The smile of the third he found insufferable in a stranger.
+      IF nudges < 6
+        > raise ledger 1
+        > add nudges 1
+    * [Leave them to the photographs.]
+      NARRATOR: He left them to the photographs. They were handling them a good deal, he noticed, for men with their hands behind their backs.
+  EXIT
+
+NODE arrest.blouse_window
+  WINDOW [3]: They have not moved. The old man stands behind the other two. The beard is being pinched and twisted.
+  NARRATOR: The blouse on the latch stirred in the draught. Past it the three opposite had a clear view of the night table, and of K. in his black coat.
+  CHOICE
+    * [Shout across the street at them.] TAG oration
+      K: Away from there! This is no business of yours!
+      NARRATOR: They drew back two steps, and from there went on watching and talking it over. The Inspector looked up from the matches. So did the three young men.
+      FILE: The accused addressed three persons in the house opposite. They withdrew two steps.
       > set shouted_at_watchers
+      > hurt breath 1
+    * [Turn your back on them.]
+      NARRATOR: He turned his back on them. That gave them his back, in a good coat, which was perhaps what they had come for.
+  EXIT
+
+NODE arrest.sit
+  NARRATOR: Apart from the Inspector's chair, the only thing in the room to sit on was Fräulein Bürstner's bed. On the bed lay a hard round hat.
+  CHOICE
+    * [Sit down on it anyway, before witnesses, at a cost to your standing.] DOOR
+      DOORKEEPER: Not now. He said that it is not usual. He did not say that it is forbidden. I should not build on the difference yet.
+      NARRATOR: He sat. The mattress gave more than he had expected, and for a moment his feet left the floor. The Inspector lifted the hat from beside him, set it down at the far end of the bed, and went back to the matches.
+      INSPECTOR: Now you are sitting. I cannot tell you that you may get up.
+      NARRATOR: It was K. who got up.
+      FILE: The accused sat down without leave and rose again without being asked.
+      > hurt standing 1
+      > set arrest_sat
+    * [Stay on your feet.]
+      NARRATOR: He stayed on his feet and put his hands behind his back, where the three young men had theirs.
+      IF nudges < 6
+        > raise doorkeeper 1
+        > add nudges 1
+  EXIT
+
+NODE arrest.inspector
+  IF arrest_inspector_spoke
+    -> arrest.inspector_two
+  > set arrest_inspector_spoke
+  INSPECTOR: You were very much surprised by this morning's events, I expect.
+  PLEA [3]: He says "events", gentlemen, and not "arrest", and he has not said "charge" at all. There is a distinction there, and you may properly spend the morning on it.
+  CHOICE
+    * CHECK procurist 5 "I am the senior clerk of a large bank. I will be told who sent you." TAG rank
+      MOD -2 IF standing >= 0 "The Inspector is not on the staff of the bank"
+      MOD +1 IF arrest_best_coat "He is wearing his best black coat"
+      MOD -1 IF shouted_at_watchers "He has been shouting out of the window"
+      PASS
+        NARRATOR: For the length of a breath the Inspector sat like a man in front of a desk and not behind one.
+        INSPECTOR: I was told by a man who had been told to tell me. That is as far up as I have ever seen, in nineteen years.
+      FAIL
+        INSPECTOR: A large bank. I am glad to hear it. One prefers to arrest people of some position. It makes no difference to anything.
+        NARRATOR: At the word bank the three young men by the photographs looked round, all together, and then back at the wall.
+        > hurt standing 1
+        > set arrest_clerks_stirred
+      IF nudges < 6
+        > raise procurist 1
+        > add nudges 1
+    * "Ask what you are required to ask. I shall answer." TAG as_required
+      INSPECTOR: Very little is required. That you are Josef K. That you are thirty. That you have been told. You have been told.
+      NARRATOR: He wrote none of it down. He had nothing to write with. He moved the matchbox one place to the left, and seemed to regard the answer as entered.
+      FILE: The accused answered to his name and was found to be thirty.
+    * CHECK plea 5 "Who accuses me? What authority is this? Not one of you wears a uniform."
+      MOD +1 IF arrest_schnapps "He has had two small glasses of schnapps"
+      PASS
+        NARRATOR: It was a good sentence, and he heard it land. The Inspector let him reach the end of it, which K. took for attention.
+        > set arrest_plea_won
+        > add protest 1
+      FAIL
+        NARRATOR: He had meant to ask three questions. On the way he found that there were seven, and that the fourth concerned Willem's suit.
+        INSPECTOR: As to uniforms: what those two are wearing is one. You would have been no better off for knowing it.
+      IF nudges < 6
+        > raise plea 1
+        > add nudges 1
+    * "I have done nothing wrong."
+      NARRATOR: He said it to the table, since nobody behind it seemed to be the person to whom such a thing is said.
+      FILE: The accused declared himself innocent before he had been told that he was accused.
+      > offer done_nothing_wrong
+      > set arrest_said_innocent
+  INSPECTOR: You are under a misapprehension. These gentlemen and I are of no importance to your affair. We know next to nothing about it. I cannot even tell you that you are accused; or rather, I do not know whether you are. You are arrested. That is correct. I know no more.
+  IF arrest_said_innocent
+    INSPECTOR: And do not make such a noise about feeling innocent. It spoils the not unfavourable impression you otherwise make.
+  ELSE
+    INSPECTOR: If I may advise you: think less about us, and more about yourself.
+  NARRATOR: K. found that he was walking up and down in the free part of the room, and that nobody prevented it.
+  EXIT
+
+NODE arrest.inspector_two
+  NARRATOR: The Inspector had set the matches, the book and the pincushion in a row with the candle at its head, and was comparing the lengths of his fingers.
+  INTERCESSOR [2]: The public prosecutor Hasterer sits beside you at the regulars' table. A prosecutor outranks an Inspector. There is a telephone in the hall.
+  APPOINTMENT [3]: Twenty to nine. Nobody in this room can decide anything, and at the bank things are being decided without you. Leave.
+  CHOICE
+    * "I shall telephone the public prosecutor Hasterer. He is a friend of mine." ONCE TAG helper
+      INSPECTOR: Certainly. Though I do not see what sense it would have. The telephone is in the hall.
+      NARRATOR: Franz came with him. The prosecutor's office answered at the ninth ring. Herr Hasterer was in court until noon. What name? Josef K. In what matter? K. opened his mouth, and found that he could not say in what matter.
+      K: It is of no importance. Say only that I rang.
+      FILE: The accused telephoned a public prosecutor and left his name. He was unable to state the matter.
+      > set telephoned_hasterer
+      > add debts 1
+      IF nudges < 6
+        > raise intercessor 1
+        > add nudges 1
       LOOP
-    * [stand-in: defended_burstner] ONCE
+    * [Turn and go. The bank opens at nine.] TAG haste
+      NARRATOR: He turned for the door. Nobody stood in front of it. That, more than anything said, made him stop with his hand out for the handle.
+      IF nudges < 6
+        > raise appointment 1
+        > add nudges 1
+      -> arrest.to_the_bank
+    * [Hold out your hand to him and call the matter settled.]
+      -> arrest.hand
+    * "So all this was to tell me that I am arrested. And now?"
+      -> arrest.to_the_bank
+
+NODE arrest.hand
+  NARRATOR: K. held out his hand across the row of matches. They might as well close the matter, he said, with a handshake.
+  NARRATOR: The Inspector looked at the hand. Then he stood up, took his hard round hat from Fräulein Bürstner's bed and set it on his head with both hands, carefully, as one tries on a new one.
+  INSPECTOR: How simple it all seems to you. No. That really will not do.
+  NIGHTSHIRT [2]: Your hand is still out. Three young men are looking at it. Bring it back as if it had been going somewhere.
+  FILE: The accused offered his hand.
+  > set offered_inspector_hand
+  -> arrest.to_the_bank
+
+NODE arrest.to_the_bank
+  INSPECTOR: You are arrested, certainly. That is not to prevent you from following your profession, or from living as usual. You will be wanting to go to the bank.
+  INSPECTOR: And so that your arrival there may be noticed as little as possible, I have kept these three gentlemen, your colleagues, at your disposal.
+  IF arrest_knew_clerks
+    NARRATOR: K. had known them for a quarter of an hour, and so was not astonished. It was the only advantage he took out of that room, and he was careful of it.
+  ELSE
+    NARRATOR: K. stared at the three. They were not strangers, and not officials. They were Rabensteiner, Kullich and Kaminer, junior clerks of his own bank, whom he passed in a corridor every day.
+  IF mulling(joke_for_birthday)
+    NARRATOR: So it was the bank after all. For a moment the joke was complete. Then nobody laughed.
+  RABENSTEINER: Good morning, Herr K.
+  KULLICH: Many happy returns of the day, Herr K.
+  KAMINER: Your hat, Herr K.
+  NARRATOR: Kaminer held it out with the smile he could not help. When K. looked round again the Inspector and the two warders were gone, and he had not seen them go.
+  FILE: The accused left for his place of work at ten minutes to nine, accompanied.
+  -> arrest.evening
+
+// ---------------------------------------------------------------- the evening: the hall
+
+NODE arrest.evening
+  > done go_to_bank
+  > task apologise_burstner
+  > set arrest_evening
+  > move arrest.hall
+  NARRATOR: At the bank nothing had happened, three times over: he sent for Rabensteiner, Kullich and Kaminer in turn on small pretexts, and each of them had noticed nothing. He stayed until nine, as on any evening.
+  NARRATOR: It was half past when he let himself into the flat. He meant to put the morning right, room by room.
+  EXIT
+
+NODE arrest.coatstand
+  NARRATOR: Beside his own hat hung an officer's cap and a greatcoat that had not been there in the morning. That would be Frau Grubach's nephew, the Captain, who was to have the living-room sofa while he was in town.
+  EXIT
+
+NODE arrest.own_door
+  NARRATOR: His own door, at the end. Behind it the bed had been made, and nothing in the room would admit to the morning.
+  CHOICE
+    * [Go to bed. The day has been long enough.] TAG haste
+      -> arrest.to_bed
+    * [Not yet.]
+      EXIT
+
+NODE arrest.burstner_door
+  IF arrest_grubach_done
+    -> arrest.wait_up
+  NARRATOR: He knocked. Nobody answered: she was at the theatre, and never home before eleven. He opened the door a little way. The night table stood by the bed again. Only the photographs on their mat were not as she kept them.
+  NARRATOR: An apology made to an empty room would not have counted. He shut the door.
+  EXIT
+
+// ---------------------------------------------------------------- Frau Grubach
+
+NODE arrest.grubach
+  > move arrest.grubach_room
+  NARRATOR: Frau Grubach sat at the table behind a heap of old stockings, with one drawn over her hand. K. said that he had come to apologise for the trouble of the morning.
+  GRUBACH: Trouble, Herr K.? I listened a little at the door, I admit it, and the warders told me one thing and another. You are arrested, yes, but not as a thief is arrested. It seems to me like something learned. I do not understand it. But then one does not have to.
+  INTERCESSOR [2]: The warders talked to her. She is the only person in this house who has heard your case discussed. Be pleasant, and ask.
+  PROCURIST [3]: It happened to a lodger in a nightshirt. It could not have happened to the senior clerk. Tell her so.
+  CHOICE
+    * CHECK intercessor 3 "You spoke with them, Frau Grubach. What did they say of me?" TAG helper
+      PASS
+        GRUBACH: The stout one said it is never over quickly, and that the gentlemen higher up had asked for you by name. He meant it kindly. I gave them the honey myself, Herr K. I thought it could do you no harm.
+        NARRATOR: K. thanked her for the honey.
+      FAIL
+        GRUBACH: You think I was spying. It concerns your happiness, Herr K., and that is nearer my heart than is perhaps proper in a landlady.
+        NARRATOR: There were tears in her voice. To stop them K. agreed with everything, and learned in passing that her nephew the Captain had been told: his coffee had been late, and a reason was owed him.
+      > add debts 1
+      IF nudges < 6
+        > raise intercessor 1
+        > add nudges 1
+    * "It caught me unprepared, that is all. At the bank it could not have happened."
+      GRUBACH: No, Herr K. Certainly not at the bank.
+      NARRATOR: She said it as one agrees with a client about the weather.
+      IF nudges < 6
+        > raise procurist 1
+        > add nudges 1
+  NARRATOR: He wanted her agreement in a form he could take away with him.
+  CHOICE
+    * [Hold out your hand to her on it.]
+      NARRATOR: She looked at his face, and not at his hand.
+      GRUBACH: Do not take it so hard, Herr K.
+      NIGHTSHIRT [2]: Frau Grubach did not take your hand. She was holding a stocking, it is true. She did not put the stocking down.
+      IF offered_inspector_hand
+        NARRATOR: It was the second hand he had held out that day. Both had come back to him unused.
+    * [Keep your hands behind your back.]
+      NARRATOR: He kept them there, and it was understood between them that something had been understood.
+  -> arrest.grubach_remark
+
+NODE arrest.grubach_remark
+  NARRATOR: At the door he asked whether Fräulein Bürstner was at home.
+  GRUBACH: At the theatre. She is a dear, good girl, Herr K.: tidy, punctual, hard-working. I should not like to say a word against her. But twice this month I have seen her in streets a long way from here, and each time with a different gentleman.
+  LEDGER [3]: Twice, two streets, two gentlemen. She keeps an account for each lodger. An entry was made in yours this morning.
+  CHOICE
+    * "With whom, Frau Grubach? One likes to know who is living next door."
+      GRUBACH: I could not say, Herr K. One of them carried a stick. But I shall keep my eyes open, since you ask.
+      NARRATOR: He had not asked for that. Or he had. He said good night.
+      > add use 1
+    * "If you mean to keep a clean house, Frau Grubach, begin by giving me notice."
+      NARRATOR: He knew Fräulein Bürstner, he said, which was hardly true. Frau Grubach stood up with the stocking still on her hand.
+      GRUBACH: Herr K., I never meant --
+      NARRATOR: He shut the door on the rest, harder than a lodger shuts a landlady's door.
+      > sound door_slam
       > set defended_burstner
-      LOOP
-    * [stand-in: asked_burstner_work] ONCE
+      > hurt standing 1
+      > add regard 1
+    * [Let it pass. Say good night.]
+      NARRATOR: He let it pass. Frau Grubach took that for agreement, and so, by the time he reached the door, did he.
+  > set arrest_grubach_done
+  > move arrest.hall
+  EXIT
+
+// ---------------------------------------------------------------- Fräulein Bürstner
+
+NODE arrest.wait_up
+  NARRATOR: To speak to her tonight he would have to wait up, and there were nearly two hours of it.
+  BREAKFAST [2]: There is a sofa in your room, and there are cigars. Wait as one waits at home. A rested man apologises better.
+  CHOICE
+    * CHECK breakfast 3 [Wait on the sofa in your room, with a cigar, the door ajar.]
+      PASS
+        NARRATOR: He lay on the sofa and smoked, and for the first time that day an hour passed in which nothing was required of him. When her key turned he was in the hall, brushed, before she had found the light.
+        > heal standing 1
+      FAIL
+        NARRATOR: He lay on the sofa and the cigar went out. Her key woke him. He was in the hall with his hair flat on one side before he knew that he had been asleep, and she had seen him before he saw her.
+        > set arrest_dozed
+      IF nudges < 6
+        > raise breakfast 1
+        > add nudges 1
+    * [Leave it for tonight.]
+      EXIT
+  -> arrest.burstner
+
+NODE arrest.burstner
+  > move arrest.burstner_room
+  NARRATOR: Fräulein Bürstner locked the front door behind her. K. asked for a few words, now, in her room. She was tired, she said, and it was past half past eleven; but they could not stand in the hall and wake the house.
+  IF arrest_dozed
+    BURSTNER: You were asleep, Herr K. It cannot be so very urgent. A few minutes, then.
+  ELSE
+    BURSTNER: A few minutes, then. Come in. And do sit down. I shall, whether you do or not.
+  NIGHTSHIRT [2]: She will have it from Frau Grubach at breakfast, with the nightshirt in it. Tell it first, and tell it plainly.
+  CHOICE
+    * "Your room was used this morning, in a sense through my fault. I apologise."
+      NARRATOR: He said it in one sentence and stopped. She looked round her room for the damage, and found the photographs.
+      BURSTNER: Somebody has been at my photographs. But if that is all, Herr K., I forgive you, and you may stop looking like that.
+      IF nudges < 6
+        > raise nightshirt 1
+        > add nudges 1
+    * "A commission of inquiry sat at your night table this morning. I had no say in it."
+      BURSTNER: And you had no say in it. Then why are you telling me, Herr K.?
+      NARRATOR: He had not apologised, he noticed. He had informed her.
+  > done apologise_burstner
+  BURSTNER: A commission of inquiry, on your account. The Court interests me a good deal; it has something that draws one. And I shall know more about it soon. Next month I start as a clerk in a lawyer's office.
+  INTERCESSOR [3]: A lawyer's office, and interested already. She is a door that opens on to an advocate. Ask now, while it costs nothing.
+  CHOICE
+    * "A lawyer's office. Then you will be able to help me a little with my trial." TAG helper
+      BURSTNER: Why not? I like to use what I know. But I should have to know what it is about.
+      K: That is the difficulty. I do not know myself.
+      BURSTNER: Then you have been making fun of me, Herr K., and at this hour.
+      > add debts 1
+      IF nudges < 6
+        > raise intercessor 1
+        > add nudges 1
+    * "A new post. Is it a better one? You look very tired for somebody with good news."
+      BURSTNER: It pays a little more, and I am to have a table of my own, by a window. Where I am now, four of us type at one table and the gentlemen dictate walking about. I went to the theatre to sit where nobody dictates. I am dead tired, Herr K., since you ask. Nobody has asked.
+      NARRATOR: K. found that he had listened to all of it, and that none of it had to do with him.
       > set asked_burstner_work
-      LOOP
-    * [stand-in: reenacted_arrest] ONCE
-      > set reenacted_arrest
-      LOOP
-    * [stand-in: kissed_burstner] ONCE
+      > add regard 1
+  BURSTNER: But the commission, Herr K. What was it like?
+  CHOICE
+    * [Show her. Carry the night table into the middle of the room.]
+      -> arrest.reenact
+    * "It is late, and you are tired. Good night, Fräulein."
+      -> arrest.good_night
+
+NODE arrest.reenact
+  NARRATOR: He sat down behind the night table. She was to picture the cast, he said: here the Inspector; on the chest two warders; by the photographs three young men; on the window latch a white blouse, which he mentioned only for completeness. And before the table, standing, the most important person: himself.
+  BURSTNER: Go on, then. But quietly.
+  CHOICE
+    * [Play it as it ought to have gone: yourself upright, at ease, a little bored.]
+      NARRATOR: The man he showed her stood easily, answered briefly, and had the best of every exchange.
+      IF arrest_sat
+        NARRATOR: That man did not sit down on her bed and get up again unasked. K. kept well away from the bed.
+      IF shouted_at_watchers
+        NARRATOR: Nor did he shout across the street at two old people and a beard.
+      IF offered_inspector_hand
+        NARRATOR: Nor did he hold out a hand and have it looked at.
+      IF !arrest_sat and !shouted_at_watchers and !offered_inspector_hand
+        NARRATOR: It was very nearly what had happened. That surprised him more than it would have surprised her.
+      > set arrest_improved
+    * [Play it as it was, leaving nothing out.]
+      NARRATOR: He showed her the pincushion being moved, and himself asking for a chair.
+      IF arrest_sat
+        NARRATOR: He sat on the edge of her bed, to show where, and was up again a good deal faster than in the morning.
+      IF shouted_at_watchers
+        NARRATOR: He went to the window and shouted, in a whisper, at the dark house opposite.
+      IF offered_inspector_hand
+        NARRATOR: He held out his hand to the empty chair and showed her the hat going on. She laughed at the hat. He had not found the hat funny.
+      IF !arrest_sat and !shouted_at_watchers and !offered_inspector_hand
+        NARRATOR: There was less to show than he had thought. He had stood. He had been spoken to. A pincushion had moved.
+  NARRATOR: Then he came to the beginning, which he had left out. The Inspector had called his name as if to wake him, and to make that clear he would have to shout it. She put a finger to her lips, too late.
+  K: Josef K.!
+  > sound knock
+  NARRATOR: It went on through the flat after he had shut his mouth. From the living room came a knocking: short, hard and regular.
+  BURSTNER: That is the Captain, Frau Grubach's nephew. He is sleeping in there. Oh, why did you have to shout?
+  IF arrest_improved
+    FILE: The accused repeated his arrest before a witness, with improvements.
+  ELSE
+    FILE: The accused repeated his arrest before a witness, without improvements.
+  > set reenacted_arrest
+  > hurt breath 1
+  -> arrest.good_night
+
+NODE arrest.good_night
+  IF reenacted_arrest
+    NARRATOR: She stood with one hand pressed to her heart and listened to the wall. The knocking did not come again.
+    BURSTNER: Go now. Please. He can hear every word.
+  ELSE
+    NARRATOR: She went with him to the door, very tired now, and held it open.
+    BURSTNER: Good night, Herr K. You see that I am not hard to apologise to.
+  ROLL twenty_hands 3 "What his hands did at her door"
+    MOD +1 IF reenacted_arrest "He has just shouted his own name"
+    PASS
+      -> arrest.seized
+    FAIL
+      NARRATOR: His hands stayed at his sides, where nobody all day had told them to stay, and he said good night.
+  -> arrest.to_bed
+
+NODE arrest.seized
+  TWENTY_HANDS: You have taken hold of her: one hand at her wrist, one at her shoulder. That is done. I report it so that you can decide what it was for.
+  CHOICE
+    * [Kiss her.]
+      NARRATOR: He kissed her on the mouth, and then all over her face, and last on the throat, where he stayed a long time; she kept one hand on the door, and waited for him to have finished.
       > set kissed_burstner
-      LOOP
-    * [stand-in: go on]
-      -> interim.one
+      > add use 1
+    * [Let go. Apologise.]
+      NARRATOR: He let go, as one puts back a thing picked up in a shop.
+      K: Forgive me. Good night, Fräulein.
+      BURSTNER: Good night, Herr K. I am not angry. I am only tired.
+      > add regard 1
+  -> arrest.to_bed
+
+// ---------------------------------------------------------------- the end of the day
+
+NODE arrest.to_bed
+  > move arrest.bedroom
+  NARRATOR: In bed, before he slept, he went over the day as he would have gone over a subordinate's.
+  NIGHTSHIRT [2]: Two warders, an Inspector, three clerks, a landlady, three at a window. Ten people saw you before nine o'clock. Tomorrow they will all still have seen you.
+  NARRATOR: K. was satisfied with how he had behaved, and surprised not to be more satisfied.
+  > sound piano
+  NARRATOR: Through the wall somebody struck four notes on a piano and then, it seemed, thought better of it.
+  IF seen(arrest.burstner)
+    FILE: The accused took leave of Fräulein Bürstner shortly after midnight, and went to bed.
+  ELSE
+    FILE: The accused went to bed. Nothing further was entered for that day.
+  -> interim.one

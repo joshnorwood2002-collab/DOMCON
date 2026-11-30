@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- The page the game runs in. scripts/build.ts fills in the %NAMES% and writes it beside game.css and game.js. -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="%THEME_COLOR%">
+<meta name="color-scheme" content="light">
+<meta name="description" content="%DESCRIPTION%">
+<title>%TITLE% - %TAGLINE%</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+/* What shows before game.css and game.js have arrived: the notebook's cover, shut. */
+html, body, #app { height: 100%; }
+body { margin: 0; background: %THEME_COLOR%; }
+</style>
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<div id="app"></div>
+<noscript>%TITLE% needs JavaScript to run.</noscript>
+<script src="game.js"></script>
+</body>
+</html>

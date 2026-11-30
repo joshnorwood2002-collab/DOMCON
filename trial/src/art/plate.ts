@@ -32,7 +32,7 @@
 import type { Anchor, FigureOnStage, SceneMood } from '../contracts.ts';
 import { drawFigure } from './figure.ts';
 import type { HatchStyle, Ink, LineStyle, Pt, Rng } from './pen.ts';
-import { Pen, WIDTH, clamp, clipToRect, grow, hull, lerp, mix, oval, strip } from './pen.ts';
+import { Pen, WIDTH, centroid, clamp, clipToRect, grow, hull, lerp, mix, oval, strip } from './pen.ts';
 
 export const PLATE_W = 1000;
 export const PLATE_H = 600;
@@ -144,7 +144,6 @@ export class Stage {
   readonly close: number;
   /** Which side the light comes from: -1 the left of the page, 1 the right. Set it in draw(). */
   lightSide: -1 | 1 = -1;
-  /** The second pen, for variety: some things are drawn in blue-black. */
   private vx = 500;
   private hy = 250;
   private depth = 900;
@@ -154,6 +153,8 @@ export class Stage {
   private shell: (() => void)[] = [];
   private items: Item[] = [];
   private count = 0;
+  /** SVG text added on top of the finished drawing (the description on an undrawn plate). */
+  extra = '';
 
   constructor(seed: string, court: boolean, closeness: number) {
     this.court = court;
@@ -182,6 +183,11 @@ export class Stage {
 
   get horizon(): number {
     return this.hy;
+  }
+
+  /** The view's depth: plate units per eye-height at distance 1. A thing w eye-heights thick at distance Z is w * depth_ / Z units on the page. */
+  get depth_(): number {
+    return this.depth;
   }
 
   /** A point of the room on the page. */
@@ -381,12 +387,14 @@ export class Stage {
     };
     const zl = zSide(XL);
     const zr = zSide(XR);
+    // The ceiling is followed toward us until it has left the top of the page, however low it is.
+    const zTop = Math.min(ZF * 0.3, (this.depth * Math.max(H - 1, 0.02)) / (this.hy + 90));
     const surfaces: { name: string; poly: Pt[]; day: number; dark: number; angle: number }[] = [
-      { name: 'ceiling', poly: [P(XL, H, ZB), P(XR, H, ZB), P(XR, H, zr), P(XR, H, ZF * 0.3), P(XL, H, ZF * 0.3), P(XL, H, zl)], day: tones.ceiling ?? 0.14, dark: 0.97, angle: -12 },
+      { name: 'ceiling', poly: [P(XL, H, ZB), P(XR, H, ZB), P(XR, H, Math.min(zr, zTop * 2)), P(XR, H, zTop), P(XL, H, zTop), P(XL, H, Math.min(zl, zTop * 2))], day: tones.ceiling ?? 0.14, dark: 0.97, angle: -12 },
       { name: 'back', poly: [P(XL, H, ZB), P(XR, H, ZB), P(XR, 0, ZB), P(XL, 0, ZB)], day: tones.back ?? 0.07, dark: 0.84, angle: -55 },
-      { name: 'left', poly: [P(XL, H, zl), P(XL, H, ZB), P(XL, 0, ZB), P(XL, 0, zl)], day: tones.left ?? (this.lightSide < 0 ? 0.2 : 0.06), dark: 0.9, angle: -74 },
-      { name: 'right', poly: [P(XR, H, ZB), P(XR, H, zr), P(XR, 0, zr), P(XR, 0, ZB)], day: tones.right ?? (this.lightSide > 0 ? 0.2 : 0.06), dark: 0.9, angle: -36 },
-      { name: 'floor', poly: [P(XL, 0, ZB), P(XR, 0, ZB), P(XR, 0, zr), P(XR, 0, ZF), P(XL, 0, ZF), P(XL, 0, zl)], day: tones.floor ?? 0.1, dark: 0.78, angle: 2 },
+      { name: 'left', poly: [P(XL, H, Math.min(zl, zTop * 2)), P(XL, H, ZB), P(XL, 0, ZB), P(XL, 0, zl)], day: tones.left ?? (this.lightSide < 0 ? 0.2 : 0.06), dark: 0.9, angle: -74 },
+      { name: 'right', poly: [P(XR, H, ZB), P(XR, H, Math.min(zr, zTop * 2)), P(XR, 0, zr), P(XR, 0, ZB)], day: tones.right ?? (this.lightSide > 0 ? 0.2 : 0.06), dark: 0.9, angle: -36 },
+      { name: 'floor', poly: [P(XL, 0, ZB), P(XR, 0, ZB), P(XR, 0, zr), P(XR, 0, ZF), P(XL, 0, ZF), P(XL, 0, zl)], day: tones.floor ?? 0.16, dark: 0.78, angle: 2 },
     ];
     const holes = this.bare;
     for (const s of surfaces) {
@@ -399,7 +407,11 @@ export class Stage {
         if (s.name === 'back') pen.hatch(inner, { ink: 'red', angle: -62, gap: 4.2, w: WIDTH.line, holes, len: 220, over: 3 });
         pen.tone(inner, Math.max(s.dark, s.day), { angle: s.angle, holes, over: 3.5, wob: 1.4 });
       } else {
-        pen.tone(poly, s.day, { angle: s.angle, holes, over: 5, len: 130, skip: 0.1 });
+        // The day manner: shading gathers in the far corners of the room and dies away toward the edge of the page.
+        const c = centroid(s.poly.slice(0, 2).concat(s.name === 'floor' || s.name === 'back' ? s.poly.slice(0, 2) : s.poly.slice(1, 3)));
+        const far: Pt = s.name === 'ceiling' ? [c[0], c[1] - 10] : s.name === 'floor' ? [c[0], c[1] + 6] : s.name === 'back' ? [c[0], c[1]] : [c[0], this.hy];
+        const out: Pt = s.name === 'ceiling' ? [far[0], m] : s.name === 'floor' ? [far[0], PLATE_H + 80] : s.name === 'back' ? [far[0], this.hy + (PLATE_H - this.hy) * 0.55] : [s.name === 'left' ? -60 : PLATE_W + 60, this.hy];
+        pen.tone(poly, s.day, { angle: s.angle, holes, over: 5, len: 110, skip: 0.08, w: WIDTH.hair, fade: s.day < 0.35 ? [far, out] : undefined });
       }
     }
     // Floorboards run away from us to the vanishing point.
@@ -486,23 +498,31 @@ export class Stage {
     const acc = pen.rnd.fork('accidents');
     if (acc.chance(0.7)) pen.blot(acc.chance(0.5) ? acc.range(30, 110) : acc.range(890, 970), acc.range(60, 540), acc.range(7, 15));
     if (acc.chance(0.5)) pen.smudge(acc.range(200, 800), acc.range(80, 520), acc.range(30, 60));
-    return pen.svg(PLATE_W, PLATE_H);
+    return pen.svg(PLATE_W, PLATE_H, this.extra);
   }
 
   /** Red in the air: long loose strokes of the red pencil across the top of a Court page, thicker as breath shortens. */
   private redAir(): void {
     const r = this.rnd.fork('air');
-    const n = Math.round(lerp(26, 60, this.close));
+    const plumes = Math.round(lerp(4, 8, this.close));
     let d = '';
-    for (let i = 0; i < n; i++) {
-      const x = r.range(-40, PLATE_W);
-      const y = r.range(10, lerp(150, 260, this.close)) * r.range(0.3, 1);
-      const len = r.range(70, 240);
-      const a = (r.range(-64, -44) * Math.PI) / 180;
-      const x1 = x + Math.cos(a) * len;
-      const y1 = y - Math.sin(a) * len;
-      const bow = r.gauss() * 6;
-      d += `M${x.toFixed(0)} ${y1.toFixed(0)}Q${((x + x1) / 2 + bow).toFixed(0)} ${((y + y1) / 2 + bow).toFixed(0)} ${x1.toFixed(0)} ${y.toFixed(0)}`;
+    let n = 0;
+    for (let k = 0; k < plumes; k++) {
+      // Each plume: a sheaf of strokes thrown the same way from about the same place.
+      const x0 = r.range(0, PLATE_W);
+      const y0 = r.range(20, lerp(110, 220, this.close));
+      const a = (r.range(-66, -40) * Math.PI) / 180;
+      const many = r.int(5, 10);
+      for (let i = 0; i < many; i++) {
+        const x = x0 + r.gauss() * 26 + i * 5;
+        const y = y0 + r.gauss() * 14;
+        const len = r.range(60, 170);
+        const x1 = x + Math.cos(a + r.gauss() * 0.05) * len;
+        const y1 = y + Math.sin(a + r.gauss() * 0.05) * len;
+        const bow = r.gauss() * 5;
+        d += `M${x.toFixed(0)} ${y.toFixed(0)}Q${((x + x1) / 2 + bow).toFixed(0)} ${((y + y1) / 2 + bow).toFixed(0)} ${x1.toFixed(0)} ${y1.toFixed(0)}`;
+        n++;
+      }
     }
     this.pen.raw(d, { ink: 'red', w: WIDTH.line, o: 0.85 }, n);
   }
@@ -681,8 +701,8 @@ export function windowOn(st: Stage, room: Room, spec: WindowSpec): Pt[] {
     }
     if (wedge.length > 0) {
       // The light on the floor: its edge, and the shadows of the bars across it.
-      pen.poly(wedge, true, { passes: 1, w: WIDTH.fine, o: 0.7 });
-      if (!st.court) pen.tone(grow(wedge, 16), 0.3, { angle: 3, holes: [wedge], over: 6 });
+      pen.poly(wedge, true, { passes: 2, w: WIDTH.fine });
+      if (!st.court) pen.tone(grow(wedge, 30), 0.34, { angle: 3, holes: [wedge], over: 8, w: WIDTH.hair });
       for (let i = 1; i < cols; i++) pen.line(mix(wedge[0] as Pt, wedge[1] as Pt, i / cols), mix(wedge[3] as Pt, wedge[2] as Pt, i / cols), { passes: 2, w: WIDTH.fine, over: 0 });
     }
   });
@@ -859,53 +879,70 @@ export function bed(st: Stage, at: Pt, spec: BedSpec = {}): Box {
   st.item(at[1], () => {
     const pen = st.pen;
     st.shadow(st.boxAt(x0, 0, Z, w, 0.3, d), 0.4, 0.45);
-    const board = (which: 'left' | 'right' | 'far' | 'near', h: number): Box =>
-      which === 'left' ? st.boxAt(x0 - 0.03, 0, Z, 0.03, h, d) : which === 'right' ? st.boxAt(x0 + w, 0, Z, 0.03, h, d) : which === 'far' ? st.boxAt(x0, 0, Z + d, w, h, 0.03) : st.boxAt(x0, 0, Z - 0.03, w, h, 0.03);
-    const foot: 'left' | 'right' | 'far' | 'near' = head === 'left' ? 'right' : head === 'right' ? 'left' : head === 'far' ? 'near' : 'far';
-    const ends: ['left' | 'right' | 'far' | 'near', number][] = [[head, 0.66], [foot, 0.46]];
-    // Far boards first, then the bed, then near boards.
-    const isFar = (e: string): boolean => e === 'far' || (e === 'left' && X + w / 2 < 0) || (e === 'right' && X - w / 2 > 0);
-    for (const [e, h] of ends) if (isFar(e)) st.solid(board(e, h), tone * 1.3, { passes: 3 });
-    // Legs and the dark under the bed.
+    type End = 'left' | 'right' | 'far' | 'near';
+    // A bedstead end: two posts, two rails and a few bars, so that the room shows through it.
+    const board = (which: End, h: number): void => {
+      const a: P3 = which === 'left' ? [x0, 0, Z] : which === 'right' ? [x0 + w, 0, Z] : which === 'far' ? [x0, 0, Z + d] : [x0, 0, Z];
+      const b: P3 = which === 'left' ? [x0, 0, Z + d] : which === 'right' ? [x0 + w, 0, Z + d] : which === 'far' ? [x0 + w, 0, Z + d] : [x0 + w, 0, Z];
+      const up = (p: P3, y: number): P3 => [p[0], y, p[2]];
+      const between = (t: number, y: number): P3 => [lerp(a[0], b[0], t), y, lerp(a[2], b[2], t)];
+      for (let i = 1; i < 6; i++) st.line3(between(i / 6, 0.34), between(i / 6, h - 0.03), { passes: 1, w: WIDTH.line, over: 1 });
+      for (const y of [h - 0.02, 0.34]) st.line3(up(a, y), up(b, y), { passes: 3, w: WIDTH.bold, over: 2 });
+      for (const p of [a, b]) {
+        const s = strip(st.p3(p), st.p3(up(p, h + 0.03)), (0.035 * st.depth_) / p[2], (0.035 * st.depth_) / p[2]);
+        st.clear(s);
+        st.face(s, tone * 1.6, { angle: -80, passes: 2 });
+        const knob = st.p3(up(p, h + 0.05));
+        pen.specks(knob[0], knob[1], 0.8, 3, { w: WIDTH.heavy });
+      }
+    };
+    const foot: End = head === 'left' ? 'right' : head === 'right' ? 'left' : head === 'far' ? 'near' : 'far';
+    const ends: [End, number][] = [[head, 0.7], [foot, 0.52]];
+    const isFar = (e: End): boolean => e === 'far' || (e === 'left' && X + w / 2 < 0) || (e === 'right' && X - w / 2 > 0);
+    for (const [e, h] of ends) if (isFar(e)) board(e, h);
+    // The dark under the bed.
     const under = st.boxAt(x0, 0, Z, w, 0.2, d);
     st.clear(under.hull);
-    if (under.faces.front) pen.tone(under.faces.front, 0.8, { angle: -85 });
-    if (under.faces.left) pen.tone(under.faces.left, 0.8, { angle: -85 });
-    if (under.faces.right) pen.tone(under.faces.right, 0.8, { angle: -85 });
-    st.solid(mattress, 0.12, { passes: 3 });
-    // The covers: a hatched blanket over the foot two thirds, its edge turned or thrown back.
-    const t0 = spec.unmade ? 0.5 : 0.3;
-    const cover = (a: number, b: number, j: number): Pt[] => {
-      if (along === 'x') {
-        const u0 = head === 'left' ? a : 1 - a;
-        const u1 = head === 'left' ? b : 1 - b;
-        return [mattress.c(u0, j, 1), mattress.c(u1, j, 1), mattress.c(u1, j, 0), mattress.c(u0, j, 0)];
-      }
-      const k0 = head === 'far' ? 1 - a : a;
-      const k1 = head === 'far' ? 1 - b : b;
-      return [mattress.c(0, j, k0), mattress.c(1, j, k0), mattress.c(1, j, k1), mattress.c(0, j, k1)];
+    for (const f of [under.faces.front, under.faces.left, under.faces.right]) if (f) pen.tone(f, 0.82, { angle: -86 });
+    st.clear(mattress.hull);
+    st.solid(mattress, 0.1, { passes: 3, keep: true });
+    // A place on the bed: s along it from the pillow (0) to the foot (1), a across it, j up the mattress (1 = its top).
+    const L = (s: number, a: number, j: number): Pt => (along === 'x' ? mattress.c(head === 'left' ? s : 1 - s, j, 1 - a) : mattress.c(a, j, head === 'far' ? 1 - s : s));
+    const t0 = spec.unmade ? 0.46 : 0.3;
+    const top: Pt[] = [L(t0, 0, 1), L(1, 0, 1), L(1, 1, 1), L(t0, 1, 1)];
+    // The blanket hangs over whichever sides we can see.
+    const seen = (q: Pt[]): boolean => {
+      let area = 0;
+      for (let i = 0; i < q.length; i++) area += (q[i] as Pt)[0] * (q[(i + 1) % q.length] as Pt)[1] - (q[(i + 1) % q.length] as Pt)[0] * (q[i] as Pt)[1];
+      return Math.abs(area) > 40;
     };
-    const blanket = cover(t0, 1, 1);
-    st.shade(blanket, 0.4, { angle: along === 'x' ? -70 : -20 });
-    pen.poly(blanket, true, { passes: 2 });
-    if (along === 'x' && mattress.faces.front) {
-      const hang = cover(t0, 1, 1).slice(2).concat(cover(t0, 1, -0.4).slice(2).reverse());
-      st.clear(hang);
-      st.face(hang, 0.4, { angle: -80 });
+    const drops: Pt[][] = [];
+    const f = mattress.faces;
+    const sideSeen = (a: number): boolean => (along === 'x' ? a === 1 : a === 0 ? !!f.left : !!f.right);
+    for (const a of [0, 1]) if (sideSeen(a)) drops.push([L(t0, a, 1), L(1, a, 1), L(1, a, -0.5), L(t0 + 0.04, a, -0.5)]);
+    const footSeen = along === 'x' ? (head === 'left' ? !!f.right : !!f.left) : head === 'far';
+    if (footSeen) drops.push([L(1, 0, 1), L(1, 1, 1), L(1, 1, -0.5), L(1, 0, -0.5)]);
+    for (const q of [top, ...drops.filter(seen)]) {
+      st.clear(q);
+      st.shade(q, q === top ? 0.34 : 0.5, { angle: q === top ? -24 : -78 });
+      pen.poly(q, true, { passes: 2 });
     }
+    // The fold where the covers were thrown back, or turned down.
+    const fold: Pt[] = [L(t0 - 0.02, -0.02, 1.1), L(t0 + 0.1, 0.3, 1.5), L(t0 - 0.04, 0.7, 1.3), L(t0 + 0.07, 1.02, 1.1)];
+    pen.curve(fold, false, { passes: 3 });
     if (spec.unmade) {
-      // The thrown-back fold: a few loose curves.
-      const f = cover(t0, t0 + 0.14, 1);
-      pen.curve([f[0] as Pt, mix(f[0] as Pt, f[2] as Pt, 0.4), mix(f[1] as Pt, f[3] as Pt, 0.6), f[2] as Pt], false, { passes: 3 });
-      pen.curve([f[1] as Pt, mix(f[1] as Pt, f[3] as Pt, 0.3), f[3] as Pt], false, { passes: 2 });
+      const heap: Pt[] = [L(t0, 0, 1), L(t0 + 0.08, 0.2, 1.9), L(t0 + 0.2, 0.5, 2.1), L(t0 + 0.12, 0.85, 1.7), L(t0 + 0.02, 1, 1), L(t0 + 0.18, 0.5, 1)];
+      st.clear(heap);
+      pen.curve([...heap, heap[0] as Pt], false, { passes: 3 });
+      st.shade(heap, 0.3, { angle: -40 });
+      pen.curve([L(t0 + 0.06, 0.25, 1.5), L(t0 + 0.16, 0.5, 1.6), L(t0 + 0.08, 0.75, 1.4)], false, { passes: 2, w: WIDTH.fine });
     }
     // The pillow: bare, a little puffed.
-    const p = cover(0.03, 0.24, 1.25);
-    const pillow = grow(p, 2);
+    const pillow: Pt[] = [L(0.03, 0.1, 1.05), L(0.03, 0.9, 1.05), L(0.25, 0.92, 1.2), L(0.26, 0.08, 1.2)];
     st.clear(pillow);
-    pen.curve([...pillow, pillow[0] as Pt], false, { passes: 3 });
-    st.shade(pillow, 0.12, { angle: -30 });
-    for (const [e, h] of ends) if (!isFar(e)) st.solid(board(e, h), tone * 1.3, { passes: 3 });
+    pen.curve([...pillow, pillow[0] as Pt, pillow[1] as Pt], false, { passes: 3, wob: 2.2 });
+    st.shade(pillow, 0.14, { angle: -30 });
+    for (const [e, h] of ends) if (!isFar(e)) board(e, h);
   });
   return mattress;
 }
@@ -1148,7 +1185,7 @@ export function rafters(st: Stage, room: Room, spec: RafterSpec = {}): number[] 
   const tone = spec.tone ?? 0.5;
   const zs: number[] = [];
   // Evenly spaced in the room, which crowds them toward the back on the page.
-  const zNear = room.ZN * 0.62;
+  const zNear = room.ZN * 0.8;
   for (let i = 0; i < n; i++) zs.push(lerp(zNear, room.ZB, (i + 0.5) / n));
   st.wall(() => {
     for (let i = n - 1; i >= 0; i--) {
@@ -1157,8 +1194,8 @@ export function rafters(st: Stage, room: Room, spec: RafterSpec = {}): number[] 
       const shape = clipToRect(b.hull, 6, 6, PLATE_W - 6, PLATE_H - 6);
       if (shape.length < 3) continue;
       st.clear(shape);
-      if (b.faces.bottom) st.shade(clipToRect(b.faces.bottom, 6, 6, PLATE_W - 6, PLATE_H - 6), tone * 1.3, { angle: -10 });
-      if (b.faces.front) st.shade(clipToRect(b.faces.front, 6, 6, PLATE_W - 6, PLATE_H - 6), tone * 0.6, { angle: 4 });
+      if (b.faces.bottom) st.pen.tone(clipToRect(b.faces.bottom, 6, 6, PLATE_W - 6, PLATE_H - 6), tone * 1.3, { angle: -10 });
+      if (b.faces.front) st.pen.tone(clipToRect(b.faces.front, 6, 6, PLATE_W - 6, PLATE_H - 6), tone * 0.75, { angle: 4, len: 90 });
       st.pen.poly(shape, true, { passes: 2 });
       if (spec.posts) {
         for (const X of [room.XL + 0.04, room.XR - 0.04]) st.post([X, 0, z], [X, room.H - drop, z], 0.05, tone);
@@ -1392,13 +1429,8 @@ export function crowd(st: Stage, left: Pt, right: Pt, spec: CrowdSpec = {}): voi
   });
 }
 
-/** A stub of a page for a plate nobody has drawn yet: see catalogue.ts and index.ts. */
-export function writtenPage(id: string, description: string): string {
-  const pen = new Pen('stub/' + id);
-  pen.rule(40, 34, 0, PLATE_W, PLATE_H);
-  const acc = pen.rnd.fork('accidents');
-  pen.blot(acc.range(820, 950), acc.range(80, 500), acc.range(8, 14));
-  // The description, written on the rules in the serif the sheet uses.
+/** A plate's description as SVG text on the rules of the page: what a plate nobody has drawn yet shows. */
+export function descriptionText(id: string, description: string, dark: boolean): string {
   const words = description.split(/\s+/);
   const lines: string[] = [];
   let line = '';
@@ -1411,13 +1443,12 @@ export function writtenPage(id: string, description: string): string {
   if (line.trim() !== '') lines.push(line.trim());
   const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const font = `font-family="'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua','Noto Serif','DejaVu Serif',Georgia,serif" font-style="italic"`;
-  let text = `<text x="90" y="${34 + 40 * 3 - 8}" ${font} font-size="30" fill="#4A4640">`;
-  lines.slice(0, 9).forEach((l, i) => {
-    text += `<tspan x="90" y="${34 + 40 * (3 + i) - 8}">${esc(l)}</tspan>`;
+  const colour = dark ? '#A32B1E' : '#4A4640';
+  let text = `<text data-plate="${esc(id)}" x="70" y="146" ${font} font-size="30" fill="${colour}">`;
+  lines.slice(0, 6).forEach((l, i) => {
+    text += `<tspan x="70" y="${34 + 40 * (3 + i) - 8}">${esc(l)}</tspan>`;
   });
-  text += '</text>';
-  pen.letters(id.replace(/_/g, ' '), 90, 34 + 40 - 8, 26, { ink: 'ink' });
-  return pen.svg(PLATE_W, PLATE_H, text);
+  return text + '</text>';
 }
 
 export type { Anchor, FigureOnStage, SceneMood, Ink, Pt };

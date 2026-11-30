@@ -36,7 +36,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Props 
   if (p.disabled) node.setAttribute('disabled', '');
   for (const [key, value] of Object.entries(p.aria ?? {})) node.setAttribute(`aria-${key}`, value);
   for (const [key, value] of Object.entries(p.data ?? {})) node.setAttribute(`data-${key}`, value);
-  if (p.onclick) node.addEventListener('click', p.onclick);
+  if (p.onclick) node.addEventListener('click', p.onclick as EventListener);
   add(node, ...children);
   return node;
 }

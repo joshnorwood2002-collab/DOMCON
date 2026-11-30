@@ -1,0 +1,6 @@
+<!-- The page's icon: a ruled leaf of the notebook with the file's red tick on it. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect x="6" y="4" width="52" height="56" rx="6" fill="#E9E1CF" stroke="#16130F" stroke-width="3"/>
+<path d="M12 20H52M12 32H52M12 44H52" stroke="#CFC7B4" stroke-width="2"/>
+<path d="M17 34Q24 38 27 47Q34 27 49 15" fill="none" stroke="#A32B1E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

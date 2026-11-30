@@ -1,0 +1,331 @@
+// Checks the art against its contract: the catalogue and the look vocabulary
+// match docs/LOOK.md word for word, every drawn plate has exactly its anchors,
+// and everything drawn is well-formed, filterless, within its size and stroke
+// limits, quick enough, and the same every time.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import type { FigureOnStage, Look, SceneMood } from '../contracts.ts';
+import { CATALOGUE, LOOK_DEFAULTS, LOOK_VOCABULARY, anchorNames } from './catalogue.ts';
+import { drawFigure } from './figure.ts';
+import { createArt } from './index.ts';
+import { PALETTE, Pen } from './pen.ts';
+import { PLATES } from './plates/index.ts';
+
+const lookMd = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'LOOK.md'), 'utf8');
+
+/** The rows of the Markdown table whose header starts with the given cell. */
+function tableRows(header: string): string[][] {
+  const lines = lookMd.split('\n');
+  const start = lines.findIndex((l) => l.startsWith('| ' + header + ' |'));
+  assert.ok(start >= 0, `no table headed ${header} in LOOK.md`);
+  const rows: string[][] = [];
+  for (let i = start + 2; i < lines.length && (lines[i] as string).startsWith('|'); i++) {
+    rows.push((lines[i] as string).slice(1, -1).split('|').map((c) => c.trim()));
+  }
+  return rows;
+}
+
+const ticked = (cell: string): string[] => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1] as string);
+
+/** A strict enough reading of SVG text: every tag closes, every attribute is quoted, nothing is left open. */
+function assertWellFormed(svg: string, what: string): void {
+  assert.ok(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'), `${what}: does not start with an <svg> element`);
+  assert.ok(svg.endsWith('</svg>'), `${what}: does not end with </svg>`);
+  const stack: string[] = [];
+  const tag = /<(\/?)([a-zA-Z]+)((?:\s+[a-zA-Z:-]+="[^"<]*")*)\s*(\/?)>|([^<]+)|(<)/g;
+  let m: RegExpExecArray | null;
+  let consumed = 0;
+  while ((m = tag.exec(svg))) {
+    consumed += m[0].length;
+    assert.equal(m[6], undefined, `${what}: a stray "<" at ${m.index}: ${svg.slice(m.index, m.index + 60)}`);
+    if (m[5] !== undefined) continue;
+    if (m[1] === '/') assert.equal(stack.pop(), m[2], `${what}: </${m[2]}> closes the wrong element`);
+    else if (m[4] !== '/') stack.push(m[2] as string);
+  }
+  assert.equal(consumed, svg.length, `${what}: not all of the text was understood`);
+  assert.deepEqual(stack, [], `${what}: elements left open`);
+  assert.ok(!svg.includes('<filter'), `${what}: uses an SVG filter`);
+  assert.ok(!/NaN|Infinity|undefined/.test(svg), `${what}: contains NaN, Infinity or undefined`);
+}
+
+const viewBox = (svg: string): string => /viewBox="([^"]+)"/.exec(svg)?.[1] ?? '';
+/** How many times the pen was put down: the honest count of strokes. */
+const penDowns = (svg: string): number => (svg.match(/M/g) ?? []).length;
+
+const CAST: readonly { id: string; look: Look }[] = [
+  { id: 'k', look: { build: 'slight', hair: 'cropped', dress: 'suit' } },
+  { id: 'willem', look: { build: 'stout', hair: 'cropped', dress: 'travelling_suit', prop: 'book' } },
+  { id: 'leni', look: { build: 'slight', age: 'young', hair: 'long', dress: 'apron', prop: 'candle', ground: 'red' } },
+  { id: 'magistrate', look: { build: 'stout', age: 'old', hair: 'bald', face: 'whiskers', dress: 'frock_coat', prop: 'notebook', skin: 'blue', ground: 'red' } },
+];
+
+function castAt(people: readonly string[]): FigureOnStage[] {
+  return people.slice(0, 4).map((anchor, i) => ({ anchor, character: (CAST[i] as { id: string }).id, look: (CAST[i] as { look: Look }).look }));
+}
+
+const MOODS: readonly SceneMood[] = [
+  { inverted: false, closeness: 0 },
+  { inverted: true, closeness: 0 },
+  { inverted: true, closeness: 1 },
+];
+
+const art = createArt();
+
+test('the catalogue is the table of plates in docs/LOOK.md, exactly', () => {
+  const rows = tableRows('Plate');
+  assert.equal(CATALOGUE.length, rows.length, 'number of plates');
+  const byId = new Map<string, { things: string[]; people: string[] }>();
+  rows.forEach((row, i) => {
+    const entry = CATALOGUE[i];
+    assert.ok(entry);
+    const [idCell, what, anchorCell] = row as [string, string, string];
+    assert.equal(entry.id, ticked(idCell)[0], `plate ${i} id`);
+    const court = what.startsWith('Court. ');
+    assert.equal(entry.court, court, `${entry.id}: court`);
+    assert.equal(entry.description, court ? what.slice('Court. '.length) : what, `${entry.id}: description`);
+    let things: string[];
+    let people: string[];
+    if (anchorCell.startsWith('as ')) {
+      const same = byId.get(ticked(anchorCell)[0] as string);
+      assert.ok(same, `${entry.id}: "as" an unknown plate`);
+      ({ things, people } = same);
+    } else {
+      const [first, second] = anchorCell.split('·');
+      things = ticked(first ?? '');
+      people = ticked(second ?? '');
+    }
+    byId.set(entry.id, { things, people });
+    assert.deepEqual(entry.things, things, `${entry.id}: things`);
+    assert.deepEqual(entry.people, people, `${entry.id}: people`);
+  });
+  assert.equal(new Set(CATALOGUE.map((e) => e.id)).size, CATALOGUE.length, 'plate ids are unique');
+});
+
+test('the look vocabulary is the table in docs/LOOK.md, exactly', () => {
+  const rows = tableRows('Key');
+  const fromDoc: Record<string, string[]> = {};
+  for (const [key, values] of rows as [string, string][]) fromDoc[ticked(key)[0] as string] = ticked(values);
+  assert.deepEqual(art.lookVocabulary(), fromDoc);
+  assert.deepEqual(Object.keys(art.lookVocabulary()), Object.keys(fromDoc), 'keys in the same order');
+  for (const [key, value] of Object.entries(LOOK_DEFAULTS)) assert.ok(LOOK_VOCABULARY[key]?.includes(value), `default ${key}=${value} is in the vocabulary`);
+  assert.deepEqual(Object.keys(LOOK_DEFAULTS).sort(), Object.keys(fromDoc).sort(), 'every key has a default');
+});
+
+test('the colours are those of docs/LOOK.md', () => {
+  const rows = tableRows('Name');
+  const camel = (name: string): string => name.replace(/[ -](\w)/g, (_, c: string) => c.toUpperCase());
+  const fromDoc: Record<string, string> = {};
+  for (const [name, hex] of rows as [string, string][]) fromDoc[camel(name)] = ticked(hex)[0] as string;
+  assert.deepEqual({ ...PALETTE }, fromDoc);
+});
+
+test('every drawn plate is in the catalogue and has exactly its anchors, inside the page', () => {
+  const seen = new Set<string>();
+  for (const plate of PLATES) {
+    assert.ok(!seen.has(plate.id), `${plate.id} is drawn twice`);
+    seen.add(plate.id);
+    const entry = CATALOGUE.find((e) => e.id === plate.id);
+    assert.ok(entry, `${plate.id} is not a plate in LOOK.md`);
+    assert.deepEqual(Object.keys(plate.anchors).sort(), anchorNames(entry).sort(), `${plate.id}: anchors`);
+    for (const [name, a] of Object.entries(plate.anchors)) {
+      assert.ok(a.x >= 0 && a.x <= 1000 && a.y >= 0 && a.y <= 600, `${plate.id}.${name} is off the page`);
+      assert.ok(a.scale > 20 && a.scale < 600, `${plate.id}.${name} has an unlikely scale ${a.scale}`);
+    }
+    for (const name of entry.people) {
+      const a = plate.anchors[name];
+      assert.ok(a && a.y - a.scale > -40, `${plate.id}.${name}: somebody standing there would have their head off the page`);
+    }
+    for (const name of Object.keys(plate.stand ?? {})) assert.ok(entry.people.includes(name), `${plate.id}: stand.${name} is not a people anchor`);
+  }
+  for (const id of ['cover', 'bedroom', 'offices']) assert.ok(seen.has(id), `${id} is drawn`);
+});
+
+test('sceneAnchors lists every plate with every anchor, drawn or not', () => {
+  const all = art.sceneAnchors();
+  assert.deepEqual(Object.keys(all), CATALOGUE.map((e) => e.id));
+  for (const entry of CATALOGUE) {
+    const own = all[entry.id];
+    assert.ok(own);
+    assert.deepEqual(Object.keys(own), anchorNames(entry), `${entry.id}: anchors in catalogue order`);
+    for (const [name, a] of Object.entries(own)) assert.ok(a.x >= 0 && a.x <= 1000 && a.y >= 0 && a.y <= 600 && a.scale > 0, `${entry.id}.${name}`);
+  }
+  assert.equal(art.isCourt('offices'), true);
+  assert.equal(art.isCourt('bedroom'), false);
+  assert.equal(art.isCourt('nowhere'), false);
+});
+
+test('every plate draws in every mood: well-formed, right size, no filters, within limits, the same twice', () => {
+  for (const entry of CATALOGUE) {
+    for (const mood of MOODS) {
+      const what = `${entry.id} ${JSON.stringify(mood)}`;
+      const figures = castAt(entry.people);
+      const svg = art.scene(entry.id, figures, mood);
+      assertWellFormed(svg, what);
+      assert.equal(viewBox(svg), '0 0 1000 600', what);
+      assert.ok(svg.length < 350 * 1024, `${what}: ${Math.round(svg.length / 1024)} KB`);
+      // "About 4,000 strokes": the hard stop allows for four people standing in the busiest plate at its darkest.
+      assert.ok(penDowns(svg) <= 5000, `${what}: ${penDowns(svg)} strokes`);
+      assert.ok((svg.match(/<path/g) ?? []).length < 260, `${what}: too many elements`);
+      assert.equal(art.scene(entry.id, figures, mood), svg, `${what}: differs when drawn again`);
+    }
+  }
+});
+
+test('the manner follows the plate and the mood', () => {
+  const dark = (svg: string): number => svg.length;
+  const day = art.scene('bedroom', [], { inverted: false, closeness: 0 });
+  const inverted = art.scene('bedroom', [], { inverted: true, closeness: 0 });
+  assert.notEqual(day, inverted);
+  assert.ok(inverted.includes(PALETTE.red), 'an inverted plate has red in it');
+  // Closeness changes nothing in the day manner and a good deal in the Court's.
+  assert.equal(art.scene('bedroom', [], { inverted: false, closeness: 1 }), day);
+  const close = art.scene('offices', [], { inverted: false, closeness: 1 });
+  const open = art.scene('offices', [], { inverted: false, closeness: 0 });
+  assert.ok(dark(close) > dark(open) * 1.08, 'the hatching thickens as breath shortens');
+  // A Court plate is dark whatever the mood says.
+  assert.equal(art.scene('offices', [], { inverted: true, closeness: 0 }), open);
+});
+
+test('people stand at their anchors and change the picture', () => {
+  const empty = art.scene('bedroom', [], { inverted: false, closeness: 0 });
+  const one = art.scene('bedroom', [{ anchor: 'middle', character: 'k', look: {} }], { inverted: false, closeness: 0 });
+  assert.notEqual(one, empty);
+  assert.ok(one.length > empty.length);
+  // An anchor the plate does not have is ignored, not an error.
+  assert.equal(art.scene('bedroom', [{ anchor: 'nowhere', character: 'k', look: {} }], { inverted: false, closeness: 0 }), empty);
+  // The same person twice is the same drawing.
+  assert.equal(art.scene('bedroom', [{ anchor: 'middle', character: 'k', look: {} }], { inverted: false, closeness: 0 }), one);
+  assert.notEqual(art.scene('bedroom', [{ anchor: 'middle', character: 'franz', look: {} }], { inverted: false, closeness: 0 }), one);
+});
+
+test('a plate nobody has drawn still gives a page, its description and its anchors', () => {
+  const undrawn = CATALOGUE.filter((e) => !PLATES.some((p) => p.id === e.id));
+  for (const entry of undrawn.slice(0, 4)) {
+    const svg = art.scene(entry.id, castAt(entry.people), { inverted: false, closeness: 0 });
+    assertWellFormed(svg, entry.id);
+    assert.ok(svg.includes('<text'), `${entry.id}: the description is written on the page`);
+    assert.ok(svg.includes(entry.description.split(' ')[0] as string));
+  }
+  const unknown = art.scene('no_such_plate', [], { inverted: false, closeness: 0 });
+  assertWellFormed(unknown, 'unknown plate');
+  assert.equal(viewBox(unknown), '0 0 1000 600');
+});
+
+test('drawing a plate takes under 40 ms', () => {
+  for (const id of PLATES.map((p) => p.id)) {
+    const entry = CATALOGUE.find((e) => e.id === id);
+    assert.ok(entry);
+    const figures = castAt(entry.people);
+    const mood = { inverted: true, closeness: 1 };
+    for (let i = 0; i < 4; i++) art.scene(id, figures, mood);
+    let best = Infinity;
+    for (let i = 0; i < 9; i++) {
+      const t0 = performance.now();
+      art.scene(id, figures, mood);
+      best = Math.min(best, performance.now() - t0);
+    }
+    assert.ok(best < 40, `${id} took ${best.toFixed(1)} ms at its darkest with ${figures.length} people`);
+  }
+});
+
+test('portraits: a card for anybody, well-formed, within limits, the same twice', () => {
+  const looks: Look[] = [{}, ...CAST.map((c) => c.look), { skin: 'violet', ground: 'red', medium: 'colour', dress: 'cassock', prop: 'candle', hair: 'long' }, { nonsense: 'value', hair: 'purple' }];
+  for (const look of looks) {
+    const svg = art.portrait('somebody', look);
+    assertWellFormed(svg, JSON.stringify(look));
+    assert.equal(viewBox(svg), '0 0 300 400');
+    assert.ok(svg.length < 150 * 1024, `${JSON.stringify(look)}: ${Math.round(svg.length / 1024)} KB`);
+    assert.ok(penDowns(svg) <= 1700, `${JSON.stringify(look)}: ${penDowns(svg)} strokes`);
+    assert.equal(art.portrait('somebody', look), svg);
+    assert.equal(art.hasPortrait('somebody', look), true);
+    assert.ok(!svg.includes('<image'));
+  }
+  // Values the vocabulary does not know are ignored.
+  assert.equal(art.portrait('somebody', { nonsense: 'value', hair: 'purple' }), art.portrait('somebody', {}));
+  // The person is the id: two people with the same look are not the same face.
+  assert.notEqual(art.portrait('franz', {}), art.portrait('willem', {}));
+});
+
+test('every value of every look key draws a head, and a different one from the default', () => {
+  const base = art.portrait('sample', {});
+  for (const [key, values] of Object.entries(LOOK_VOCABULARY)) {
+    const seen = new Map<string, string>();
+    for (const value of values) {
+      const svg = art.portrait('sample', { [key]: value });
+      assertWellFormed(svg, `${key}=${value}`);
+      assert.ok(svg.length < 150 * 1024, `${key}=${value}: ${Math.round(svg.length / 1024)} KB`);
+      assert.ok(penDowns(svg) <= 1700, `${key}=${value}: ${penDowns(svg)} strokes`);
+      if (value === LOOK_DEFAULTS[key]) assert.equal(svg, base, `${key}=${value} is the default`);
+      else assert.notEqual(svg, base, `${key}=${value} draws nothing of its own`);
+      for (const [other, drawn] of seen) assert.notEqual(svg, drawn, `${key}=${value} is the same drawing as ${key}=${other}`);
+      seen.set(value, svg);
+    }
+  }
+});
+
+test('every value of every look key draws a standing figure, and a different one from the default', () => {
+  const figure = (look: Look, pose?: string): string => {
+    const pen = new Pen('figure-test');
+    drawFigure(pen, { x: 200, y: 380, scale: 300, character: 'sample', look, pose });
+    return pen.svg(400, 400);
+  };
+  const base = figure({}, 'standing');
+  // Medium and turn show in a figure; skin, age and the rest show at least in the head or the hair.
+  for (const [key, values] of Object.entries(LOOK_VOCABULARY)) {
+    for (const value of values) {
+      const svg = figure({ [key]: value }, key === 'pose' ? undefined : 'standing');
+      assertWellFormed(svg, `figure ${key}=${value}`);
+      if (key === 'pose' ? value !== 'standing' : value !== FIGURE_DEFAULTS[key]) assert.notEqual(svg, base, `figure: ${key}=${value} draws nothing of its own`);
+    }
+  }
+});
+
+/** What figure.ts draws for a key the look does not give (a figure is three-quarter turned unless told otherwise). */
+const FIGURE_DEFAULTS: Readonly<Record<string, string>> = { ...LOOK_DEFAULTS, turn: 'three_quarter' };
+
+test('K. has no face', () => {
+  const k = art.portrait('k', { hair: 'cropped', dress: 'suit' });
+  assertWellFormed(k, 'k');
+  // The same look on anybody else has eyes, a nose and a mouth: many more strokes of the bold pen.
+  const other = art.portrait('not_k', { hair: 'cropped', dress: 'suit' });
+  assert.notEqual(k, other);
+});
+
+test('the cover and the marks', () => {
+  const cover = art.cover();
+  assertWellFormed(cover, 'cover');
+  assert.equal(viewBox(cover), '0 0 480 880');
+  assert.ok(cover.length < 150 * 1024);
+  assert.equal(art.cover(), cover);
+  const marks = ['bank', 'lodging', 'attic'].map((g) => art.emblem(g));
+  marks.forEach((svg, i) => {
+    assertWellFormed(svg, 'emblem ' + i);
+    assert.equal(viewBox(svg), '0 0 100 100');
+    assert.ok(svg.length < 8 * 1024);
+  });
+  assert.equal(new Set(marks).size, 3, 'three different marks');
+  assert.equal(art.emblem('bank'), marks[0]);
+});
+
+test('with the owner\'s drawings, those are the portraits and the cover', () => {
+  const url = 'data:image/jpeg;base64,AAAA';
+  const withDrawings = createArt({ huld: url, k_figure: url + 'BBBB' });
+  const huld = withDrawings.portrait('huld', { hair: 'bald' });
+  assertWellFormed(huld, 'drawn portrait');
+  assert.equal(viewBox(huld), '0 0 300 400');
+  assert.ok(huld.includes(`<image href="${url}"`) && huld.includes('preserveAspectRatio="xMidYMid slice"'));
+  assert.equal(withDrawings.hasPortrait('huld', {}), true);
+  // Anybody without a drawing is still drawn by code.
+  assert.equal(withDrawings.portrait('franz', { hair: 'cropped' }), art.portrait('franz', { hair: 'cropped' }));
+  const cover = withDrawings.cover();
+  assertWellFormed(cover, 'drawn cover');
+  assert.equal(viewBox(cover), '0 0 480 880');
+  assert.ok(cover.includes(url + 'BBBB'));
+  assert.ok(!art.cover().includes('<image'));
+  // The drawings do not change the plates or the anchors.
+  assert.deepEqual(withDrawings.sceneAnchors(), art.sceneAnchors());
+});

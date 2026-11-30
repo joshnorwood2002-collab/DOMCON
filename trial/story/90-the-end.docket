@@ -1,80 +1,438 @@
-// STAND-IN for the chapter "the_end". The real chapter replaces this whole file.
+// Chapter 9, The End, and every ending.
+//
+// the_end.begin decides which last evening this K. has (NARRATIVE.md, section
+// 5, in the order given there). Not Fetched and Like a Dog begin in the same
+// room and the same chair: the player sits down to wait without being told
+// which of the two it is. The other three are short and each has one plate.
+//
+// Nothing here costs Standing or Breath without first testing that there is
+// some to spare: neither the Deputy Director nor a faint belongs on this night.
 
-LOCATION the_end.standin "A place still to be written"
+// ---------------------------------------------------------------- places
+
+LOCATION the_end.room "His room"
   ART bedroom_night
-  ABOUT: Nothing is here yet.
-  SPOT chair "Nothing yet" -> the_end.standin_look
+  ABOUT: The eve of his thirty-first birthday, towards nine. The lamp is lit, and a chair has been moved near the door.
+  ENTER -> the_end.arrival IF the_end_saw_window and the_end_saw_desk and !the_end_nobody
+  SPOT chair "Sit down again by the door" -> the_end.chair
+  SPOT window "The window" -> the_end.window ONCE
+  SPOT desk "The desk" -> the_end.desk ONCE
+  SPOT door "The door" -> the_end.door
+  SPOT by_door "A gentleman in a frock coat" AS gentleman -> the_end.street IF the_end_fetched
+  SPOT middle "The other gentleman" AS second_gentleman -> the_end.street IF the_end_fetched
+
+LOCATION the_end.square "An empty square"
+  ART square
+  ABOUT: Nobody is about. A short flight of steps comes up out of a lane that lies lower.
+  SPOT steps "The steps up from the lane" -> the_end.figure
+  SPOT middle "The gentleman on his left" AS gentleman -> the_end.figure
+
+LOCATION the_end.bridge "The bridge"
+  ART bridge
+  ABOUT: Moonlight. The river parts round an island of trees and closes again below it.
+  SPOT island "The island" -> the_end.policeman
+  SPOT middle "The gentleman on his right" AS second_gentleman -> the_end.policeman
+  SPOT far_end "A policeman" AS policeman -> the_end.policeman IF the_end_past_island
+
+LOCATION the_end.quarry "The quarry"
+  ART quarry
+  ABOUT: Small, and no longer worked. Beside it stands a house that is still a town house.
+  SPOT window "The top floor of the house" -> the_end.last
+  SPOT left "A gentleman" AS gentleman -> the_end.last
+  SPOT right "The other gentleman" AS second_gentleman -> the_end.last
+
+LOCATION the_end.maids_room "The maid's room"
+  ART maids_room
+  ABOUT: Behind the advocate's kitchen. A narrow bed, a niche with a candle, no window.
+  SPOT niche "The niche" -> the_end.client
+  SPOT on_bed "Block" AS block -> the_end.client IF !betrayed_block
+
+LOCATION the_end.office "His desk at the bank"
+  ART office
+  ABOUT: Spring. The window is open on the square.
+  SPOT drawer "The second drawer" -> the_end.acquitted
+
+LOCATION the_end.calendar "The thirteenth leaf"
+  ART calendar
+  ABOUT: A calendar printed for twelve months, and one leaf more.
+  SPOT leaf "The leaf" -> the_end.attend
+
+// ---------------------------------------------------------------- which evening
 
 NODE the_end.begin
   > chapter the_end
-  > move the_end.standin
-  NARRATOR: (The chapter "the_end" is still to be written.)
-  IF shouted_at_watchers
-    NARRATOR: (stand-in: shouted_at_watchers is set)
-  IF asked_burstner_work
-    NARRATOR: (stand-in: asked_burstner_work is set)
-  IF kissed_burstner
-    NARRATOR: (stand-in: kissed_burstner is set)
-  IF asked_wife_about_her
-    NARRATOR: (stand-in: asked_wife_about_her is set)
-  IF friend_done
-    NARRATOR: (stand-in: friend_done is set)
-  IF opened_burstner_door
-    NARRATOR: (stand-in: opened_burstner_door is set)
-  IF visited_mother
-    NARRATOR: (stand-in: visited_mother is set)
-  IF lost_client_list
-    NARRATOR: (stand-in: lost_client_list is set)
-  IF lost_signature
-    NARRATOR: (stand-in: lost_signature is set)
-  IF lost_private_office
-    NARRATOR: (stand-in: lost_private_office is set)
-  IF offered_self
-    NARRATOR: (stand-in: offered_self is set)
-  IF said_only_a_dog
-    NARRATOR: (stand-in: said_only_a_dog is set)
-  IF bought_landscapes
-    NARRATOR: (stand-in: bought_landscapes is set)
-  IF applied_actual_acquittal
-    NARRATOR: (stand-in: applied_actual_acquittal is set)
-  IF chose_apparent
-    NARRATOR: (stand-in: chose_apparent is set)
-  IF chose_protraction
-    NARRATOR: (stand-in: chose_protraction is set)
-  IF refused_both
-    NARRATOR: (stand-in: refused_both is set)
-  IF dismissed_huld
-    NARRATOR: (stand-in: dismissed_huld is set)
-  IF kept_huld
-    NARRATOR: (stand-in: kept_huld is set)
-  IF knelt
-    NARRATOR: (stand-in: knelt is set)
-  IF defended_block
-    NARRATOR: (stand-in: defended_block is set)
-  IF betrayed_block
-    NARRATOR: (stand-in: betrayed_block is set)
-  IF walked_on
-    NARRATOR: (stand-in: walked_on is set)
-  IF reading_deceived
-    NARRATOR: (stand-in: reading_deceived is set)
-  IF reading_duty
-    NARRATOR: (stand-in: reading_duty is set)
-  IF reading_keeper_deceived
-    NARRATOR: (stand-in: reading_keeper_deceived is set)
-  IF reading_only_for_him
-    NARRATOR: (stand-in: reading_only_for_him is set)
-  IF reading_necessary
-    NARRATOR: (stand-in: reading_necessary is set)
   IF dismissed_huld and !chose_apparent and !chose_protraction and idea(door_only_for_me) and the_life > the_case
-    END not_fetched
-  IF kept_huld and knelt
-    END advocates_client
-  IF chose_apparent and rounds >= 3
-    END apparent_acquittal
-  IF chose_protraction and attended >= 3
-    END protraction
+    > set the_end_nobody
+  ELIF kept_huld and knelt
+    -> the_end.client
+  ELIF chose_apparent and rounds >= 3
+    -> the_end.acquitted
+  ELIF chose_protraction and attended >= 3
+    -> the_end.protracted
+  > move the_end.room
+  NARRATOR: On the eve of his thirty-first birthday, towards nine, when the street went quiet, K. sat on the chair nearest the door of his room. He had put on black. Nobody had told him to.
+  NARRATOR: He was working his fingers into a pair of new gloves, one at a time, like a man who has dressed too early for his own guests.
+  APPOINTMENT [3]: Eight minutes to nine. You were given no day and no hour, and you are dressed and seated. This once you cannot be late.
+  EXIT
+
+// ---------------------------------------------------------------- the room (Not Fetched and Like a Dog)
+
+NODE the_end.window
+  > set the_end_saw_window
+  WINDOW: Opposite, the windows are dark but for one. Two small children behind the bars of a cot, reaching for each other. They are not looking this way.
+  IF shouted_at_watchers
+    NARRATOR: A year ago he had shouted across at the people there to go away. They had taken their time, but they had gone.
+  ELSE
+    NARRATOR: For a year somebody over there had always been looking. This evening he would have been glad of any of them.
+  EXIT
+
+NODE the_end.desk
+  > set the_end_saw_desk
+  IF inked >= 3
+    NARRATOR: By his reckoning less than an eighth of the Submission remained to be written.
+  ELIF inked >= 1
+    NARRATOR: The Submission was begun. Most of his life remained to be accounted for.
+  ELSE
+    NARRATOR: The Submission consisted, so far, of its heading.
+  IF applied_actual_acquittal
+    NARRATOR: His application for actual acquittal had not been answered. Strictly, then, it had not been refused.
+  IF visited_mother
+    NARRATOR: His mother's birthday letter had come a day early, dictated to a neighbour. She was glad her son the director had found the time.
+  NARRATOR: In the drawer was the month's rent, due in the morning whatever else was.
+  CHOICE
+    * [Count out the rent and leave it for Frau Grubach.]
+      NARRATOR: He counted it twice, put it in an envelope and wrote her name on it.
+      > add regard 1
+    * [Leave the desk as it is.]
+      NARRATOR: He straightened the pen.
+  EXIT
+
+NODE the_end.door
+  NARRATOR: The door of his room was not locked. He could not remember that anybody had ever told him to stay behind it.
+  CHOICE
+    * [Leave it shut.]
+    * [Open it and look down the stair. The house will see you.] DOOR
+      DOORKEEPER: Not now. Nobody has forbidden you the landing. Nobody has invited you onto it either.
+      NARRATOR: The landing was empty. Across the hall Frau Grubach's door opened a hand's width, took in the black coat and the gloves, and shut.
+      IF standing > 1
+        > hurt standing 1
+      FILE: The accused went as far as the landing and returned of his own accord.
+  -> the_end.chair
+
+NODE the_end.chair
+  IF !the_end_nobody
+    -> the_end.arrival
+  NARRATOR: He sat down facing the door, his hat on his knee. Nine struck from two churches, not quite together. On the stair nothing moved.
+  > sound clock
+  DOORKEEPER: Nobody has said that they are coming. Nobody has said that they are not. Wait a little.
+  CHOICE
+    * [Go to bed. They have the address.] TAG haste
+      NARRATOR: He hung the black coat over the chair, facing the door, to keep his place. He slept well. In the morning he was thirty-one.
+      -> the_end.next_evening
+    * [Wait.]
+      NARRATOR: Ten. Downstairs the house door was locked for the night. Anybody who came now would have to ring, and Frau Grubach would have to get up for him.
+  CHOICE
+    * [Wait again.]
+      NARRATOR: Eleven. Somebody did come up the stair, slowly, stopped one floor below, and found his key.
+    * [Take the gloves off.]
+      NARRATOR: A few minutes later he put them on again. One could not be found half ready.
+  NARRATOR: At midnight he was thirty-one. He was dressed for it. Nobody rang.
+  -> the_end.next_evening
+
+NODE the_end.next_evening
+  NARRATOR: The next evening he sat there again, in black, with his gloves on, facing the door. It was his door. Nobody else could have been kept waiting at it.
+  FILE: The accused held himself in readiness.
+  END not_fetched
+
+// ---------------------------------------------------------------- Like a Dog: the gentlemen
+
+NODE the_end.arrival
+  > set the_end_fetched
+  NARRATOR: Feet on the stair, two pairs, in step. On the landing each tried to give the other the door, and it was some time before either came in.
+  NARRATOR: Two gentlemen in frock coats, pale and fat, like actors kept on for small parts, in top hats that sat as if screwed on. K. stood up.
+  IF reading_only_for_him
+    NARRATOR: The door had not been locked. It had not been locked, K. noted, on any evening of the year.
+  ELIF reading_deceived
+    NARRATOR: K. looked from one to the other for the one who had deceived him. Neither had the face for it.
+  ELIF reading_duty
+    NARRATOR: They were doing their duty, K. granted. They looked like men who had never done anything else.
+  ELIF reading_keeper_deceived
+    NARRATOR: It struck K. that they knew less about their errand than he did, and that it did not hamper them.
+  ELIF reading_necessary
+    NARRATOR: Whether he was the right man was not a question they had brought with them. They had come; that was enough.
+  IF chose_protraction
+    NARRATOR: He had let some weeks go by without reporting to the magistrate. Nobody had mentioned it. Somebody had counted.
+  ELIF chose_apparent
+    NARRATOR: The painter's paper had still wanted two signatures. For a moment K. took these for the two judges, come to sign.
+  ELIF refused_both
+    NARRATOR: He had told the painter that both methods came to the same thing. Here, in frock coats, was presumably the thing.
+  PROCURIST [4]: Frock coats, and hats they cannot get off. They have sent you two supernumeraries. Ask who engages them.
+  CHOICE
+    * CHECK procurist 5 "You have been sent to the senior clerk of a bank. By whom?" TAG rank
+      MOD -2 IF the_end_fetched "They come from the Court"
+      MOD -1 IF lost_signature "His letters are signed for him now"
+      MOD -1 IF lost_private_office "He no longer has an office to be found in"
+      PASS
+        NARRATOR: The one on the left bowed, took a card from his waistcoat, compared it with K., and put it away. It had been the right card. He did not say whose.
+        FILE: The accused asked for the officials' authority. It was in order.
+      FAIL
+        NARRATOR: They took it for the signal. One held the door; the other took K.'s hat from its hook and set it on his head for him, straight, as one does for a child or a superior.
+        FILE: The accused was assisted with his hat.
+    * "Which theatre are you playing at?"
+      GENTLEMAN: Theatre?
+      NARRATOR: He turned to the other, who worked his mouth like a man asked for a word in a language he was never taught.
+      FILE: The accused asked at which theatre the officials were engaged. They were not engaged at one.
+    * [Take your hat and go with them.] TAG as_required IF !innocence_inked
+      NARRATOR: He was at the door before they could ask. It left them nothing to do, which they made up for on the stairs.
+      FILE: The accused came when fetched.
+  -> the_end.street
+
+NODE the_end.street
+  > move the_end.square
+  NARRATOR: On the stairs they wanted his arms. Not before the street, K. said; he was not ill. Outside they took them, in a hold he had never met: a shoulder behind each of his, an arm laid along each of his to the wrist, both hands gripped from below.
+  NARRATOR: At the edge of an empty square K. meant to go no further.
+  ROLL twenty_hands 5 "Stop them at the square"
+    PASS
+      NARRATOR: He had already stopped, and with him, necessarily, the other two. They tried what could be done by leaning. It was not much.
+    FAIL
+      NARRATOR: What his hands had already done was to close on the gentlemen's hands, hard, like a man afraid of being let go. They stopped out of kindness.
+  PLEA [4]: An empty square carries a voice. Tell the gentlemen you go no further, give three grounds, and reserve the fourth for a higher instance.
+  -> the_end.figure
+
+NODE the_end.figure
+  NARRATOR: Then somebody came up the steps out of the lane: a young woman, alone, walking quickly. It might have been Fräulein Bürstner.
+  IF asked_burstner_work
+    NARRATOR: She walked like somebody coming late from an office, tired in the shoulders. K. knew she would be tired because once he had asked.
+  ELIF kissed_burstner
+    NARRATOR: He could not be sure. He had been much nearer to her than this, once, and had learned nothing by it that would tell him her walk.
+  ELIF opened_burstner_door
+    NARRATOR: He could not be sure. He knew the inside of her room, with its two beds, better than her walk.
+  ELSE
+    NARRATOR: He could not be sure. They had lived a year on one landing, and what he knew of her was mostly her door.
+  INTERCESSOR [3]: A lady, alone, crossing a square. Two gentlemen would have to explain themselves in front of a lady. Call her over.
+  CHOICE
+    * CHECK ledger 5 [Make certain whether it is she.]
+      MOD +1 IF asked_burstner_work "He once asked her about herself, and listened"
+      MOD -1 IF friend_done "Her friend has spoken for her since, and he has not seen her close to"
+      PASS
+        NARRATOR: The height agreed, and the way of carrying the handbag. The hat did not; but a year was long enough for a hat.
+        LEDGER: Two items agree and one does not. The account cannot be closed this evening. Carry it forward.
+        FILE: The accused believed he recognised a tenant of the same house. The identification was not completed.
+      FAIL
+        NARRATOR: He was certain at once, and of the wrong thing: that she had seen him and would turn. She did not turn. Whoever she was, she had her own way home.
+        FILE: The accused was not recognised.
+    * "Fräulein Bürstner!"
+      NARRATOR: The figure neither turned nor hurried. The gentlemen looked at K. as at a man who has spoken aloud in a reading room.
+      > add use 1
+      FILE: The accused called out a name. Nobody answered to it.
+    * [Stand still until she has passed. She need not see this.]
+      NARRATOR: The gentlemen had to stand too, and the three of them waited like men letting a lady by. She went by.
+      > add regard 1
+      FILE: The accused gave way to a passer-by.
+    * [Walk on behind her while she is in sight.]
+      NARRATOR: The gentlemen came gladly. He did not want to catch her up, only to keep in front of him what she reminded him of. At the corner she turned off, and he let her.
+      FILE: The accused followed a passer-by to the corner.
+  -> the_end.crossing
+
+NODE the_end.crossing
+  > move the_end.bridge
+  NARRATOR: After that he walked in step with them. What was left to him, he told himself, was to keep his head clear and his accounts in order to the last.
+  TWENTY_HANDS [5]: You have gone at the world with twenty hands, and not for a purpose you would put in writing. I report it. Nothing further is in hand.
+  NARRATOR: On the bridge the moon lay on the water. The river parted round a small island heaped with trees. He had lain on its benches on summer evenings with nothing to be ready for. He turned his head, and the gentlemen stopped at once, to oblige him.
+  CHOICE
+    * [Walk on without stopping.] TAG haste
+      NARRATOR: They had obliged so promptly that he was embarrassed before them, as before waiters.
+    * CHECK breakfast 3 [Stay at the railing and look at the island.]
+      PASS
+        NARRATOR: They let him look. For as long as he looked it was a summer evening, and nothing was wanted of him until morning.
+        BREAKFAST [3]: A bench, an evening, nothing asked of you till breakfast. It is still there. Start from that.
+        > heal breath 1
+      FAIL
+        NARRATOR: The gentlemen took it that he wished to sit. There was no bench on the bridge. They looked for one all the same, one of them under the railing, and both apologised with their hats.
+  > set the_end_past_island
+  -> the_end.policeman
+
+NODE the_end.policeman
+  NARRATOR: They went up through streets that climbed.
+  IF asked_wife_about_her
+    NARRATOR: Washing hung at a fifth-floor window. A woman in such a room had told him once that she wanted to be away and did not expect to be.
+  NARRATOR: A policeman with a bushy moustache, a hand on the hilt of his sabre, came towards the three of them as towards a thing that wanted looking into. The gentlemen halted. He seemed about to speak.
+  CHOICE
+    * [Pull the gentlemen on past him.]
+      NARRATOR: K. drew them on with all his strength, and they came. He looked back to see that the policeman was not following. He could not have said on whose behalf.
+      FILE: The accused did not apply to the police.
+      -> the_end.run
+    * [Call to the policeman. It will cost the gentlemen's good opinion.] DOOR IF !arithmetic_inked
+      -> the_end.called
+    * [Call to the policeman. It is the policeman who will pay for it.] DOOR IF arithmetic_inked
+      -> the_end.called
+
+NODE the_end.called
+  > set the_end_called
+  > add protest 1
+  DOORKEEPER: Not now. He is on his beat and you are in company. Tomorrow he might be asked.
+  K: Officer. These two men are taking me out of the city. They have shown me no paper.
+  NARRATOR: The policeman looked at K., at the frock coats, and for some time at the top hats. He touched two fingers to his cap, to the gentlemen, and stood out of the way.
+  POLICEMAN: Complaints are taken down at the station, sir. From eight in the morning.
+  FILE: The accused applied to a policeman. He was referred to the proper hours.
+  -> the_end.run
+
+NODE the_end.run
+  NARRATOR: Round the corner K. began to run.
+  ROLL stair 3 "Keep his feet uphill"
+    MOD +1 IF walked_on "He has kept walking before, when he was called"
+    MOD -1 IF seasick_inked "The open air does not agree with him now"
+    PASS
+      NARRATOR: The gentlemen had to run with him. For three streets it was he who was taking them somewhere.
+    FAIL
+      NARRATOR: At the second street his breath was gone. The gentlemen ran on with him between them, his feet meeting every third stone, and begged his pardon for the pace.
+      IF breath > 1
+        > hurt breath 1
+  -> the_end.outskirts
+
+// ---------------------------------------------------------------- Like a Dog: the quarry
+
+NODE the_end.outskirts
+  > move the_end.quarry
+  NARRATOR: They were quickly out of the city, which on that side went over into fields without a seam. A small quarry lay there, abandoned, beside a house that was still a town house. The moon lit everything alike.
+  IF bought_landscapes
+    NARRATOR: Beyond lay dark grass and two thin trees a long way apart. K. owned three pictures of the place and had not supposed that it existed.
+  NARRATOR: The gentlemen took off their top hats, which did come off, and wiped their foreheads. Then one of them took off K.'s coat, his waistcoat and at last his shirt, and folded each with the edges squared, as a tailor folds what is to be sent on.
+  IF the_end_called
+    NARRATOR: Both did it correctly and no more. Since the policeman there had been a coolness.
+  NARRATOR: Near the quarry wall a stone had come loose. They sat him on the ground there, leaned him against it, and settled his head on top.
+  ACCUSED [3]: There is a right way to lie against the stone. An usher had it from a clerk, who did not say what it is. The others have all managed.
+  CHOICE
+    * CHECK accused 5 [Find the position that is wanted.]
+      PASS
+        NARRATOR: K. moved a shoulder, then his head, and both gentlemen breathed out. One thanked him. It was the first thing all evening he had done to anybody's satisfaction.
+        FILE: The accused assisted the officials.
+        > add deference 1
+      FAIL
+        NARRATOR: Whatever he did with his shoulders looked like a man pretending. The gentlemen tried him three ways and then, each privately, a fourth. They settled, to judge by their faces, on the second best.
+        FILE: The accused could not be arranged.
+    * [Lie as they put you. It is their work.]
+      NARRATOR: They rearranged him twice all the same, like clerks squaring a pile of forms that is already square.
+      FILE: The accused was arranged.
+  -> the_end.last
+
+NODE the_end.last
+  NARRATOR: One of them now unbuttoned his frock coat, took out a long thin knife of the kind butchers have, and looked along it in the moonlight. Then the courtesies began. He passed it across K. to the other, who passed it back, each time with a small bow.
+  NARRATOR: K. knew what was being left open for him each time it went over: a last piece of the work, which he might do himself. He left it to them. He turned his head, the one thing still at his disposal.
+  IF offered_self
+    NARRATOR: He had once offered himself in two men's place, and been told that he was not to be touched while the proceedings lasted. He drew the conclusion.
+  > sound piano
+  NARRATOR: In the house beside the quarry four notes were played on a piano, and not gone on with. Then, on the top floor, a window flew open, both halves at once. Somebody, faint and thin at that height, leaned far out and held out both arms.
+  > sound window
+  WINDOW: Top storey, the last window. Somebody is leaning out with both arms, and has been since it opened. More cannot be said from here.
+  CHOICE
+    * "Is there still help?" IF regard > use
+      FILE: The accused asked whether there was still help. It was outside office hours.
+    * "Who is that, and what can he do for me?" IF use >= regard
+      FILE: The accused asked what the person at the window could do for him. The person was not identified.
+    * "Where is the judge I never saw?" IF protest > deference
+      FILE: The accused asked for the judge. No judge was required to be present.
+    * "Is something still required of me?" IF deference >= protest
+      FILE: The accused asked whether anything further was required of him. Nothing further was.
+    * "Was that window meant only for me?" IF door_inked
+      FILE: The accused asked for whom the window was meant. This could not be established.
+    * "Is it true, or only necessary?" IF necessary_inked and !door_inked
+      FILE: The accused asked whether it was true or only necessary. He was referred to his own submission.
+    * "Were there objections that were forgotten?" IF the_case > the_life
+      FILE: The accused asked whether an objection had been overlooked. His objections were all in the file.
+    * [Ask nothing.]
+      FILE: The accused had no questions.
+  NARRATOR: No answer came from the window, or from anywhere. The figure went on leaning out. K. raised his hands and spread all his fingers.
+  NARRATOR: The gentlemen bent over him together, cheek against cheek, like two clerks over one entry.
+  K: Like a dog.
+  NARRATOR: It was as if the shame were to outlive him.
+  IF said_only_a_dog
+    NIGHTSHIRT: You have said it before, to two clerks at a copying press, of a sound behind a door. Only a dog. Now it is said of you, and by you.
+  NIGHTSHIRT: You began this in bed, in a nightshirt, with an old woman watching from a window. There is a window again, and no shirt. I am still here.
+  FILE: The accused left a coat, a waistcoat and a shirt, folded, in good order. Nothing further was entered.
   END like_a_dog
 
-NODE the_end.standin_look
-  NARRATOR: (Nothing yet.)
-  EXIT
+// ---------------------------------------------------------------- The Advocate's Client
+
+NODE the_end.client
+  > move the_end.maids_room
+  NARRATOR: On the eve of his thirty-first birthday K. was in the maid's room behind the advocate's kitchen, which had no window. In the niche stood a candle, the ink, and one page the advocate had lent him.
+  NARRATOR: He knelt on the bed, the only way to get the page under the light, and followed the lines with a finger. He had been on this page since the morning. Nobody had told him to turn it.
+  IF betrayed_block
+    NARRATOR: The bed was his alone. In the autumn the advocate had learned of Block's five other lawyers, and soon after that Block was not there. The dent in the mattress was.
+  ELIF defended_block
+    NARRATOR: Block sat on the floor with a page of his own, and had moved the candle so that it did for both. K. had once spoken up for him. Neither mentioned it.
+  ELSE
+    NARRATOR: Block sat on the floor with a page of his own. There was a dent in the mattress, and it fitted either of them.
+  CHOICE
+    * [Read the line again.] TAG as_required IF !innocence_inked
+      NARRATOR: It was the same line, as far as he could tell. He took that for progress.
+    * [Listen for the advocate's bell.]
+      NARRATOR: It did not ring. It had rung on Tuesday, and when K. went in he had come at the wrong time.
+  NARRATOR: The door opened a hand's width. A shadow stood in it, holding the key, long enough to see that he was reading. He was reading. The door shut and the key turned.
+  FILE: The accused remained represented. It was noted that his case had not yet begun.
+  END advocates_client
+
+// ---------------------------------------------------------------- Apparent Acquittal
+
+NODE the_end.acquitted
+  > move the_end.office
+  NARRATOR: It was spring, and K. sat at his desk at the bank with the window open on the square. He was free. The painter had told him so in those words, and then at more length in others.
+  IF lost_private_office
+    NARRATOR: The desk stood now in a corner of the clerks' room. It was the same desk.
+  ELIF lost_client_list
+    NARRATOR: His clients were the Deputy Director's now, which left the mornings quiet.
+  NARRATOR: In the second drawer lay the affirmation of his innocence, in the painter's father's wording, with as many signatures as had been needed.
+  IF bought_landscapes
+    NARRATOR: In the drawer below it lay three heath landscapes, the same one.
+  CHOICE
+    * [Take the paper out and count the signatures.]
+      NARRATOR: There were as many as before. The file, the painter had said, went on travelling; it wanted only one judge to pick it up some afternoon and see that the charge was alive.
+    * [Get on with the morning's post.]
+      NARRATOR: He dealt with eleven letters before ten, which he had not done for a year.
+  > sound knock
+  NARRATOR: There was a knock. Behind the frosted glass of the door stood two figures of one height. They knocked again, without haste, like men paid by the day.
+  WINDOW: Two, behind the glass. They have been there some time. They have only now knocked.
+  FILE: The accused was released. The file remained in circulation.
+  END apparent_acquittal
+
+// ---------------------------------------------------------------- Protraction
+
+NODE the_end.protracted
+  > move the_end.calendar
+  NARRATOR: The year passed. On the eve of his thirty-first birthday nobody came for K., and he had not expected anybody. He was due at the magistrate's on Thursday.
+  NARRATOR: The calendar on the wall had been printed for twelve months. Behind the last leaf there was now another, on the same paper, with no month on it.
+  ACCUSED [4]: Regular attendance, small hearings, the case turning in its smallest circle. A painter had it from his father. It is therefore established.
+  -> the_end.attend
+
+NODE the_end.attend
+  CHOICE
+    * [Attend the magistrate.]
+      IF !the_end_first
+        NARRATOR: The magistrate asked whether he was a house-painter. K. said that he was the senior clerk of a large bank. It was written down.
+        > set the_end_first
+      ELIF !the_end_second
+        NARRATOR: The magistrate asked his name, his age and his address. Only the age had changed. It was written down.
+        > set the_end_second
+      ELIF !the_end_third
+        NARRATOR: K. was told that he had come an hour and five minutes late. No hour had been given. It was written down.
+        > set the_end_third
+      ELIF !the_end_fourth
+        NARRATOR: The magistrate turned back to the first page of his notebook and asked whether K. had anything to add. K. had not.
+        > set the_end_fourth
+      ELIF !the_end_fifth
+        NARRATOR: The magistrate was not there. K. sat out the usual time on the bench, his hat under it, and was put down as having attended.
+        > set the_end_fifth
+      ELSE
+        NARRATOR: The magistrate asked whether he recognised the proceedings. K. said that he attended them. Both answers were written down.
+        > unset the_end_first
+        > unset the_end_second
+        > unset the_end_third
+        > unset the_end_fourth
+        > unset the_end_fifth
+      FILE: The accused attended.
+      LOOP
+    * [Close the file.]
+      NARRATOR: K. closed the folder in which he kept the dates. It was not the file. The file was elsewhere, being kept at its lowest stage.
+      FILE: The accused was not convicted. The file was kept open.
+      END protraction

@@ -1,62 +1,521 @@
-// STAND-IN for the chapter "offices". The real chapter replaces this whole file.
+// Chapter 3. The Offices. The empty courtroom and its books; the usher's wife
+// and the student; the usher; then the attic corridor, where Breath is taught
+// by losing it. Sets court_scene and unsets it on the way down.
+//
+// Carried flags set here: saw_law_books, wife_ally, asked_wife_about_her,
+// struck_student, promised_usher, colleague_to_accused, seized_accused,
+// fainted_in_offices. Read here: renounced_hearings, clause_for_all, and the
+// inked paragraphs joke_inked, innocence_inked, organisation_inked.
 
-LOCATION offices.standin "A place still to be written"
+CHARACTER offices_guard "A guard"
+  ROLE: Of the offices
+  LOOK: build=tall age=middle hair=cropped face=moustache dress=uniform ground=red
+
+// ---------------------------------------------------------------- the places
+
+LOCATION offices.front_room "The usher's room"
   ART usher_room
-  ABOUT: Nothing is here yet.
-  SPOT clock "Nothing yet" -> offices.standin_look
+  ABOUT: The room before the hall: a washtub, a wall clock, and by the landing door a narrow wooden stair with a note pinned beside it.
+  ENTER -> offices.usher IF offices_read_note and offices_at_stair
+  SPOT note "The note beside the stair" -> offices.note
+  SPOT attic_stair "The narrow wooden stair" -> offices.stair
+  SPOT tub "The washtub" -> offices.tub ONCE
+  SPOT clock "The wall clock" -> offices.clock ONCE
+  SPOT door_landing "The landing" -> offices.usher
+
+LOCATION offices.courtroom "The hall, empty"
+  ART assembly_empty
+  ABOUT: Last Sunday's hall with nobody in it. A table on the platform, some books on the table, one window.
+  ENTER -> offices.berthold IF offices_wife_done
+  SPOT middle "The usher's wife" AS wife -> offices.wife
+  SPOT books "The books on the table" -> offices.books
+  SPOT table "The table's drawer" -> offices.table ONCE
+  SPOT step "The platform" -> offices.platform ONCE
+  SPOT window "The window" -> offices.window ONCE
+  SPOT door "The door to the front room" -> offices.leave
+
+LOCATION offices.corridor "The offices"
+  ART offices
+  ABOUT: A long passage under the roof. Benches down both sides, lattices instead of walls, rafters, washing, a hatch.
+  ENTER -> offices.lost IF offices_grey_done
+  SPOT middle "The tall grey man" AS accused_man -> offices.grey_man
+  SPOT bench_left "The hats under the bench" -> offices.hats ONCE
+  SPOT lattice "The lattice" -> offices.lattice ONCE
+  SPOT hatch "The hatch in the roof" -> offices.hatch ONCE
+  SPOT near "The usher" AS usher -> offices.usher_waits
+  SPOT far "The rest of the corridor" -> offices.lost
+
+// ---------------------------------------------------------------- no sitting today
 
 NODE offices.begin
   > chapter offices
-  > move offices.standin
+  > move offices.front_room
   > set court_scene
-  NARRATOR: (The chapter "offices" is still to be written.)
-  IF clause_for_all
-    NARRATOR: (stand-in: clause_for_all is set)
+  NARRATOR: All that week K. waited for a second summons, and none came. He concluded that he was expected at the same place on the same day, and on Sunday he climbed the five floors again, this time without asking anybody for a joiner.
+  > hurt breath 1
+  STAIR [2]: Five flights. You have paid for them before you have knocked.
   IF renounced_hearings
-    NARRATOR: (stand-in: renounced_hearings is set)
+    NIGHTSHIRT [2]: You told them they could keep their interrogations. Seven days later you are on their landing in your good coat, asking whether there is one.
+  ELSE
+    APPOINTMENT [2]: No day was named this time, and no hour. You have chosen both yourself, and can now be wrong about either.
+  > sound knock
+  NARRATOR: The young woman of the washtub opened at once, as if she had been standing behind the door with one hand already dried. The room behind her, bare a week ago, was fully furnished today: a bed, a cupboard, a sofa with a rug folded on it.
+  WASHERWOMAN: There is no sitting today.
+  NARRATOR: She pushed the door of the hall open to prove it. The hall was empty, and emptiness did not suit it: it looked smaller than a week ago and a good deal poorer. On the table on the platform lay some books.
   CHOICE
-    * [stand-in: saw_law_books] ONCE
-      > set saw_law_books
-      LOOP
-    * [stand-in: wife_ally] ONCE
-      > set wife_ally
-      LOOP
-    * [stand-in: asked_wife_about_her] ONCE
-      > set asked_wife_about_her
-      LOOP
-    * [stand-in: struck_student] ONCE
-      > set struck_student
-      LOOP
-    * [stand-in: promised_usher] ONCE
-      > set promised_usher
-      LOOP
-    * [stand-in: colleague_to_accused] ONCE
-      > set colleague_to_accused
-      LOOP
-    * [stand-in: seized_accused] ONCE
-      > set seized_accused
-      LOOP
-    * [stand-in: fainted_in_offices] ONCE
-      > set fainted_in_offices
-      LOOP
-    * [stand-in: add regard 1] ONCE
-      > add regard 1
-      LOOP
-    * [stand-in: add use 1] ONCE
-      > add use 1
-      LOOP
-    * [stand-in: hurt breath 2] ONCE
-      > hurt breath 2
-      LOOP
-    * [stand-in: go on]
-      > unset court_scene
-      -> interim.three
-
-NODE offices.standin_look
-  NARRATOR: (Nothing yet.)
+    * "I was not told. I ought to have been told." TAG rank
+      WASHERWOMAN: I am not the one who tells, sir. I am the one who lets in.
+    * "Then I have come for nothing."
+      WASHERWOMAN: Not for nothing. You can see the room. It is hardly ever seen like this.
+    * [Look past her at the books on the table.]
+      WASHERWOMAN: Those are the Magistrate's. He leaves them here from one Sunday to the next.
+  NARRATOR: She was the usher's wife, she said. She and her husband had the front room rent-free and had to clear it of everything whenever the Court sat. She mentioned it as other people mention that their flat faces north.
+  FILE: The accused presented himself for a sitting that was not being held.
+  > move offices.courtroom
   EXIT
 
+// ---------------------------------------------------------------- the hall
+
+NODE offices.wife
+  IF !offices_heard_offer
+    NARRATOR: She had been wiping the front bench with her apron, and stopped.
+    WIFE: It was I who made the disturbance last Sunday, at the back. I am sorry for it. Though they spoke badly of you afterwards, so perhaps you lost nothing by it.
+    WIFE: You want to improve things here; I could tell. I will help you. The Magistrate writes half the night after a sitting, and last Sunday's pages are about you. I carry in his lamp. And he has noticed me. He sent me these, by the student.
+    NARRATOR: She took a pair of silk stockings from her apron pocket, showed them, and put them back as one returns a voucher to its folder.
+    INTERCESSOR [2]: The usher's wife dusts the magistrate's table. That is nearer than you have come in a month. Be pleasant.
+    NARRATOR: K. judged that she was offering herself, and was as corrupt as everything else here; and, a moment later, that a woman taken away from the Magistrate's own lamp would be a kind of answer to him.
+    > set offices_heard_offer
+  ELSE
+    WIFE: Well? I meant what I said.
+  CHOICE
+    * "Then help me. What can you get from the Magistrate?" TAG helper
+      WIFE: Whatever he writes about you. I will read it before the ink is dry, and tell you.
+      IF offices_wife_cool
+        NARRATOR: She shook his hand on it, briefly, as on a sale, and went back to her bench.
+      ELSE
+        NARRATOR: She laid her hand on his. It was warm, and the creases of it were white with soda. He had fine eyes, she said; she was told that her own were good, but his were finer.
+      FILE: The accused accepted an offer of assistance from the wife of an usher.
+      > set wife_ally
+      > add debts 1
+      > offer help_through_women
+      > set offices_wife_done
+      EXIT
+    * "And you? What do you want out of it, for yourself?" ONCE
+      NARRATOR: Nobody had put that to her before. She looked round the hall for somewhere to keep the answer.
+      WIFE: To be away from here. That is all of it. Somebody takes me a little way, and then the Magistrate sends for me, and I am fetched back. So I do not expect it. I only say so because you ask.
+      > set asked_wife_about_her
+      > add regard 1
+      LOOP
+    * "I want no help that comes out of this Court."
+      WIFE: Then you will be the first who did not.
+      FILE: The accused declined an offer of assistance.
+      > add protest 1
+      > set offices_wife_done
+      EXIT
+    * [Look round the hall first.]
+      EXIT
+
+NODE offices.books
+  IF saw_law_books
+    NARRATOR: The books lay as he had left them. He had seen what was in them.
+    EXIT
+  NARRATOR: There were three of them, old, the covers worn through at the corners and held to the spines by threads. K. put out a hand. The usher's wife called across from the benches.
+  WIFE: Those may not be looked at. They are the Magistrate's.
+  LEDGER [3]: A court sits in this room and these are its books. In one of them is a paragraph with a number. The number is yours.
+  CHOICE
+    * [Open the top one all the same. The dust will cost a breath.] DOOR
+      DOORKEEPER: Not now. They are his. Nobody has said what happens to a man who reads them, and so nothing has been said.
+      NARRATOR: It fell open at a picture that was meant to be improper. A man and a woman sat on a sofa, and what the artist intended was plain enough; but he drew so badly that one saw only two people sitting bolt upright, prevented by a fault of perspective from so much as turning towards each other.
+      > set saw_law_books
+      FILE: The accused inspected a book belonging to the Examining Magistrate.
+      > hurt breath 1
+      CHOICE
+        * [Open the second as well. It will cost her good opinion.] DOOR
+          DOORKEEPER: Not now. You have seen one. One is already more than was offered.
+          NARRATOR: The second was a novel: The Torments Grete Had to Suffer from Her Husband Hans. K. read the title out to the empty benches.
+          K: So this is the Law as it is studied here. And the men who study it are to judge me.
+          NARRATOR: The usher's wife, who dusted them every week, went on wiping and did not look up. Under the novel lay the third, its cover stuck fast to the table.
+          > set offices_wife_cool
+          > add protest 1
+        * [Shut it. One is enough.]
+          NARRATOR: He shut it and laid it square on the one beneath, as he had found it, or nearly.
+    * [Leave them shut, as she says.] TAG as_required IF !innocence_inked
+      NARRATOR: He took his hand back. The books went on lying there, and whatever was in them went on applying to him unread.
+      FILE: The accused did not look at the books.
+    * [Leave them for now.]
+      NARRATOR: He left them. They would be there next Sunday.
+  EXIT
+
+NODE offices.table
+  NARRATOR: It was a kitchen table with one drawer. Last Sunday it had carried a notebook and two elbows.
+  CHOICE
+    * CHECK ledger 3 [Open the drawer and take stock of it.] FINAL
+      PASS
+        NARRATOR: A candle end, a pen-wiper, and a sheet ruled in two columns under last Sunday's date: forty-one strokes on the left, forty-three on the right. Nothing said what had been counted.
+        LEDGER: Forty-three and forty-one. Somebody in this building keeps books. Carry it forward.
+      FAIL
+        NARRATOR: The drawer stuck, then came out whole and delivered onto the platform a candle end, a pen-wiper and a single silk stocking with the shop's paper band still round it. K. put everything back in what he hoped was the order.
+        LEDGER: Stockings are sold by the pair. One is in the drawer. Carry forward the other.
+    * [Leave it shut.]
+      NARRATOR: He left it shut. A drawer was, after all, a private thing, even here.
+  EXIT
+
+NODE offices.platform
+  NARRATOR: From the platform the room could be seen whole: the benches, the aisle, the gallery where they had stooped with cushions on their heads.
+  PLEA [3]: The room is empty and so cannot interrupt. Begin with gentlemen, take one long sentence about corruption all the way to its full stop, and hear how it sounds on arrival.
+  CHOICE
+    * [Address the empty benches.] TAG oration
+      NARRATOR: It was a good speech, and the better for the absence of the public: nobody laughed, nobody coughed, no hand took his collar. When he had finished, the usher's wife clapped twice and went back to her bench.
+      FILE: The accused addressed the courtroom. No sitting was in progress.
+      > set offices_orated
+    * [Step down.]
+      NARRATOR: He stepped down. A platform one hand high, he noted, and it had seemed like a stage.
+  EXIT
+
+NODE offices.window
+  NARRATOR: The one window gave on a yard with washing in it. K. tried the catch, out of habit. It had been painted over in the colour of the frame, by somebody thorough.
+  EXIT
+
+NODE offices.leave
+  NARRATOR: The door to the front room stood open, as she had left it.
+  CHOICE
+    * [Go. There is no sitting, and it is Sunday.] TAG haste
+      APPOINTMENT [2]: A quarter past ten. If you leave now the whole of the day is still on the credit side.
+      NARRATOR: In the doorway he had to stand aside for a short young man with a thin reddish beard, who looked him over as one looks over somebody else's umbrella and went in. K. was not yet at the landing when the young man came out again with the usher's wife over one arm, like a coat, and carried her up a narrow wooden stair K. had not noticed before. She waved. Beside the stair a note was pinned.
+      > set offices_left_early
+      > move offices.front_room
+      EXIT
+    * [Stay a little.]
+      EXIT
+
+// ---------------------------------------------------------------- the student
+
+NODE offices.berthold
+  IF !joke_inked
+    WINDOW: In the doorway behind you stands a small young man with his fingers in his beard. He has been there since the stockings.
+  > set offices_window_spoke
+  NARRATOR: K. turned. The young man had bandy legs and a short, thin, reddish beard, which he combed with his fingers to give them employment. He crooked one of them at the woman.
+  WIFE: That is Berthold, the student. I must go to him. He will be somebody one day, they say. I shall come straight back.
+  NARRATOR: At the window the student took her by the wrist and kissed her on the neck, loudly, without taking his eyes off K.
+  CHOICE
+    * CHECK procurist 3 "Young man. I am the senior clerk of a bank, and I am waiting." TAG rank
+      MOD -2 IF court_scene "Rank is being tried on the Court"
+      MOD -1 IF offices_orated "He has made one speech in this room already"
+      PASS
+        NARRATOR: The student took his fingers out of his beard and very nearly stood straight. It lasted as long as it takes a man to remember where he is.
+        BERTHOLD: Then wait outside. I told the Magistrate you should have been kept in your room between sittings. He is lenient past all understanding.
+      FAIL
+        BERTHOLD: A senior clerk. The notebook has you as a house-painter. I can have it corrected; it goes up for countersignature and takes some months. Until then you will be good enough to be both.
+        > hurt standing 1
+    * "She was speaking to me."
+      BERTHOLD: She was. If you are impatient you may go. You might have gone when I came in, and nobody would have missed you.
+    * [Walk up and down, and let it be heard.]
+      NARRATOR: K. walked up and down and brought his heels down hard. The student complained to her, not quietly, that accused persons ought not to be left to run about loose.
+  NARRATOR: Then the student put one arm round her, lifted her off the floor with a strength nobody would have looked for in him, and made for the door with his back bent.
+  BERTHOLD: The Magistrate has sent for her.
+  ROLL twenty_hands 3 "Lay hands on him"
+    PASS
+      TWENTY_HANDS: You have him by the collar. That is done. Now decide what the hand is for.
+      > set struck_student
+      FILE: The accused laid hands on a student of the Law.
+      CHOICE
+        * [Shove him off her, towards the door.]
+          NARRATOR: The student stumbled, kept his hold on her, and snapped at K.'s hand with his teeth, like something kept in a yard.
+        * [Take the hand away.]
+          NARRATOR: K. took it away and looked at it. The student put his collar straight with his chin.
+    FAIL
+      NARRATOR: K. found that he had stepped aside, and that the hand which should have been at the student's collar was holding the door open for him. The student thanked him with a nod.
+      FILE: The accused held the door.
+  WIFE: It is no use. The Magistrate has sent for me. You must not free me, whatever you do: it would be my ruin.
+  NARRATOR: She said it from the student's arm, and stroked his face while she said it. K. followed them slowly. It was the first plain defeat he had had from these people, and he had had it from the smallest of them.
+  NARRATOR: Outside the front room a narrow wooden stair went up. The student was already carrying her round its turn, more slowly now, and groaning. Beside the stair a note was pinned.
+  > move offices.front_room
+  EXIT
+
+// ---------------------------------------------------------------- the foot of the stair
+
+NODE offices.note
+  NARRATOR: It was in a child's unpractised hand, in large letters that leaned on one another: Way up to the Court offices.
+  STAIR [2]: Fifth floor, and the stair continues though the house does not. That will be it.
+  NARRATOR: So the offices were in the attic of a tenement, where the tenants put what they could no longer use. K. found that he was pleased.
+  > set offices_read_note
+  EXIT
+
+NODE offices.stair
+  NARRATOR: The stair was hardly wider than his shoulders, unpainted, and turned out of sight after eight steps.
+  PROCURIST [3]: You have an anteroom and a window on the square. They are housed with other people's broken chairs. Recall it when one of them next keeps you standing.
+  > set offices_at_stair
+  CHOICE
+    * [Go up. Nobody has summoned you there, and it will cost a breath.] DOOR
+      DOORKEEPER: Not now. The note says where the stair goes. It does not say for whom.
+      NARRATOR: He went up fast, as one does a thing one has not been asked to do. Eight steps, the turn, eight more, and at the top a door with no handle on his side. He was still feeling for one when feet came up behind him.
+      > hurt breath 1
+      > set offices_tried_stair
+      -> offices.usher
+    * [Not yet.]
+      NARRATOR: He stayed at the foot of it with one hand on the rail.
+      EXIT
+
+NODE offices.tub
+  NARRATOR: The tub stood where it had stood last Sunday, full of children's clothes in grey water. So she had been washing when he knocked.
+  BREAKFAST [3]: Somebody here washes and cooks and is behind with both. It is a household. Households can be dealt with.
+  EXIT
+
+NODE offices.clock
+  NARRATOR: The wall clock said twenty to eleven. It was the only thing in the building that had so far told him an hour.
+  NIGHTSHIRT [3]: It said ten when you came in last Sunday, and a roomful of men looked from it to you. It keeps good time. That was never the difficulty.
+  EXIT
+
+NODE offices.usher
+  IF offices_tried_stair
+    NARRATOR: A man had come up the stair after him and stopped two steps below, looking past K. at the door.
+  ELSE
+    NARRATOR: A man came up from the landing, looked into the front room, then into the hall, and then at K.
+  NARRATOR: He wore an ordinary jacket, but two of its buttons were gilt, off some old officer's tunic, and they seemed to be the whole of the uniform.
+  IF organisation_inked
+    FILE: The accused made the acquaintance of an usher of the Court.
+  IF offices_left_early
+    USHER: You have not seen my wife? With a student, small, a red beard?
+  ELSE
+    USHER: You have not seen my wife? No. I can see from your face that you have.
+  USHER: They send me across the town with a message first, to be rid of me. I run. I am always back a minute too late. I dream of him: flat against the wall down there, beside the note, a little above the floor, arms out, fingers spread, those legs bent round in a ring.
+  USHER: I cannot touch him. It would cost me my place. But a man like you could give him a hiding. You are accused in any case.
+  INTERCESSOR [4]: An usher who owes you a thrashed student will open doors that have no handles. Promise. It costs a sentence.
+  CHOICE
+    * "Why should it cost an accused man less than it costs you?" ONCE
+      USHER: I do not say every case is lost. I should not say that. I say that we do not see them come back up these stairs to tell us how it went.
+      LOOP
+    * "Leave the student to me. I will see to him."
+      IF struck_student
+        NARRATOR: K. did not mention that he had already had the student by the collar that morning, or how that had ended.
+      USHER: I knew it. One is always hoping, and then on a Sunday a gentleman comes.
+      FILE: The accused undertook to chastise a student of the Law on an usher's behalf.
+      > set promised_usher
+      > add debts 1
+    * "That is between you, your wife and the Magistrate."
+      USHER: Yes. That is how it is always put.
+  IF offices_tried_stair
+    USHER: That door opens from inside. I have a message for them. Come in behind me, if you like, and see the offices. Nobody will take any notice of you.
+  ELSE
+    USHER: I have a message for the offices now. Come up, if you like, and see them. Nobody will take any notice of you.
+  -> offices.climb
+
+// ---------------------------------------------------------------- the attic
+
+NODE offices.climb
+  > move offices.corridor
+  > set offices_upstairs
+  > hurt breath 1
+  NARRATOR: The door at the top opened onto a long passage under the roof. Rough plank doors led off it; some compartments had no wall at all, only a lattice to the rafters, behind which officials sat writing or stood close to the bars and watched. Down both sides ran benches, and on the benches, their hats underneath, people were waiting.
+  NARRATOR: As the usher and K. came by they stood: not upright, but with bent backs and bent knees. They were dressed like K.'s own clients, in clothes that had been good, and they stood like beggars.
+  PROCURIST [3]: They rise when you come in. At last, a department that has been properly trained.
+  STAIR [2]: The air up here has been breathed already, and by officials.
+  EXIT
+
+NODE offices.usher_waits
+  USHER: I must take my message through to the far end. Look about you. I said nobody would take any notice.
+  NARRATOR: Every head on both benches was turned towards K.
+  ACCUSED [2]: Do not sit on the bench nearest the door. I cannot tell you why. The others are not sitting there.
+  EXIT
+
+NODE offices.hats
+  NARRATOR: Under the bench stood a row of hats, brims up, each exactly beneath its owner. They were good hats, three or four seasons old.
+  ACCUSED [1]: The hat goes under the bench. A man on the stairs had it from his landlord, whose case is the older. It is therefore established.
+  CHOICE
+    * [Take off your hat.]
+      NARRATOR: He took it off, did not know where to put it, and stood holding it in both hands; which, he saw too late, was how the rest of them held theirs when they stood.
+      > add deference 1
+    * [Keep it on.]
+      NARRATOR: He kept it on. It was the only hat in the corridor at the usual height.
+      > add protest 1
+  EXIT
+
+NODE offices.lattice
+  NARRATOR: Behind the lattice a clerk wrote at a sloping desk. A second stood with his face close to the bars and looked into the passage as people look into a shop.
+  IF offices_window_spoke or !joke_inked
+    WINDOW: Two officials behind the lattice. One watches the corridor and one writes. A moment ago they changed places.
+  > set offices_window_spoke
+  LEDGER [4]: One watches and one writes. Whatever is done in this corridor is done twice.
+  EXIT
+
+NODE offices.hatch
+  NARRATOR: Between two rafters there was a hatch, shut, with a pole leaning under it. Along the rafters the tenants' washing had been hung to dry, shirts and sheets, and the sun on the roof was at work on all of it.
+  BREAKFAST [3]: Warm, and it smells of other people's ironing. You have slept well in rooms like it. Simply breathe a little less often.
+  EXIT
+
+NODE offices.grey_man
+  IF offices_grey_done
+    NARRATOR: The grey man had sat down again with his hat on his knees. He kept his eyes on a door farther along, in case it should be that one.
+    EXIT
+  NARRATOR: A little way along stood a tall, thin man, almost grey, holding his hat in both hands. K. stopped in front of him.
+  IF clause_for_all
+    ACCUSED_MAN: They say you spoke for us, sir. Last Sunday, downstairs.
+    NARRATOR: K. could not recall having had anybody of this sort in mind.
+  K: What are you waiting for here?
+  NARRATOR: It was a plain question, and the man, who elsewhere no doubt gave orders, looked along the bench for somebody to answer it for him.
+  ACCUSED_MAN: I handed in some applications for evidence to be heard. A month ago. I am waiting for them to be dealt with.
+  CHOICE
+    * [Take him by the arm and have a proper answer.] TAG rank
+      NARRATOR: K. took him by the arm, quite lightly, as one steers a client towards a chair. The man cried out as if the two fingers had been a pair of hot irons.
+      > sound shriek
+      NARRATOR: A guard came at a short run, with a sabre whose scabbard, to judge by the colour, was aluminium. The usher said three words to him.
+      OFFICES_GUARD: He only screamed. Most of them are like that. They feel everything.
+      FILE: The accused took hold of another accused. A guard attended.
+      > set seized_accused
+      > hurt breath 1
+      > set offices_grey_done
+      EXIT
+    * CHECK nightshirt 5 "I am accused as well. You do not believe me?"
+      PASS
+        NARRATOR: The man looked at K.'s coat, then at his hat, then, for rather longer, at his mouth; and believed him.
+        ACCUSED_MAN: Then forgive me. One hears that a first application is acknowledged within the month, and that to ask after it counts as a second. I had it from a gentleman on that bench, who has gone. So I do not ask.
+      FAIL
+        ACCUSED_MAN: Certainly, sir. As you say.
+        NARRATOR: He said it as one agrees with an examiner. It came to K. that the man took him for a judge, come up to see how patiently they waited; and that perhaps the whole corridor had stood for that. He found he did not dislike it.
+      LOOP
+    * "Then we are colleagues. I will not keep you from your waiting."
+      NARRATOR: The man bowed and sat down on the edge of the bench, where he could rise again quickly. K. moved on a few steps, so that he should not have to.
+      FILE: The accused addressed another accused as a colleague.
+      > set colleague_to_accused
+      > add regard 1
+      > set offices_grey_done
+      EXIT
+    * [Walk on.]
+      > set offices_grey_done
+      EXIT
+
+NODE offices.lost
+  NARRATOR: K. had seen how they were housed, which was what he had come up for, and wanted to go. The usher was no longer beside him. He looked back for the door they had come in by, and there were a great many doors, all of the same planks.
+  APPOINTMENT [3]: Twelve minutes up here, and it has cost the morning. Go now. A matter one has left is a matter closed.
+  CHOICE
+    * CHECK stair 3 [Find the way back yourself.]
+      MOD -1 IF breath <= 2 "He is short of breath"
+      PASS
+        NARRATOR: Two turnings, the second to the right: he had counted them coming, without knowing it. The door was where he looked for it. He was six steps short of it when his knees let him know that they had been waiting for exactly that.
+        > set offices_knows_way
+      FAIL
+        NARRATOR: He took the second turning and came into a corridor like the first, with benches like the first, on which more people began to rise. He came back faster than he had gone. There was a great deal more of this than he had been shown.
+        > hurt breath 1
+    * "Usher! I wish to leave. Somebody will show me the way, at once."
+      NARRATOR: He had raised his voice. Along the benches they looked at their hats. Behind the lattices the pens stopped.
+      > hurt breath 1
+      > add protest 1
+    * [Wait where the usher left you.]
+      NARRATOR: He waited, as he would have advised a client to wait. One cannot breathe more slowly than one breathes. The warmth came down from the roof and settled on him like a second coat.
+      > add deference 1
+  NARRATOR: A door opened beside him. A girl came out, and behind her a man stopped in the doorway.
+  OFFICE_GIRL: What does the gentleman wish?
+  NARRATOR: K. meant to say that he wished to leave. He found instead that he was looking at the floor, which had begun to slope.
+  -> offices.chair
+
+NODE offices.chair
+  OFFICE_GIRL: You feel a little faint? It happens to nearly everybody the first time. The sun is on the roof all day, and they hang their washing up here; one cannot forbid the tenants everything. By the second or third visit you will hardly notice.
+  NARRATOR: She had fetched a chair and put it against the backs of his knees.
+  BREAKFAST [2]: A chair has been brought. Matters are being arranged. Sit, and see what else there is.
+  CHOICE
+    * [Ask only for the door, and go before it is worse.] TAG haste
+      NARRATOR: She took him by the elbow without argument; it was a preference she had met before. The man in the doorway called something after them, laughing, which K. did not wait to have explained.
+      FILE: The accused asked for the door and was shown it.
+      > set offices_left_in_haste
+      -> offices.door
+    * CHECK breakfast 3 [Sit down and wait for it to pass.]
+      PASS
+        NARRATOR: He sat with his hands on his knees and breathed as he did at his desk after a heavy lunch. It passed, or stepped back one pace.
+        > heal breath 1
+        > set offices_rested
+      FAIL
+        NARRATOR: He sat, and it did not pass. Behind the nearest lattice somebody was spelling a name aloud for somebody who wrote it down: a J, an O, an S. He did not hear the middle. It ended: and then only K., with a full stop.
+    * "I am not ill. I am an official myself and used to the air of offices."
+      OFFICE_GIRL: Yes. They say that as well.
+      NARRATOR: He said it standing, and sat down afterwards, since the chair was there.
+  NARRATOR: She took the pole and pushed open the hatch over his head. So much soot came down that she had to pull it nearly shut again and clean his shoulder with her handkerchief. A hand's width of sky was left.
+  > sound window
+  -> offices.information
+
+NODE offices.information
+  NARRATOR: The man in the doorway came forward. He was the one well-dressed person K. had seen in the building: a grey waistcoat that ended in two long points. He was laughing, and at K. in particular.
+  OFFICE_GIRL: This is the Information Officer. He gives the parties whatever information they need, and he has an answer to every question. We all put together for his suit, the accused too, because he is the first they see. Try him.
+  IF organisation_inked
+    FILE: The accused made the acquaintance of the Information Officer.
+  INFORMATION: One question. He will not manage two.
+  LEDGER [3]: One question, and an office that exists to answer it. Ask for the figure nobody has been able to give you.
+  CHOICE
+    * "When am I next required?" TAG as_required IF !innocence_inked
+      INFORMATION: On Sunday. There is a sitting every Sunday. Today's was held at nine, in your absence, which has been noted beside the fact that you came.
+      NARRATOR: K. said he had been told downstairs that there was no sitting. The Information Officer agreed that this was also correct.
+      FILE: The accused asked when he was next required and was informed.
+    * "How long have the men on those benches been waiting?"
+      INFORMATION: The tall grey one, thirty-one days. The longest on this corridor, four years and two months, though he goes home at night. There are corridors where they do not.
+    * "Is the air like this in all your offices?"
+      INFORMATION: No. This is considered a good corridor. In the registry it is such that the officials have stopped noticing it, and above the registry I have not been.
+    * [Ask what you are charged with. It will cost a breath.] DOOR IF breath > 2
+      DOORKEEPER: Not now. Nobody has forbidden the question. I only observe that the others ask him the time.
+      INFORMATION: That is not information. Information is what I am able to give. The charge is with the file, the file is in the registry, and the registry is open to the advocate of the accused on weekdays from eight until ten. Advocates are not admitted.
+      FILE: The accused asked to be told the charge. He was given the hours of the registry.
+      > hurt breath 1
+    * [You have not the breath for a question. Point at the door.] IF breath <= 2
+      NARRATOR: He had a question ready. He pointed along the corridor instead, and was understood at once.
+  -> offices.walk
+
+NODE offices.walk
+  OFFICE_GIRL: He cannot stay here. He is in the way of the traffic.
+  NARRATOR: K. looked for the traffic. Then each of them had a hand under one of his arms.
+  ROLL stair 5 "Reach the door on his own feet"
+    MOD +1 IF offices_rested "He sat until it passed"
+    MOD +1 IF offices_knows_way "He knows where the door is"
+    MOD -2 IF breath <= 2 "He is short of breath"
+    PASS
+      NARRATOR: K. thanked them, took back first one arm and then the other, and walked. He kept his eyes on a knot in the planks at the corridor's end and counted doors.
+      IF colleague_to_accused
+        NARRATOR: The grey man was on his feet again as K. passed. K. nodded to him, as to a colleague met in a corridor of the bank, and the nod was returned.
+      ELIF seized_accused
+        NARRATOR: The grey man drew his arm in against his coat as K. passed, though K. had both hands in his pockets.
+      -> offices.door
+    FAIL
+      NARRATOR: He meant to thank them and walk. But the corridor had begun to pitch like a ship in a heavy sea: water seemed to strike the plank walls, the benches rose and sank on either side, and the two who held him talked across him as people talk on deck. He heard that they spoke, and not what.
+      IF colleague_to_accused
+        NARRATOR: The grey man stood up to let them by. He saw K. hanging between two officials, and looked away, as one colleague does for another.
+      ELIF seized_accused
+        NARRATOR: The grey man watched K. carried past, and did not scream. He seemed, for the first time that morning, to feel that things were in order.
+      > hurt breath 6
+      -> offices.after_faint
+
 NODE offices.after_faint
+  > set fainted_in_offices
+  IF offices_upstairs
+    NARRATOR: He came to himself on the top step of the wooden stair, with the air of the staircase on his face. It was ordinary tenement air with cabbage in it, and it set him right at once. Behind him the door of the offices was being pushed shut from inside by somebody in a hurry.
+    NIGHTSHIRT [2]: You were carried. Both benches saw the soles of your shoes.
+  ELSE
+    NARRATOR: He came to himself on the landing, his back against the wall and his hat set down beside him by somebody tidy. He had not reached the offices at all. Somewhere above, a door was being shut.
+    NIGHTSHIRT [2]: You were carried, in a house where every door stands open. Count the children on the stairs. Each of them saw.
+  > offer seasickness_on_land
+  -> offices.down
+
+NODE offices.door
+  NARRATOR: The door to the stair was opened. The air of the staircase came in, ordinary tenement air with cabbage in it, and K. stood straight at once.
+  IF offices_left_in_haste
+    NARRATOR: The girl had gone white and was holding on to the frame.
+  ELSE
+    NARRATOR: The girl had gone white and was holding on to the frame. The Information Officer had stopped laughing and looked at the open doorway as at a drop.
+  OFFICE_GIRL: Please go down, and shut it after you. It is the air from the stairs. We cannot bear it.
+  LEDGER [3]: You are ill in their air and they are ill in yours. Enter it on both sides. It is the first item that has appeared on both.
+  CHOICE
+    * [Give her your arm back to the chair first. It will cost a breath.]
+      NARRATOR: He walked her the few steps back into the warmth and sat her on the chair that had been fetched for him. She said it had never been done that way round. Then he went out and shut the door himself.
+      > add regard 1
+      > hurt breath 1
+    * [Go down, and shut it after you.]
+      NARRATOR: He shut it. Through the planks he heard a chair being fetched.
+  -> offices.down
+
+NODE offices.down
+  NARRATOR: K. went down the five floors two steps at a time. He was not used to being let down by his body. Did it mean to bring a second case against him, since he was bearing the first so easily?
+  > sound stairs
+  IF !fainted_in_offices
+    BREAKFAST [3]: Lunch, at a table with a cloth on it. No case was ever improved by a man's missing it.
+  IF offices_upstairs
+    FILE: The accused visited the offices of the Court. No notice was taken of him.
+  ELSE
+    FILE: The accused did not reach the offices of the Court. This was noticed.
   > unset court_scene
-  NARRATOR: (He was carried out of "offices".)
   -> interim.three

@@ -1,54 +1,475 @@
-// STAND-IN for the chapter "examination". The real chapter replaces this whole file.
+// Chapter 2: First Examination. A Sunday in the Juliusstrasse: the street, the
+// stair and the joiner Lanz, the clock at ten, the hall and its two halves,
+// "You are a house-painter?", the speech built clause by clause, the shriek,
+// the badges, the Magistrate at the door. See docs/NARRATIVE.md, section 5.
+//
+// Carried flags set here: clause_warders, clause_inspector, clause_clerks,
+// clause_for_all, clause_organisation, took_notebook, no_complaint,
+// renounced_hearings. Every other flag begins "examination_".
 
-LOCATION examination.standin "A place still to be written"
+CHARACTER examination_boy "A small boy"
+  ROLE: Of the house
+  LOOK: build=small age=young hair=cropped dress=smock
+
+CHARACTER examination_mother "A woman with a child"
+  ROLE: A tenant, third floor
+  LOOK: build=slight age=young hair=bun head=kerchief dress=apron pose=sitting medium=pencil
+
+CHARACTER examination_locksmith "A man in shirtsleeves"
+  ROLE: A locksmith
+  LOOK: build=medium age=middle hair=short face=stubble dress=apron medium=pencil
+
+// ---------------------------------------------------------------- the places
+
+LOCATION examination.street "The Juliusstrasse"
   ART street
-  ABOUT: Nothing is here yet.
-  SPOT gateway "Nothing yet" -> examination.standin_look
+  ABOUT: A suburb street on a Sunday morning: tall grey tenements, bedding at the windows, a fruit barrow, and a gateway wide enough for waggons.
+  SPOT barrow "The fruit barrow" -> examination.barrow ONCE
+  SPOT windows "The windows" -> examination.windows
+  SPOT shop_steps "The women on the shop steps" -> examination.shop_steps ONCE
+  WAY gateway "The gateway" -> examination.stairwell
+
+LOCATION examination.stairwell "The staircase"
+  ART stairwell
+  ABOUT: A tenement stair. The flights turn, the children play on them, and most of the doors stand open for the air.
+  ENTER -> examination.yard
+  SPOT children "The children on the stairs" -> examination.children ONCE
+  SPOT door_right "The door with the curtain drawn" -> examination.door_water ONCE
+  SPOT door_left "A man shaving in a doorway" -> examination.door_locksmith ONCE
+  SPOT stairs_up "The stairs, upward" -> examination.fifth_floor
+
+LOCATION examination.usher_room "The room with the washtub"
+  ART usher_room
+  ABOUT: A small room on the fifth floor: a washtub, a large wall clock, and an open door into a second room, from which comes the sound of a great many people.
+  SPOT clock "The wall clock" -> examination.clock
+  SPOT middle "The young woman at the tub" AS washerwoman -> examination.tub_woman
+  SPOT door_hall "The open door" -> examination.hall
+
+LOCATION examination.assembly "The hall"
+  ART assembly
+  ABOUT: A room packed to the walls with men in black coats, in two halves with a narrow aisle between them. A gallery under the ceiling. At the far end, a low platform and a small table.
+  SPOT gallery "The gallery" -> examination.gallery ONCE
+  SPOT right_half "The two halves of the room" -> examination.halves ONCE
+  SPOT aisle "The aisle, and the boy" -> examination.aisle
+
+// ---------------------------------------------------------------- the street
 
 NODE examination.begin
   > chapter examination
-  > move examination.standin
-  NARRATOR: (The chapter "examination" is still to be written.)
-  IF showed_licence
-    NARRATOR: (stand-in: showed_licence is set)
-  IF paid_for_breakfast
-    NARRATOR: (stand-in: paid_for_breakfast is set)
-  IF gave_linen
-    NARRATOR: (stand-in: gave_linen is set)
+  > move examination.street
+  NARRATOR: K. had been told by telephone that a small inquiry into his case would be held on Sunday, at a house in the Juliusstrasse, a suburb street where he had never been. No hour had been given. He had settled on nine himself.
+  NARRATOR: It was now well past nine. He had run most of the way sooner than take a cab: he did not mean to owe anybody anything in this affair, not even a driver.
+  APPOINTMENT [2]: You were given a day and no hour. You are therefore late. Decide what for on the stairs.
+  NARRATOR: The Juliusstrasse was tall grey tenements on both sides, let to poor people, and on a Sunday morning all of them were at home.
+  IF !joke_inked
+    WINDOW [2]: Men in shirtsleeves at nearly every window, some with a child held on the sill. They are looking at the street. You are in the street.
+  EXIT
+
+NODE examination.barrow
+  NARRATOR: A fruit seller was shouting his prices up at the windows without looking where he pushed, and his barrow came within a hand of knocking K. down. The man apologised to the barrow.
+  BREAKFAST [3]: You came out without eating, and nobody has said how long an inquiry lasts. Those are good apples.
   CHOICE
-    * [stand-in: clause_warders] ONCE
-      > set clause_warders
+    * [Buy an apple for later.]
+      NARRATOR: It went into his coat pocket, where it spoiled the line a little.
+      > give apple
+    * [Walk on. One does not arrive before a court eating.]
+      NARRATOR: The seller called a lower price after him, as if that had been the difficulty.
+  EXIT
+
+NODE examination.windows
+  NARRATOR: Bedding hung from the sills to air. Women called across the street to one another and laughed at the answers. Somewhere above, a gramophone that had been worn out in a better district began to grind through a march.
+  > sound gramophone
+  WINDOW [3]: A woman on the second floor has stopped beating a pillow. She is looking at your coat. Now she is beating the pillow again.
+  EXIT
+
+NODE examination.shop_steps
+  NARRATOR: Three women sat with their sleeves rolled on the steps of a shop that was shut. They stopped talking while he passed, and then one told the others, not quietly, that there went another for upstairs. K. had asked nobody anything.
+  EXIT
+
+// ---------------------------------------------------------------- the stair, and the joiner Lanz
+
+NODE examination.yard
+  > task find_the_room
+  NARRATOR: The gateway led into a yard, and from the yard three staircases went up into the house. Nobody had troubled to tell him which. That was negligence or indifference, and he meant to say so, distinctly, once he had found somebody to say it to.
+  NARRATOR: Then he remembered the warder Willem's remark that the Court is drawn by guilt. If so, the right staircase must be whichever he happened to take.
+  STAIR [2]: Three staircases, and all of them go up. That is two more than you need. Take one and count the landings.
+  CHOICE
+    * [Let the boy with the hoop show you the way.] TAG helper
+      NARRATOR: The boy looked at the black coat, asked nothing, and set off up the middle staircase. On the first landing he held out his hand. K. had only a banknote on him, and promised.
+      EXAMINATION_BOY: I'll know you again.
+      > add debts 1
+      > set examination_owes_boy
+    * CHECK stair 3 [Choose a staircase and climb.]
+      PASS
+        NARRATOR: He took the middle one, for no reason he could have given. On its first landing there was Sunday tobacco in the air and the print of a walking stick in the dust.
+      FAIL
+        NARRATOR: He took the left-hand stair to the top, where it ended in a loft full of washing. An old man with a bucket told him, unasked, that the gentlemen in black went up the middle one on Sundays; one heard them. K. went down five floors and began again.
+        > hurt breath 1
+        > set examination_heard_of_gentlemen
+  -> examination.first_door
+
+NODE examination.first_door
+  NARRATOR: On the first floor the doors stood open. He could hardly ask at each for a commission of inquiry. He needed a name to ask for, and the first that came was Lanz, which belonged to Frau Grubach's nephew, a captain. He made Lanz a joiner.
+  NARRATOR: At the first door a woman was cooking with a baby on her arm. Behind her a man lay on the bed in his waistcoat.
+  CHOICE
+    * CHECK procurist 3 "I am the senior clerk of a bank. Who in this house lets a room to officials?" TAG rank
+      MOD +2 IF standing >= 4 "He looks like what he says he is"
+      PASS
+        NARRATOR: The man got off the bed and put on his jacket to answer. Of officials he knew nothing; but gentlemen in black went up to the fifth on a Sunday, to the washerwoman's. He stayed standing until K. had gone.
+        > set examination_knows_floor
+      FAIL
+        NARRATOR: A bank, the woman said, and turned down the flame. They had paid the instalment on the sewing machine in March, and she could show him the book. K. left before it was found.
+    * "Does a joiner called Lanz live here?"
+      NARRATOR: A joiner called Lanz, the woman asked the man on the bed. He thought with his eyes shut. There was a Lantz with a tz who drove for the brewery; a joiner he did not know; but the neighbours might.
+      NARRATOR: The neighbours sent a daughter on with him. By the end of the landing K. was being led by four people who had become anxious, for his sake, that Lanz should be found.
+  EXIT
+
+NODE examination.children
+  NARRATOR: Higher up, the stair belonged to the children. One took hold of K.'s trouser leg, without ill will, and held it: a marble was on its way down and had to finish before anybody went by. K. waited as one waits at the bank for a second signature.
+  TWENTY_HANDS [3]: You have picked the marble up. A dozen children are looking at your hand. Put it somewhere they approve of.
+  EXIT
+
+NODE examination.door_water
+  NARRATOR: Behind the drawn curtain was one dim room. A woman sat on the edge of a bed where a small child lay with a cloth on its forehead, breathing fast.
+  K: Does a joiner called Lanz live here?
+  EXAMINATION_MOTHER: I don't know the name, sir. But as you are on the stairs anyway: the tap is down in the yard, and I cannot leave him. The can is by the door.
+  APPOINTMENT [3]: Down to the yard and up again with a full can. Six minutes, and you are late already. Nothing in that room knows where the Court sits.
+  CHOICE
+    * "I am expected elsewhere." TAG haste
+      NARRATOR: She nodded, as at something she had known before she asked.
+    * [Take the can down to the yard and fill it.]
+      NARRATOR: The can was heavier coming up than it had any right to be. She took it without getting up, wetted the cloth, and thanked him while looking at the child. It was the only thing anybody on that stair asked of him that he was able to do.
+      FILE: The accused carried water up the stairs for a tenant. The matter is entered for completeness.
+      > add regard 1
+      > hurt breath 1
+    * "Who on this stair has visitors in black coats on a Sunday?"
+      NARRATOR: She told him at once, to be of use or to be rid of him: the fifth floor, the washerwoman's, since the winter. Then she looked at the can again.
+      > add use 1
+      > set examination_knows_floor
+  EXIT
+
+NODE examination.door_locksmith
+  NARRATOR: On the next landing a man in shirtsleeves was shaving at a mirror hung on his open door.
+  K: Does a joiner called Lanz live here?
+  EXAMINATION_LOCKSMITH: Lanz, no. But I am a locksmith, and most of what a joiner does I can do. What is it that wants doing?
+  PLEA [3]: He asks for particulars and you have none. A thing described with enough confidence need not exist; half of commercial law rests on it.
+  CHOICE
+    * CHECK plea 3 [Describe the work so exactly that only Lanz could do it.]
+      PASS
+        NARRATOR: K. described a writing desk in pear wood with eleven drawers, one of them concealed. The locksmith listened with the razor in the air and gave it up honestly: that was cabinet work. For that the gentleman should ask on the fifth; they had all sorts up there of a Sunday.
+        > set examination_knows_floor
+      FAIL
+        NARRATOR: K. said that it was a door. The locksmith brightened: a door wanted a lock before it wanted a joiner, and he could fit one within the week. K. found that he had agreed, had given his name, and was being asked which door.
+        FILE: The accused ordered a lock. The door it was for was not specified.
+    * "It is a private matter between Lanz and myself."
+      NARRATOR: The locksmith understood at once and lowered his voice: then Lanz owed the gentleman money, and had moved. In this house they always moved upward, never out. He wished K. luck and went back to his chin.
+  EXIT
+
+NODE examination.fifth_floor
+  IF examination_knows_floor
+    NARRATOR: K. went straight up to the fifth floor, asking for the joiner at no more doors than a man would who really wanted one.
+  ELSE
+    NARRATOR: So it went on, floor by floor. Everybody had heard of somebody who might be Lanz, and nobody let him go before he had been taken to the next door. On the fifth floor, angry with himself for wanting to go home, K. knocked once more.
+  STAIR [3]: Fifth floor. Count the doors you have not tried: one. That will be it.
+  FILE: The accused inquired in the house for a joiner named Lanz. No joiner of that name is known there.
+  > move examination.usher_room
+  NARRATOR: The first thing he saw in the little room was a large wall clock. It showed ten. A young woman with black, shining eyes was washing children's linen in a tub.
+  K: Does a joiner called Lanz live here?
+  WASHERWOMAN: Please go in.
+  NARRATOR: She pointed with a wet hand at the open door of the next room.
+  > done find_the_room
+  EXIT
+
+// ---------------------------------------------------------------- the room with the washtub
+
+NODE examination.clock
+  NARRATOR: K. compared the clock with his watch, which agreed.
+  APPOINTMENT [2]: Ten. You settled on nine, alone, without being asked, and have missed it by an hour. You are late by your own authority.
+  LEDGER [3]: One clock, one watch, both at ten. Lateness: one hour. Hour appointed: none. Carry both forward.
+  EXIT
+
+NODE examination.tub_woman
+  NARRATOR: Her arms were in the suds to the elbow. She did not ask who he was, and went on wringing a small shirt.
+  INTERCESSOR [3]: She keeps the door, and whoever keeps a door knows who has gone through it. Be pleasant. It is the work of a minute.
+  CHOICE
+    * "How many are in there?"
+      WASHERWOMAN: I do not count them, sir. I only shut the door after the last one. You are the last one.
+      > add use 1
+    * "I am sorry to walk through your washing."
+      WASHERWOMAN: It is only for today. On the other days it is our room.
+  EXIT
+
+NODE examination.hall
+  WASHERWOMAN: After you I must shut the door. Nobody else may go in.
+  ACCUSED [1]: Go in by the door you are shown. I cannot tell you why. It is how it is done.
+  > move examination.assembly
+  > done attend_inquiry
+  > sound crowd
+  NARRATOR: A room of middling size with two windows, and in it more people than K. had ever seen in one room: men in black coats, packed to the walls. The air had been used. K. put it down to the crowd.
+  > hurt breath 1
+  IF joke_inked or mulling(joke_for_birthday)
+    NARRATOR: He looked along the nearest rows for a face from the bank. There was none, and he was less relieved than he had expected.
+  NARRATOR: Nobody turned round. Somebody small took him by the hand and waited.
+  EXIT
+
+// ---------------------------------------------------------------- the hall
+
+NODE examination.gallery
+  NARRATOR: The gallery ran round under the ceiling, so low that the people in it could only stand bent. Several had brought cushions and wore them between head and plaster. They looked down at K. sideways, as from under very bad hats.
+  EXIT
+
+NODE examination.halves
+  NARRATOR: The crowd stood in two halves, left and right of a narrow aisle, and each half talked only to itself.
+  CHOICE
+    * CHECK ledger 5 [Count the two halves against each other.]
+      MOD +1 IF examination_heard_of_gentlemen "He was told on the wrong stair about the gentlemen in black"
+      PASS
+        NARRATOR: He counted by rows. The left half and the right came out equal to a man, in coats of one cut, as though the room had been entered twice, once on each side of a ledger.
+        LEDGER [2]: The room balances. A room that balances has been made up by somebody. Carry it forward.
+        > set examination_counted_room
+      FAIL
+        NARRATOR: He lost the count at thirty, because he found that he had been counting beards. Every man in both halves had one: stiff, thin, black or white, hanging over the collar like a cloth over a cage. He had never been in a room so unanimously bearded.
+        > set examination_saw_beards
+    * [Do not stare. Stand as a man stands who was invited.]
+      NARRATOR: It was not noticed.
+  EXIT
+
+NODE examination.aisle
+  IF examination_owes_boy
+    NARRATOR: It was the boy with the hoop who had him by the hand. He did not mention the money.
+  ELSE
+    NARRATOR: It was a small boy with red cheeks who had him by the hand.
+  NARRATOR: The boy led him up the aisle and on to a low platform at the far end, where a small fat man who wheezed sat at a little table. The boy had to report twice. Then the man took out his watch and looked from it to K.
+  MAGISTRATE: You should have been here an hour and five minutes ago.
+  NARRATOR: A murmur went through the right half of the hall.
+  CHOICE
+    * "Whether I am late or not, I am here now." TAG oration
+      > sound applause
+      NARRATOR: The right half of the hall clapped. The left half was silent, and nobody in it had so much as turned his head.
+      PLEA [2]: One sentence, and half a room. The other half is saving its hands for something longer, and it would be discourteous to keep it waiting.
+    * "I was told a day. Nobody told me an hour."
+      MAGISTRATE: That is correct. You are nevertheless late.
+      NARRATOR: He said it kindly, as one corrects a child's sum. Somebody in the gallery laughed.
+    * "I beg the Court's pardon." TAG as_required IF !innocence_inked
+      MAGISTRATE: I am no longer obliged to hear you today. I shall make an exception. It is not to happen again.
+      NARRATOR: K. said that it would not. He noticed only afterwards that he had promised to come back.
+  FILE: The accused appeared one hour and five minutes after an hour that had not been appointed.
+  -> examination.painter
+
+NODE examination.painter
+  NARRATOR: The Magistrate took up the only thing on his table, a small thick notebook like a school exercise book, thumbed out of shape. He found a place, and spoke as one states a thing, not as one asks it.
+  MAGISTRATE: You are a house-painter?
+  CHOICE
+    * "No. I am the senior clerk of a large bank." TAG rank
+      NARRATOR: The right half of the hall laughed until it coughed. Even the gallery laughed, carefully, on account of the ceiling.
+      PROCURIST [3]: They are laughing at the title. Note who. A public that laughs at a senior clerk has been badly instructed, and somebody higher up is answerable.
+      FILE: The accused denied being a house-painter. The entry was not amended.
+    * [Hand up your bicycle licence.] IF showed_licence and has(bicycle_licence)
+      NARRATOR: It was at least a paper. The Magistrate read both sides, compared K. with nothing, and handed it back.
+      MAGISTRATE: This says nothing about house-painting in either direction.
+      NARRATOR: The right half of the hall laughed until it coughed.
+      FILE: The accused established, for the second time, his right to ride a bicycle.
+    * "A house-painter. What makes you think so?"
+      MAGISTRATE: It is what I have here.
+      NARRATOR: He drew the notebook in against his waistcoat as he said it, like a boy asked to show his answer. The right half of the hall laughed until it coughed.
+      FILE: The accused questioned an entry. The entry was not amended.
+  NARRATOR: The Magistrate waited, both hands on the notebook, for the hall to finish.
+  CHOICE
+    * "Your question, sir, is typical of these whole proceedings." TAG oration
+      -> examination.speech
+    * "What is required of me?" TAG as_required IF !innocence_inked
+      -> examination.examined
+    * [Wait for his next question.]
+      -> examination.examined
+
+// ---------------------------------------------------------------- the speech
+
+NODE examination.speech
+  NARRATOR: K. did not say it to the Magistrate. He turned half round and said it to the hall, and once he had turned there was no going back to a conversation.
+  IF reenacted_arrest
+    NIGHTSHIRT [2]: You have given this performance once already, to one lady, with her night table. It went well until the Captain knocked on the wall.
+  -> examination.opening
+
+NODE examination.opening
+  CHOICE
+    * "These are proceedings only if I recognise them. For the moment I do. Out of pity." ONCE TAG oration
+      NARRATOR: Nobody clapped. The silence was so complete that K. heard a cushion shift in the gallery, and took it for the sound of two hundred men thinking the point over.
+      > offer trial_if_recognised
       LOOP
-    * [stand-in: clause_inspector] ONCE
-      > set clause_inspector
-      LOOP
-    * [stand-in: clause_clerks] ONCE
-      > set clause_clerks
-      LOOP
-    * [stand-in: clause_for_all] ONCE
+    * "I do not speak for myself. I speak for everyone who is treated so." ONCE
+      NARRATOR: A man in the right half raised both hands above his head, clapped them, and called Bravo. His neighbours looked at him until he took the hands down again.
       > set clause_for_all
       LOOP
-    * [stand-in: clause_organisation] ONCE
-      > set clause_organisation
-      LOOP
-    * [stand-in: took_notebook] ONCE
-      > set took_notebook
-      LOOP
-    * [stand-in: no_complaint] ONCE
-      > set no_complaint
-      LOOP
-    * [stand-in: renounced_hearings] ONCE
-      > set renounced_hearings
-      LOOP
-    * [stand-in: add protest 2] ONCE
-      > add protest 2
-      LOOP
-    * [stand-in: add deference 2] ONCE
-      > add deference 2
-      LOOP
-    * [stand-in: go on]
-      -> interim.two
+    * [Pick up his notebook by two fingers. It will cost you the Magistrate's good opinion.] ONCE DOOR
+      -> examination.notebook
+    * "Let me tell you, gentlemen, what was done to me ten days ago."
+      -> examination.charges
 
-NODE examination.standin_look
-  NARRATOR: (Nothing yet.)
-  EXIT
+NODE examination.notebook
+  DOORKEEPER [1]: Not now. It is his book and his table. Nobody has said that an accused man may not touch them. Nobody has needed to.
+  NARRATOR: K. took the notebook by one of its middle leaves, between two fingers, and held it up. The pages hung down on either side, close-written, spotted, yellow at the edges.
+  > set took_notebook
+  CHOICE
+    * [Let it drop back on the table.]
+      NARRATOR: It fell on the table. The Magistrate gathered it up and tried to read on in it, as though nothing had happened to either of them.
+    * [Read the page it has opened at. The hall will think the less of you.] DOOR
+      DOORKEEPER [2]: Not now. I am only telling you how it looks from here.
+      NARRATOR: He read it in front of everybody. It was his own entry, and it was one line: K., Josef; house-painter. The word had been corrected once already. The word struck out beneath it was also house-painter.
+      NARRATOR: Somebody in the right half hissed. K. let the book drop.
+      > set examination_read_notebook
+  -> examination.opening
+
+NODE examination.charges
+  NARRATOR: He began at the beginning. He found that he had the whole morning by heart, and in order, which is not how a man remembers a thing that has not mattered to him.
+  -> examination.charges_menu
+
+NODE examination.charges_menu
+  CHOICE
+    * "Two coarse warders ate my breakfast in front of me and tried to talk me out of my linen." ONCE
+      NARRATOR: The right half clapped, long and comfortably. It was the breakfast they liked: a man near the front said the word over to his neighbour.
+      IF gave_linen
+        NIGHTSHIRT [2]: You gave them the linen yourself, and said it was for safety. Franz will remember the words.
+      ELIF paid_for_breakfast
+        NIGHTSHIRT [2]: You paid them to fetch the second breakfast. You are denouncing a purchase.
+      FILE: The accused complained of two warders in the matter of a breakfast and of linen.
+      > set clause_warders
+      LOOP
+    * CHECK plea 3 "The Inspector held his hearing in a lady's bedroom, at her night table." FINAL
+      PASS
+        NARRATOR: He gave them the Inspector moving a pincushion and a matchbox about like exhibits, and the hall laughed in the right place and at the right man. K. bowed a little, which he had not known that he could do.
+        > set examination_plea_won
+      FAIL
+        NARRATOR: He meant to say a lady's room and said Fräulein Bürstner's. The name was repeated in the gallery, incorrectly, by somebody under a cushion. The Magistrate asked him to spell it. K. spelled it.
+        NIGHTSHIRT [2]: Two hundred men know whose night table it was, and that you know her room well enough to describe it.
+      FILE: The accused complained of the Inspector, and of the room in which he had been heard.
+      > set clause_inspector
+      LOOP
+    * "Three clerks of my own bank were fetched to watch, so the news would be at my desk before me." ONCE
+      NARRATOR: Nobody clapped. The Magistrate, who had written nothing all morning, asked for the three names; and K., who on the day had not known the three of them, had all of them ready.
+      WINDOW [4]: The Magistrate has looked twice at a man in the front row of the left half. The man has moved one finger, twice.
+      FILE: The accused named three employees of his bank: Rabensteiner, Kullich and Kaminer. Their attendance at the arrest was confirmed.
+      > set clause_clerks
+      LOOP
+    * CHECK plea 5 "And behind all this, gentlemen, there stands a great organisation." FINAL IF breath > 2
+      MOD +1 IF clause_warders "The right half liked the breakfast"
+      MOD +1 IF clause_for_all "He has said that he speaks for them"
+      MOD +1 IF examination_counted_room "He has counted his audience"
+      MOD -1 IF examination_plea_won "He is listening for the laugh he had a moment ago"
+      MOD -1 IF examination_read_notebook "He read another man's book before the whole room"
+      PASS
+        NARRATOR: The sentence was a long one and it held: warders, inspectors, examining magistrates; over them judges of high and highest rank, with their train of servants, clerks and police, perhaps of hangmen, he did not shrink from the word; and the purpose of it all, to arrest innocent people and bring pointless proceedings against them.
+        NARRATOR: The right half clapped. The gallery clapped too, bent as it was, with its elbows.
+        PLEA [2]: You have them, right half and gallery. A court whose own public applauds its indictment cannot go on, gentlemen; what remains is formalities.
+        > set examination_plea_won
+      FAIL
+        NARRATOR: The sentence was a long one and he had not the air for it. At the judges of the highest rank and their train of servants, clerks and police he stopped to breathe. A man in the left half supplied what came next, quietly, as one helps a customer to a word: ushers, he said, and whippers. K. thanked him before he could stop himself.
+        > hurt breath 1
+      > set clause_organisation
+      > offer great_organisation
+      -> examination.shriek
+    * "That is all I wished to say."
+      IF !clause_warders and !clause_inspector and !clause_clerks
+        NARRATOR: He had named nobody. He had expected the hall to be louder when he stopped.
+      ELSE
+        NARRATOR: He had expected the hall to be louder when he stopped.
+      -> examination.shriek
+
+// ---------------------------------------------------------------- as required
+
+NODE examination.examined
+  > set examination_was_examined
+  NARRATOR: The Magistrate looked surprised, and then relieved, like a clerk whose difficult customer has brought the form after all. He asked K.'s name, age and lodging. Each answer was compared with the notebook and one of the two corrected. K. could not see which.
+  FILE: The accused gave his age as thirty years and ten days. This was accepted.
+  NARRATOR: The hall lost interest by degrees. In the gallery somebody yawned as far as the ceiling allowed.
+  NIGHTSHIRT [3]: Two hundred people came to see you examined, and they are bored. You are being a disappointment in your best coat.
+  MAGISTRATE: Have you any complaint to make of the officials who carried out your arrest?
+  CHOICE
+    * "None." TAG as_required IF !innocence_inked
+      MAGISTRATE: None. Good.
+      NARRATOR: He wrote the word down and drew a line under it, twice, with some satisfaction.
+    * "Since I am asked: the two warders ate my breakfast."
+      MAGISTRATE: Ate. Both of them?
+      NARRATOR: K. said that both had eaten. The Magistrate wrote it out in full and read it back to him. Nobody clapped.
+      FILE: The accused, on being asked, complained of two warders in the matter of a breakfast. The complaint was taken down in the proper form.
+      > set clause_warders
+    * "My complaint is that I am here."
+      MAGISTRATE: That is not a complaint against an official. I cannot enter it.
+      NARRATOR: He waited with his pen raised, in case K. had another. A few people at the back clapped, late and not together.
+      > add protest 1
+  MAGISTRATE: That will do for today.
+  -> examination.shriek
+
+// ---------------------------------------------------------------- the shriek, the badges
+
+NODE examination.shriek
+  IF !clause_warders and !clause_inspector and !clause_clerks
+    > set no_complaint
+    FILE: The accused made no complaint against any official concerned in his arrest.
+  > sound shriek
+  NARRATOR: A shriek from the back of the hall cut across whatever was to come next. By the door the young woman from the washtub stood pressed into the corner by a man; and it was the man who had shrieked, with his mouth wide open, looking at the ceiling.
+  NARRATOR: Nobody near the door did anything. The two halves of the hall, K. noticed, were no longer two.
+  CHOICE
+    * "Is nobody here going to put a stop to that?" TAG rank
+      NARRATOR: Nobody was. A man in the front row told him, quite kindly, that it need not concern the gentleman.
+    * [Step down and get to her through the crowd. It will cost breath.] DOOR
+      DOORKEEPER [1]: Not now. The aisle has closed. Nobody has forbidden you the floor. It is only full.
+      NARRATOR: He stepped down. The crowd let him in exactly one row deep and then stood. He could see the top of the doorframe, and he did not see what became of her.
+      > add regard 1
+      > hurt breath 1
+      > set examination_in_crowd
+    * [Stay where you are and watch what the Magistrate does.]
+      NARRATOR: The Magistrate did nothing. He had turned in his chair to look, like a man watching weather through a window, with his hand flat on the notebook.
+  -> examination.collar
+
+NODE examination.collar
+  NARRATOR: The men in front of him had closed up. A hand, an old man's by the feel of it, took him from behind by the collar.
+  ROLL twenty_hands 3 "Get loose"
+    MOD -1 IF examination_plea_won "He is still listening to the hall"
+    MOD -1 IF examination_in_crowd "He is a row deep among them"
+    PASS
+      TWENTY_HANDS [2]: You have struck the hand away and jumped clear. Your collar stud has gone with it. Now stand in the space you have made.
+      NARRATOR: He was loose, with his collar open, in a yard of floor that the rows gave him.
+    FAIL
+      NARRATOR: The hand kept its hold and turned him, not roughly, as a parcel is set the right way up, to face the rows. He was not to struggle, the old man said into his ear; it only went into the book as violence.
+  NARRATOR: They were bearded to a man, and face to face he saw what the beards hung over. On every coat collar, under every beard, there was a badge: of different sizes and colours, but a badge. The right half had them, and the left half had them. He turned round. The Magistrate, with his hands in his lap, had one too.
+  IF examination_saw_beards
+    NARRATOR: He had counted those beards. He had entered them in the wrong column.
+  FILE: The accused left the platform before the sitting had been closed.
+  CHOICE
+    * "So you are all officials. Then who in this room was the public?"
+      NARRATOR: He shouted it. Nobody contradicted him. One or two of the nearest straightened their badges.
+      > add protest 1
+    * [Say nothing. Find your hat and the door.]
+      NARRATOR: His hat was on the edge of the platform, where he could not remember having put it. Somebody handed it down to him, brim first.
+  -> examination.door
+
+NODE examination.door
+  NARRATOR: He reached the door through people who stood aside a very little, as for a man carrying something. The Magistrate was there before him, though the platform was at the other end of the room.
+  ACCUSED [2]: Let him speak first. I cannot tell you why. It is his door.
+  IF examination_was_examined
+    MAGISTRATE: One moment. I only wish to point out that you have today secured the advantage which an interrogation always gives an arrested man.
+    NARRATOR: He did not say what the advantage was, and K. did not think to ask until he was on the stairs.
+  ELSE
+    IF took_notebook
+      NARRATOR: He was holding the notebook against his chest with both arms.
+    MAGISTRATE: One moment. I only wish to point out that you have today deprived yourself of the advantage which an interrogation always gives an arrested man.
+    IF no_complaint
+      MAGISTRATE: And you made no complaint of anybody. That has been noted also.
+  CHOICE
+    * "You scoundrels. You can keep all your interrogations." TAG oration IF breath > 2
+      NARRATOR: He had the door open and was through it. Behind him the noise of the hall rose again. It was not an uproar. It was the noise of a meeting going on to its next item.
+      FILE: The accused declined all further interrogation. He had not been asked whether he wished for any.
+      > set renounced_hearings
+    * "When am I next required?" TAG as_required IF !innocence_inked
+      MAGISTRATE: You will be informed.
+      NARRATOR: He held the door for K. himself. K. felt it as a courtesy as far as the third floor, and as something else from there down.
+      FILE: The accused asked when he was next required. He was told that he would be informed.
+    * [Go out past him without a word.]
+      NARRATOR: The Magistrate stood aside and watched him go by, with his head a little tilted, like a man listening to an answer.
+      FILE: The accused left without replying.
+  -> examination.out
+
+NODE examination.out
+  NARRATOR: On the stairs the air was ordinary and there was a great deal of it. Every door was shut now, and on no landing did anybody ask him whether he had found his joiner.
+  NARRATOR: In the Juliusstrasse the gramophone was still at its march. It was not yet eleven, and he had the whole of Sunday before him to go over what he had said.
+  -> interim.two

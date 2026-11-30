@@ -41,7 +41,7 @@ interface Pose {
 }
 
 const POSES: Readonly<Record<string, Pose>> = {
-  standing: { lean: 0.02, nod: 0.05, backArm: [-0.07, 0.16], frontArm: [0.1, 0.2], backLeg: [-0.05, 0], frontLeg: [0.07, 0] },
+  standing: { lean: 0.02, nod: 0.05, backArm: [-0.05, 0.1], frontArm: [0.07, 0.14], backLeg: [-0.05, 0], frontLeg: [0.07, 0] },
   // Variants of standing, chosen by the character's seed.
   standing_pocket: { lean: 0.03, nod: 0.08, backArm: [-0.12, 0.2], frontArm: [0.28, -0.75], backLeg: [-0.04, 0], frontLeg: [0.1, 0.06] },
   standing_clasped: { lean: 0.05, nod: 0.12, backArm: [0.18, 0.55], frontArm: [0.2, 0.3], backLeg: [-0.06, 0], frontLeg: [0.05, 0] },
@@ -111,7 +111,7 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
 
   // Which pose: the place's, else the look's, else what the prop asks, else one of the ways of standing.
   let poseName = f.pose ?? look['pose'] ?? 'standing';
-  if (poseName === 'standing') {
+  if (poseName === 'standing' && f.pose === undefined) {
     if (UP_PROPS.has(prop)) poseName = 'holding_up';
     else if (FRONT_PROPS.has(prop)) poseName = 'carrying';
     else if (prop === 'cane') poseName = 'with_cane';
@@ -123,12 +123,14 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
   const S = f.scale * (build === 'tall' ? 1.07 : build === 'small' ? 0.83 : build === 'bent' ? 0.95 : 1) * r.range(0.98, 1.02);
   const wide = (build === 'stout' ? 1.5 : build === 'slight' ? 0.82 : build === 'small' ? 0.95 : build === 'tall' ? 0.95 : 1) * (turn === 'front' ? 1.12 : turn === 'profile' ? 0.72 : 1);
   const headK = build === 'small' ? 1.16 : build === 'stout' ? 1.06 : 1;
-  const lean = pose.lean + (build === 'bent' ? 0.3 : 0) + (age === 'old' ? 0.08 : 0);
+  // The old stoop; the young hold themselves a little too straight.
+  const lean = pose.lean + (build === 'bent' ? 0.3 : 0) + (age === 'old' ? 0.08 : age === 'young' ? -0.03 : 0);
   const nod = pose.nod + (build === 'bent' ? 0.25 : 0) + (age === 'old' ? 0.08 : 0);
 
   const prevUnit = pen.unit;
   const prevInk = pen.ink;
-  pen.unit = clamp(f.scale / 250, 0.7, 3.4);
+  // The pen does not grow with the figure: a big figure is drawn with a slightly broader point and many more strokes.
+  pen.unit = clamp(Math.sqrt(f.scale / 250), 0.75, 2.2);
   pen.ink = ink;
   const u = pen.unit;
 
@@ -136,27 +138,28 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
   type V = readonly [number, number];
   const dir = (a: number): V => [Math.sin(a), -Math.cos(a)];
   const add = (p: V, d: V, len: number): V => [p[0] + d[0] * len, p[1] + d[1] * len];
-  const hip: V = [0, 0.5];
+  const hip: V = [0, 0.52];
   const up: V = [Math.sin(lean), Math.cos(lean)];
   const fwd: V = [Math.cos(lean), -Math.sin(lean)];
-  const neck: V = add(hip, up, 0.335);
+  const neck: V = add(hip, up, 0.325);
   const headUp: V = [Math.sin(lean + nod), Math.cos(lean + nod)];
   const chin: V = add(neck, headUp, 0.05);
   const headC: V = add(chin, headUp, 0.055 * headK);
-  const sw = 0.074 * wide;
-  const hw = 0.052 * wide;
+  const sw = 0.068 * wide;
+  const hw = 0.05 * wide;
   const limb = (from: V, angles: readonly [number, number], l0: number, l1: number): [V, V, V] => {
     const mid = add(from, dir(angles[0]), l0);
     return [from, mid, add(mid, dir(angles[0] + angles[1]), l1)];
   };
-  const shoulderB = add(neck, fwd, -sw);
-  const shoulderF = add(neck, fwd, sw);
+  // Shoulders slope down from the neck; the far one is a little foreshortened.
+  const shoulderB = add(add(neck, fwd, -sw), up, -0.03);
+  const shoulderF = add(add(neck, fwd, sw * (turn === 'front' ? 1 : 0.86)), up, -0.03);
   const hipB = add(hip, fwd, -hw * 0.9);
   const hipF = add(hip, fwd, hw * 0.9);
-  const armB = limb(add(shoulderB, up, -0.012), pose.backArm, 0.168, 0.15);
-  const armF = limb(add(shoulderF, up, -0.012), pose.frontArm, 0.168, 0.15);
-  const legB = limb(add(hip, fwd, -hw * 0.45), pose.backLeg, 0.25, 0.25);
-  const legF = limb(add(hip, fwd, hw * 0.45), pose.frontLeg, 0.25, 0.25);
+  const armB = limb(add(add(shoulderB, up, -0.012), fwd, sw * 0.12), pose.backArm, 0.172, 0.155);
+  const armF = limb(add(add(shoulderF, up, -0.012), fwd, -sw * 0.12), pose.frontArm, 0.172, 0.155);
+  const legB = limb(add(hip, fwd, -hw * 0.45), pose.backLeg, 0.26, 0.26);
+  const legF = limb(add(hip, fwd, hw * 0.45), pose.frontLeg, 0.26, 0.26);
 
   // ---- onto the page: turned to face its way, laid down if lying, and the lowest point put on the floor.
   const all: V[] = [...armB, ...armF, ...legB, ...legF, hip, neck, add(headC, headUp, 0.06)];
@@ -176,7 +179,7 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
 
   // ---- the parts, as shapes.
   const thick = wide > 1.2 ? 1.25 : wide < 0.9 ? 0.88 : 1;
-  const sleeveW = (dress.sleeves === 'wide' ? 0.058 : dress.sleeves === 'bare' ? 0.034 : 0.046) * thick;
+  const sleeveW = (dress.sleeves === 'wide' ? 0.052 : dress.sleeves === 'bare' ? 0.03 : 0.04) * thick;
   const armShapes = (a: [V, V, V]): Pt[][] => [seg(a[0], a[1], sleeveW, sleeveW * 0.92), seg(a[1], a[2], sleeveW * 0.95, sleeveW * (dress.sleeves === 'wide' ? 1.15 : 0.74))];
   const handOf = (a: [V, V, V]): Pt[] => {
     const d0: V = [a[2][0] - a[1][0], a[2][1] - a[1][1]];
@@ -186,7 +189,7 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
     const ang = Math.atan2(P(tip)[1] - P(a[2])[1], P(tip)[0] - P(a[2])[0]);
     return oval(m[0], m[1], 0.036 * S, 0.021 * S, 9, ang);
   };
-  const legW = (dress.legs === 'bare' ? 0.03 : 0.05) * thick;
+  const legW = (dress.legs === 'bare' ? 0.028 : 0.044) * thick;
   const legShapes = (l: [V, V, V]): Pt[][] => [seg(l[0], l[1], legW * 1.15, legW), seg(l[1], l[2], legW, legW * 0.72)];
   const footOf = (l: [V, V, V]): Pt[] => {
     const a = P(l[2]);
@@ -200,7 +203,7 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
   const belly = build === 'stout' ? 0.05 : 0.012;
   const waistB = add(mix(shoulderB as Pt, hipB as Pt, 0.62) as V, fwd, -0.004);
   const waistF = add(mix(shoulderF as Pt, hipF as Pt, 0.62) as V, fwd, belly);
-  const hemT = clamp((0.5 - dress.hem) / 0.5, 0, 1);
+  const hemT = clamp((0.52 - dress.hem) / 0.52, 0, 1);
   const along = (l: [V, V, V], t: number): V => (t <= 0.5 ? (mix(l[0] as Pt, l[1] as Pt, t * 2) as V) : (mix(l[1] as Pt, l[2] as Pt, t * 2 - 1) as V));
   const flare = dress.flare * 0.05 * (0.6 + wide * 0.4);
   const backmost = legB;
@@ -211,9 +214,9 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
   const kneeF = add(along(frontmost, Math.min(hemT, 0.5)), [1, 0], flare * 0.5 * hemT + hw * 0.55);
   const neckB = add(neck, fwd, -0.022);
   const neckF = add(neck, fwd, 0.022);
-  const trunkV: V[] = [neckB, add(shoulderB, up, -0.008), waistB, add(hipB, fwd, -0.006)];
+  const trunkV: V[] = [neckB, add(mix(neckB as Pt, shoulderB as Pt, 0.6) as V, up, 0.008), shoulderB, add(mix(shoulderB as Pt, waistB as Pt, 0.5) as V, fwd, -0.006), waistB, add(hipB, fwd, -0.006)];
   if (hemT > 0.02) trunkV.push(kneeB, hemB, hemF, kneeF);
-  trunkV.push(add(hipF, fwd, 0.006 + belly * 0.6), waistF, add(shoulderF, up, -0.008), neckF);
+  trunkV.push(add(hipF, fwd, 0.006 + belly * 0.6), waistF, add(mix(shoulderF as Pt, waistF as Pt, 0.5) as V, fwd, 0.004 + belly * 0.4), shoulderF, add(mix(neckF as Pt, shoulderF as Pt, 0.6) as V, up, 0.008), neckF);
   const trunk = trunkV.map(P);
   const neckShape = seg(add(neck, up, -0.01), chin, 0.03 * headK, 0.028 * headK);
   const hc = P(headC);
@@ -243,21 +246,22 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
     } else pen.hatch(aura, { ink: ground === 'red' ? 'red' : ink, angle: -55, gap: ground === 'red' ? 3.4 : 4.5, w: WIDTH.fine, over: 5, skip: 0.1 });
   }
 
-  pen.eraseAll(everything, f.court ? 2.6 / u + 1 : 0);
+  pen.eraseAll(everything, f.court ? 2.6 / u + 1 : 1.6 / u);
 
   // ---- drawing, far side first. Every part leaves alone whatever is in front of it.
   const sleeveTone = dress.sleeves === 'bare' ? 0.12 : dress.front === 'blouse' ? 0.08 : dress.tone;
   const legTone = dress.legs === 'bare' ? 0.08 : dress.legs === 'skirt' ? dress.tone : Math.min(0.9, dress.tone * 1.05 + 0.1);
-  const ang = facing > 0 ? -62 : -118;
+  // Strokes run down the body, leaning with the way it faces.
+  const ang = facing > 0 ? -74 : -106;
   const part = (shape: Pt[], tone: number, holes: Pt[][], angle = ang): void => {
     pen.tone(shape, tone, { angle, holes, over: 2.5 });
     pen.poly(shape, true, { passes: 2, w: WIDTH.line, mask: holes });
   };
   const frontOfTrunk: Pt[][] = [...backArmShapes, handB];
   // The front arm and leg are the far ones: behind the trunk.
-  for (const s of frontLegShapes) part(s, legTone, dress.legs === 'skirt' || hemT > 0.5 ? [trunk] : [trunk, ...backLegShapes]);
-  for (const s of frontArmShapes) part(s, sleeveTone, [trunk, head]);
-  for (const s of backLegShapes) part(s, legTone, hemT > 0.02 ? [trunk] : []);
+  for (const s of frontLegShapes) part(s, legTone, dress.legs === 'skirt' || hemT > 0.5 ? [trunk] : [trunk, ...backLegShapes], ang - 8);
+  for (const s of frontArmShapes) part(s, sleeveTone, [trunk, head], ang + 14);
+  for (const s of backLegShapes) part(s, legTone, hemT > 0.02 ? [trunk] : [], ang + 6);
   // Shoes: dark wedges. Bare feet: an outline.
   for (const foot of feet) {
     if (dress.legs === 'bare') pen.poly(foot, true, { passes: 2, w: WIDTH.line });
@@ -338,7 +342,7 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
   }
 
   // The near arm, over the trunk; then the hands, drawn large.
-  for (const s of backArmShapes) part(s, sleeveTone, [handB]);
+  for (const s of backArmShapes) part(s, sleeveTone, [handB], ang - 16);
   const drawHand = (h: Pt[], a: [V, V, V]): void => {
     pen.curve(h, true, { passes: 2, w: WIDTH.line });
     const wrist = P(a[2]);

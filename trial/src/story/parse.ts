@@ -1052,8 +1052,9 @@ function checkNumbers(c: Ctx, ln: Ln, voice: string, difficultyText: string, wha
     difficulty = 5;
   } else if (difficulty > 99) {
     error(c, ln, `A difficulty must be from 0 to 99; ${difficulty} is outside that. (For a voice rated 3: 1 is a formality, 3 is better than even, 5 is hard, 7 is a long shot.)`);
-  } else if (difficulty > beyond) {
-    warning(c, ln, `A difficulty of ${difficulty} is far outside the usual range of 1 to 9: even a voice rated ${c.rules.maxRating} cannot pass it unless something adds ${difficulty - beyond} or more.`);
+  } else if (difficulty > beyond && difficulty !== 99) {
+    // 99 is how a script says "this is not meant to be passable" (the acquittal that exists only in legend), so it is not questioned.
+    warning(c, ln, `A difficulty of ${difficulty} is far outside the usual range of 1 to 9: even a voice rated ${c.rules.maxRating} cannot pass it unless something adds ${difficulty - beyond} or more. (If it is meant to be impossible, write 99.)`);
   }
   return { voice, difficulty };
 }
@@ -2390,7 +2391,13 @@ export function fnv1a(text: string): string {
  * believe the script has been rewritten.
  */
 export function storyVersion(story: Omit<Story, 'version'>): string {
-  return fnv1a(JSON.stringify(story, (key: string, value: unknown) => (key === 'version' || (key === 'source' && isSourceRef(value)) ? undefined : value)));
+  // Only the story's own version is left out (a caller may pass a whole Story).
+  // Leaving out every key called "version" would also leave out a counter, an
+  // item or a LOOK key that happens to have that name, and rewriting it would
+  // then not change the hash.
+  const body: Record<string, unknown> = { ...story };
+  delete body['version'];
+  return fnv1a(JSON.stringify(body, (key: string, value: unknown) => (key === 'source' && isSourceRef(value) ? undefined : value)));
 }
 
 /** True for a file-and-line and nothing else, so that something whose id happens to be "source" is not left out of the hash with them. */

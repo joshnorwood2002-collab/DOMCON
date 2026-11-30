@@ -1043,7 +1043,10 @@ test('names: a check difficulty is a whole number from 0 to 99, and is questione
   onlyError(roll('3.5'), 2, /"3\.5" is not a whole number/);
   // With MAX_RATING 6 the best a voice can bring unaided is 6 and a six: 12, against the difficulty and at least a one.
   only(roll('12'), 'warning', 2, /A difficulty of 12 is far outside the usual range of 1 to 9: even a voice rated 6 cannot pass it unless something adds 1 or more/);
-  only(chosen('99'), 'warning', 3, /A difficulty of 99 is far outside the usual range.*unless something adds 88 or more/);
+  only(chosen('98'), 'warning', 3, /A difficulty of 98 is far outside the usual range.*unless something adds 87 or more.*write 99/);
+  // 99 is the script's way of saying that a check is not meant to be passable, and is not questioned.
+  compiled(chosen('99'));
+  compiled(roll('99'));
   for (const fine of ['0', '1', '5', '9', '11']) {
     assert.equal(node(compiled(roll(fine)), 'a.begin').ops.flatMap((op) => (op.op === 'roll' ? [op.check.difficulty] : []))[0], Number(fine));
     compiled(chosen(fine));

@@ -472,7 +472,9 @@ An option can be a dice check. K. rolls one die and the Court rolls one:
 - `PASS` and `FAIL` must both be present. Lines after them, at the same depth,
   follow either outcome.
 - Nothing passes or fails automatically. A check can be impossible (0%) and
-  can still be tried.
+  can still be tried. For a check that is *meant* to be impossible, write the
+  difficulty 99: the checker questions any other difficulty that no voice
+  could reach unaided.
 
 Difficulties and what they are called on the screen:
 
@@ -530,13 +532,21 @@ Before the first `EXIT` of the game some line must have set where K. is
 - a `CHOICE` can never be left (an option that is always available loops, and
   nothing leads out);
 - a location has no `SPOT` or `WAY` that is always there;
-- a spot names an anchor its picture does not have, or a character's look uses
-  words the art does not know;
-- a node or location cannot be reached from `START` (a warning; an error with
-  `--strict`).
+- a spot names an anchor its picture does not have;
+- a voice, group, idea, meter or counter is named after something in another
+  game.
 
-It also warns about flags set but never read, very long lines, and difficulties
-far outside the usual range.
+It warns about, and with `--strict` refuses, a node or location that cannot be
+reached from `START`.
+
+It only warns about: a flag set but never read; anything declared and never
+used (an item never given, an idea never offered, a task never opened, a
+character who never speaks or stands anywhere, an ending nothing reaches);
+`RETURN` in a node that no meter's `ZERO` line leads to; an `EXIT` that can be
+reached before any `> move`; a look that uses words the art does not know; a
+sound the game does not have; a line over 600 characters or a label over 160;
+a spoken line that begins with a quotation mark; and a difficulty no voice
+could reach unaided (other than 99).
 
 ## Habits that keep a script healthy
 

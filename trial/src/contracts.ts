@@ -516,6 +516,7 @@ export interface GameState {
   /** Base rating per voice: the starting build, plus points spent, plus raises from the script. */
   ratings: Record<Id, number>;
   meters: Record<Id, number>;
+  /** A counter at zero has no entry: read it as `counters[id] ?? 0`. The same holds for `items` and `attempts`. */
   counters: Record<Id, number>;
   flags: Record<Id, true>;
   items: Record<Id, number>;
@@ -529,6 +530,7 @@ export interface GameState {
   seen: Record<Id, true>;
   /** Option keys picked at least once. */
   chosen: Record<string, true>;
+  /** By the check's key (`<node id>#c<n>`), not the option's. */
   checks: Record<string, CheckMemory>;
   /** ENTER lines that have fired and spots that have been used (every spot, not only ONCE ones), by key. */
   fired: Record<string, true>;

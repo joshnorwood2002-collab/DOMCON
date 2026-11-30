@@ -1,0 +1,597 @@
+/* The one stylesheet: a ruled pocket notebook. Colours and type are those of
+   docs/LOOK.md, as custom properties. Designed at 360 pixels wide first; a wide
+   screen shows the same page, centred. Everything keeps to the ruling: one
+   line of text is one rule (--rule) high, and gaps are whole rules. */
+
+:root {
+  --paper: #E9E1CF;
+  --ruling: #CFC7B4;
+  --ink: #16130F;
+  --blue-black: #1D2033;
+  --graphite: #4A4640;
+  --violet: #6E63B5;
+  --deep-violet: #3B3470;
+  --red: #C8242B;
+  --stamp-red: #A32B1E;
+  --maroon: #5A1420;
+  --blot: #D9623A;
+  --gaslight: #D9A441;
+
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "Noto Serif", "DejaVu Serif", Georgia, serif;
+  --mono: "Courier Prime", "Courier New", Courier, "Nimbus Mono PS", "Liberation Mono", "DejaVu Sans Mono", monospace;
+  --sans: "Franklin Gothic Medium", "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+
+  /* Text size, in the four steps of the setting. --rule is the pitch of the ruling. */
+  --text: 16px;
+  --rule: 25px;
+  /* How far the ruling is moved down so that a line of text sits on it. */
+  --rule-shift: 2px;
+  --gutter: 16px;
+  --card: 56px;
+}
+:root[data-text="-1"] { --text: 14.5px; --rule: 22px; }
+:root[data-text="1"] { --text: 18px; --rule: 28px; }
+:root[data-text="2"] { --text: 20px; --rule: 31px; }
+
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text);
+  line-height: var(--rule);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow: hidden;
+}
+#app { position: relative; overflow: hidden; color-scheme: light; }
+.stage { height: 100%; display: flex; justify-content: center; }
+
+button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, .sheet:focus-visible { outline: 2px solid var(--deep-violet); outline-offset: 2px; }
+p, h1, h2, h3, h4, ol, ul { margin: 0; padding: 0; font-weight: inherit; font-size: inherit; }
+ol, ul { list-style: none; }
+[hidden] { display: none !important; }
+
+.sr {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.kept-drawings { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Names: small capitals, lightly letter-spaced, never wrapped. */
+.who {
+  display: block;
+  font-family: var(--sans);
+  font-size: 0.72em;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.typed { font-family: var(--mono); font-size: 0.86em; }
+
+/* ---------------------------------------------------------------- the page */
+
+.screen {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  /* clip, where the browser has it: unlike hidden, nothing can scroll the page inside its frame. */
+  overflow: hidden;
+  overflow: clip;
+  container-type: inline-size;
+}
+.view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* Ruled paper that scrolls with what is written on it. */
+.sheet, .view-panel {
+  /* Positioned, so that anything placed absolutely on the page scrolls with the page. */
+  position: relative;
+  background-color: var(--paper);
+  background-image: linear-gradient(to bottom, transparent calc(var(--rule) - 1px), var(--ruling) calc(var(--rule) - 1px));
+  background-size: 100% var(--rule);
+  background-position: 0 var(--rule-shift);
+  background-attachment: local;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ruling) transparent;
+  overscroll-behavior: contain;
+}
+
+/* ---------------------------------------------------------------- the top bar */
+
+.topbar {
+  flex: none;
+  padding: 5px var(--gutter) 6px;
+  padding-top: calc(5px + env(safe-area-inset-top, 0px));
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  line-height: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.bar-when { display: block; white-space: nowrap; overflow: hidden; }
+/* Breath and Standing, then the file: on one line where there is room, on two where there is not. */
+.bar-low { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; }
+.bar-file { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.spine {
+  display: inline-block;
+  height: 11px;
+  border: 1px solid var(--ink);
+  border-left: 3px solid var(--stamp-red);
+  background: repeating-linear-gradient(to right, var(--paper) 0 1.2px, var(--graphite) 1.2px 1.75px);
+}
+.bar-meters { display: flex; gap: 16px; margin-right: auto; }
+.meter { display: inline-flex; align-items: center; gap: 6px; }
+.pips { display: inline-flex; gap: 3px; align-items: center; }
+.pip { width: 7px; height: 7px; border-radius: 50%; border: 1.2px solid var(--ink); box-sizing: border-box; }
+.pip.on { background: var(--ink); }
+.meter.low .meter-name { color: var(--stamp-red); }
+
+/* ---------------------------------------------------------------- the picture */
+
+.picture {
+  position: relative;
+  flex: none;
+  height: 60cqw;
+  overflow: hidden;
+  overflow: clip;
+  background: var(--paper);
+  border-bottom: 1px solid var(--ink);
+  transition: height 0.26s ease;
+}
+@supports not (height: 1cqw) {
+  .picture { height: auto; aspect-ratio: 5 / 3; transition: none; }
+  .picture.folded { aspect-ratio: auto; }
+}
+.picture.folded { height: 64px; }
+.plate { position: absolute; left: 0; right: 0; top: 50%; aspect-ratio: 5 / 3; transform: translateY(-50%); }
+.plate-drawing, .plate-marks { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.plate-drawing svg { display: block; width: 100%; height: 100%; }
+.picture.folded .plate-marks { display: none; }
+.picture-open { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; background: transparent; border: 0; padding: 0; cursor: pointer; }
+.mark {
+  position: absolute;
+  width: 26px; height: 26px;
+  margin: -13px 0 0 -13px;
+  padding: 0;
+  border: 1.6px solid var(--ink);
+  border-radius: 50% 46% 52% 48%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+}
+/* A bigger place to put a thumb than the mark that is drawn. */
+.mark::after { content: ""; position: absolute; top: -9px; right: -9px; bottom: -9px; left: -9px; }
+.mark.way { border-radius: 4px 6px 3px 5px; }
+.mark.before { border-style: dashed; box-shadow: none; }
+
+/* ---------------------------------------------------------------- the sheet */
+
+.sheet {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--gutter);
+}
+.page { padding-top: var(--rule); }
+.e { margin: 0 0 var(--rule); overflow-wrap: break-word; }
+
+@keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.fresh { animation: arrive 0.22s ease-out both; }
+
+/* A character's line: the name, and the card at the left. */
+.e-said.has-card { display: grid; grid-template-columns: var(--card) 1fr; column-gap: 12px; min-height: calc(var(--rule) * 3); }
+.e-said.has-card.again { min-height: 0; }
+.e-said.has-card.again .said-body { grid-column: 2; }
+.e-said.again, .e-k.again { margin-top: calc(var(--rule) * -1); }
+.said-body { min-width: 0; }
+.card {
+  display: block;
+  width: var(--card);
+  height: calc(var(--rule) * 3);
+  padding: 0;
+  border: 1px solid var(--graphite);
+  border-radius: 4px;
+  background: var(--paper);
+  overflow: hidden;
+  cursor: pointer;
+  transform: rotate(-1.4deg);
+  box-shadow: 1px 2px 0 rgba(22, 19, 15, 0.22);
+}
+.card svg { display: block; width: 100%; height: 100%; }
+
+/* K.'s own words, a little indented; a thing he did is in italic. */
+.e-k { padding-left: 1.6em; }
+.e-k.deed p { font-style: italic; }
+
+/* A voice: a pencil note behind a violet rule. */
+.e-voice {
+  margin-left: 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--violet);
+  color: var(--deep-violet);
+  font-style: italic;
+}
+.voice-head { display: flex; align-items: center; gap: 6px; font-style: normal; }
+.emblem { flex: none; display: inline-block; width: 15px; height: 15px; color: var(--deep-violet); }
+.emblem svg { display: block; width: 100%; height: 100%; }
+
+/* The file: the only typed thing on the page. */
+.e-file { position: relative; padding-left: 26px; font-family: var(--mono); font-size: 0.86em; }
+.tick { position: absolute; left: 0; top: 3px; width: 19px; height: 19px; }
+.tick svg { display: block; width: 100%; height: 100%; }
+.file-word { color: var(--stamp-red); font-weight: bold; letter-spacing: 0.1em; }
+
+/* A check: a strip of typed form pasted across the page. */
+.e-check {
+  margin-left: calc(var(--gutter) * -0.5);
+  margin-right: calc(var(--gutter) * -0.5);
+  padding: calc(var(--rule) / 2 - 1px) 10px;
+  background: var(--paper);
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--mono);
+  font-size: 0.78em;
+  line-height: calc(var(--rule) * 0.8);
+}
+.check-rows { position: relative; }
+/* The stamp is struck from above the strip and never hangs over the edge of the page. */
+.e-check { overflow: hidden; }
+.check-head { line-height: var(--rule); letter-spacing: 0.02em; }
+.check-title { font-style: italic; line-height: var(--rule); }
+.check-side { display: grid; grid-template-columns: 36px 1fr; column-gap: 10px; align-items: center; min-height: calc(var(--rule) * 2); }
+.die { display: block; width: 34px; height: 34px; }
+.die svg { display: block; width: 100%; height: 100%; }
+.check-sum { min-width: 0; display: flex; flex-direction: column; }
+.check-who { letter-spacing: 0.06em; }
+.check-total { margin-left: 6px; font-size: 1.45em; }
+.stamp {
+  position: absolute;
+  right: 2px;
+  bottom: calc(var(--rule) * 0.45);
+  padding: 3px 8px 2px;
+  border: 2.5px solid var(--stamp-red);
+  border-radius: 3px;
+  color: var(--stamp-red);
+  font-family: var(--mono);
+  font-size: 1.2em;
+  font-weight: bold;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  transform: rotate(-7deg);
+  opacity: 0.92;
+}
+/* Uneven ink: specks of bare paper where the stamp did not take. */
+.stamp::after {
+  content: "";
+  position: absolute; top: -3px; right: -3px; bottom: -3px; left: -3px;
+  background:
+    radial-gradient(circle at 30% 40%, var(--paper) 0 0.9px, transparent 1.3px) 0 0 / 11px 9px,
+    radial-gradient(circle at 70% 60%, var(--paper) 0 0.7px, transparent 1.1px) 3px 2px / 7px 13px,
+    radial-gradient(ellipse at 50% 50%, var(--paper) 0 1.6px, transparent 2.4px) 5px 1px / 37px 17px;
+  opacity: 0.75;
+  pointer-events: none;
+}
+/* The slips clipped to the check, each with its reason. */
+.slips { margin-top: 2px; }
+.slips li { display: grid; grid-template-columns: 2.8em 1fr; }
+
+@keyframes tumble { from { transform: rotate(-200deg) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes strike { from { transform: rotate(-7deg) scale(1.7); opacity: 0; } to { transform: rotate(-7deg) scale(1); opacity: 0.92; } }
+.fresh .die { animation: tumble 0.42s ease-out both; }
+.fresh .stamp { animation: strike 0.16s ease-in 0.5s both; }
+
+/* A coincidence: one graphite sentence, with a blot. */
+.e-coin { color: var(--graphite); font-style: italic; }
+.blot { display: inline-block; width: 15px; height: 15px; margin-right: 7px; vertical-align: -2px; }
+.blot svg { display: block; width: 100%; height: 100%; }
+
+/* Small notices, at the right, attached to the line they follow. */
+.e-notice { margin-top: calc(var(--rule) * -1); color: var(--graphite); font-size: 0.86em; font-style: italic; text-align: right; }
+.e-notice + .e-notice { margin-top: calc(var(--rule) * -1); }
+.e-aside { color: var(--graphite); font-size: 0.86em; font-style: italic; }
+
+.e-place {
+  display: flex; align-items: center; gap: 10px;
+  font-family: var(--sans);
+  font-size: 0.72em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.e-place::after { content: ""; flex: 1; height: 1px; background: var(--ink); opacity: 0.55; }
+
+/* A chapter: a leaf of the tear-off calendar. */
+.e-chapter { display: flex; justify-content: center; padding: calc(var(--rule) / 2) 0; }
+.leaf {
+  position: relative;
+  width: min(232px, 78%);
+  padding: 0 14px calc(var(--rule) / 2);
+  box-sizing: border-box;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-top: 0;
+  border-radius: 0 0 5px 7px;
+  box-shadow: 2px 3px 0 rgba(22, 19, 15, 0.25);
+  text-align: center;
+  transform: rotate(-1.2deg);
+}
+/* The torn edge where it came off the block. */
+.leaf::before {
+  content: "";
+  display: block;
+  height: 7px;
+  margin: 0 -15.5px;
+  background:
+    linear-gradient(135deg, var(--ink) 25%, transparent 25%) 0 0 / 9px 7px,
+    linear-gradient(225deg, var(--ink) 25%, transparent 25%) 0 0 / 9px 7px;
+}
+.leaf-month {
+  display: block;
+  margin: 6px -14px 0;
+  padding: 2px 0;
+  background: var(--stamp-red);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 0.72em;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.leaf-number { display: block; font-size: 3.4em; line-height: calc(var(--rule) * 3); }
+.leaf-name { font-size: 1.2em; line-height: var(--rule); }
+.leaf-date { display: block; font-style: italic; color: var(--graphite); font-size: 0.9em; }
+@keyframes leaf-fall { from { opacity: 0; transform: translateY(-14px) rotate(3deg); } to { opacity: 1; transform: rotate(-1.2deg); } }
+.e-chapter.fresh { animation: none; }
+.e-chapter.fresh .leaf { animation: leaf-fall 0.34s ease-out both; }
+
+.e-ending { text-align: center; padding-top: var(--rule); }
+.ending-rule { display: block; width: 46%; height: 2px; margin: 0 auto calc(var(--rule) - 2px); background: var(--ink); }
+.ending-name { font-size: 1.5em; line-height: calc(var(--rule) * 2); font-style: italic; }
+
+.reading-head { margin-bottom: var(--rule); }
+.leaves { counter-reset: leaf; }
+.leaves li { counter-increment: leaf; margin-bottom: var(--rule); padding-left: 2.6em; position: relative; }
+.leaves li::before { content: counter(leaf) "."; position: absolute; left: 0; color: var(--stamp-red); }
+.leaves li.panel-empty::before { content: ""; }
+
+/* ---------------------------------------------------------------- the foot of the page */
+
+.foot { padding-bottom: calc(var(--rule) * 2); }
+.continue {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--rule) * 2);
+  padding: 0 12px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--sans);
+  font-size: 0.78em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.continue:hover, .continue:active { background: rgba(207, 199, 180, 0.55); }
+.close-file { color: var(--stamp-red); border-color: var(--stamp-red); font-weight: bold; }
+
+.choices { border-top: 1px solid var(--ink); }
+.choice {
+  display: grid;
+  grid-template-columns: 2.3em 1fr;
+  width: 100%;
+  padding: calc(var(--rule) / 2) 0;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  line-height: var(--rule);
+  cursor: pointer;
+}
+.choice:hover, .choice:active { background: rgba(207, 199, 180, 0.55); }
+.num { font-family: var(--sans); font-size: 0.82em; letter-spacing: 0.04em; }
+.choice-body { min-width: 0; overflow-wrap: break-word; }
+.label.deed { font-style: italic; }
+/* A habit's word, in a small pencilled box. */
+.tag {
+  display: inline-block;
+  margin-right: 3px;
+  padding: 0 5px;
+  border: 1.2px solid var(--graphite);
+  border-radius: 3px 5px 2px 6px;
+  color: var(--graphite);
+  font-family: var(--sans);
+  font-size: 0.64em;
+  letter-spacing: 0.12em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  vertical-align: 0.12em;
+  transform: rotate(-1.5deg);
+}
+/* A door: full-contrast ink, struck through, and the Doorkeeper's "Not now." */
+.door .label { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.not-now { color: var(--deep-violet); font-style: italic; white-space: nowrap; }
+.check-line { display: block; font-family: var(--mono); font-size: 0.72em; }
+.choice.locked { color: var(--graphite); cursor: default; }
+.choice.locked:hover { background: transparent; }
+.choice.before .num { color: var(--graphite); }
+.arrow { font-family: var(--sans); }
+
+/* ---------------------------------------------------------------- the tabs */
+
+.tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 0 6px env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--ink);
+  background: var(--paper);
+}
+.tab {
+  position: relative;
+  min-height: 48px;
+  padding: 0 2px;
+  background: transparent;
+  border: 0;
+  border-top: 3px solid transparent;
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--graphite);
+  cursor: pointer;
+}
+.tab.current { border-top-color: var(--ink); color: var(--ink); font-weight: bold; }
+/* Something waits on this tab: a red dot above its name (the name says what, to a screen reader). */
+.tab-mark { position: absolute; top: 7px; left: 50%; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: var(--stamp-red); }
+
+.view-panel { display: block; overflow-y: auto; padding: 0 var(--gutter) calc(var(--rule) * 2); }
+.panel { padding-top: var(--rule); }
+.panel-head { font-size: 1.3em; font-style: italic; line-height: calc(var(--rule) * 2); }
+.panel-line, .panel-note, .panel-empty { margin-bottom: var(--rule); }
+.panel-note { color: var(--stamp-red); font-family: var(--sans); font-size: 0.78em; letter-spacing: 0.12em; text-transform: uppercase; }
+.panel-empty { color: var(--graphite); font-style: italic; }
+.panel-section { margin-bottom: var(--rule); }
+.panel-title {
+  display: flex; align-items: center; gap: 7px;
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--sans);
+  font-size: 0.74em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: calc(var(--rule) - 1px);
+  margin-bottom: var(--rule);
+}
+.panel-title .emblem { color: var(--ink); }
+.voice-row, .paragraph, .task-list li, .pocket-list li { margin-bottom: var(--rule); }
+.voice-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.voice-about, .task-about { color: var(--graphite); font-size: 0.9em; }
+.pencil-text { color: var(--deep-violet); font-style: italic; }
+.paragraph-cost { color: var(--graphite); font-size: 0.86em; font-style: italic; }
+.task-list.done .task-name { text-decoration: line-through; color: var(--graphite); }
+.small-button {
+  min-height: calc(var(--rule) * 1.6);
+  margin-top: calc(var(--rule) * 0.2);
+  margin-bottom: calc(var(--rule) * 0.2);
+  padding: 0 12px;
+  background: transparent;
+  border: 1.2px solid var(--ink);
+  border-radius: 3px 5px 2px 6px;
+  font-family: var(--sans);
+  font-size: 0.74em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.small-button:hover { background: rgba(207, 199, 180, 0.55); }
+.small-button[disabled] { color: var(--graphite); border-style: dashed; cursor: default; }
+
+/* ---------------------------------------------------------------- the cover */
+
+.cover {
+  background: var(--ink);
+  color: var(--paper);
+  align-items: center;
+  box-sizing: border-box;
+  padding: 22px 30px 12px;
+  padding-top: calc(22px + env(safe-area-inset-top, 0px));
+  gap: 16px;
+  overflow-y: auto;
+}
+/* The elastic that holds it shut. */
+.cover-strap {
+  position: absolute; top: 0; bottom: 0; right: 17%; width: 15px;
+  background: repeating-linear-gradient(to right, var(--blue-black) 0 2px, #000 2px 3px);
+  box-shadow: 0 0 0 1px #000;
+  pointer-events: none;
+}
+.cover-label {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 250px;
+  width: 100%;
+  max-width: 292px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 16px 14px 10px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 9px 12px 10px 13px;
+  text-align: center;
+  transform: rotate(-0.7deg);
+}
+.cover-title { font-size: 1.7em; line-height: 1.15; font-style: italic; }
+.cover-tagline { margin-top: 4px; font-family: var(--sans); font-size: 0.7em; letter-spacing: 0.2em; text-transform: uppercase; }
+.cover-figure { flex: 1 1 0; min-height: 0; width: 100%; margin-top: 8px; display: block; }
+.cover-figure svg { display: block; width: 100%; height: 100%; }
+.cover-actions { position: relative; flex: none; width: 100%; max-width: 292px; display: grid; gap: 8px; }
+.cover-button {
+  min-height: 44px;
+  padding: 6px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  border-radius: 4px 6px 3px 7px;
+  font-family: var(--sans);
+  font-size: 0.8em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.cover-button:hover { background: #fff8e6; }
+.cover-button:focus-visible { outline-color: var(--gaslight); }
+.cover-button-note { display: block; font-size: 0.82em; letter-spacing: 0.08em; text-transform: none; color: var(--graphite); }
+.cover-button.later { background: transparent; color: var(--paper); border: 1px dashed var(--ruling); cursor: default; min-height: 36px; padding: 2px 14px; }
+.cover-button.later .cover-button-note { display: inline; margin-left: 8px; color: var(--ruling); font-style: italic; }
+.cover-version { flex: none; font-family: var(--sans); font-size: 10px; letter-spacing: 0.14em; color: var(--ruling); line-height: 14px; }
+
+/* ---------------------------------------------------------------- a portrait, large */
+
+.lightbox {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(22, 19, 15, 0.86);
+  color: var(--paper);
+}
+.lightbox-inner { width: min(78%, 330px); text-align: center; }
+.card-large { width: 100%; height: auto; aspect-ratio: 3 / 4; transform: rotate(-1deg); border: 0; border-radius: 8px; cursor: default; margin-bottom: 14px; }
+.lightbox-name { font-size: 0.86em; }
+.lightbox-role { font-style: italic; color: var(--ruling); }
+.lightbox-close {
+  margin-top: 12px; min-height: 44px; padding: 0 18px;
+  background: transparent; color: var(--paper);
+  border: 1px solid var(--ruling); border-radius: 4px 6px 3px 7px;
+  font-family: var(--sans); font-size: 0.74em; letter-spacing: 0.18em; text-transform: uppercase; cursor: pointer;
+}
+.lightbox-close:focus-visible { outline-color: var(--gaslight); }
+
+/* ---------------------------------------------------------------- wide screens: the same page, centred */
+
+@media (min-width: 620px) {
+  .stage { padding: 14px 0; box-sizing: border-box; }
+  .screen { border-radius: 12px 16px 14px 18px; }
+}
+
+/* ---------------------------------------------------------------- less motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh, .fresh .die, .fresh .stamp, .e-chapter.fresh .leaf { animation: none; }
+  .picture { transition: none; }
+}
+:root[data-motion="less"] .fresh,
+:root[data-motion="less"] .fresh .die,
+:root[data-motion="less"] .fresh .stamp,
+:root[data-motion="less"] .e-chapter.fresh .leaf { animation: none; }
+:root[data-motion="less"] .picture { transition: none; }
