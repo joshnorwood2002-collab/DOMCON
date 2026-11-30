@@ -1,0 +1,62 @@
+// STAND-IN for the chapter "offices". The real chapter replaces this whole file.
+
+LOCATION offices.standin "A place still to be written"
+  ART usher_room
+  ABOUT: Nothing is here yet.
+  SPOT clock "Nothing yet" -> offices.standin_look
+
+NODE offices.begin
+  > chapter offices
+  > move offices.standin
+  > set court_scene
+  NARRATOR: (The chapter "offices" is still to be written.)
+  IF clause_for_all
+    NARRATOR: (stand-in: clause_for_all is set)
+  IF renounced_hearings
+    NARRATOR: (stand-in: renounced_hearings is set)
+  CHOICE
+    * [stand-in: saw_law_books] ONCE
+      > set saw_law_books
+      LOOP
+    * [stand-in: wife_ally] ONCE
+      > set wife_ally
+      LOOP
+    * [stand-in: asked_wife_about_her] ONCE
+      > set asked_wife_about_her
+      LOOP
+    * [stand-in: struck_student] ONCE
+      > set struck_student
+      LOOP
+    * [stand-in: promised_usher] ONCE
+      > set promised_usher
+      LOOP
+    * [stand-in: colleague_to_accused] ONCE
+      > set colleague_to_accused
+      LOOP
+    * [stand-in: seized_accused] ONCE
+      > set seized_accused
+      LOOP
+    * [stand-in: fainted_in_offices] ONCE
+      > set fainted_in_offices
+      LOOP
+    * [stand-in: add regard 1] ONCE
+      > add regard 1
+      LOOP
+    * [stand-in: add use 1] ONCE
+      > add use 1
+      LOOP
+    * [stand-in: hurt breath 2] ONCE
+      > hurt breath 2
+      LOOP
+    * [stand-in: go on]
+      > unset court_scene
+      -> interim.three
+
+NODE offices.standin_look
+  NARRATOR: (Nothing yet.)
+  EXIT
+
+NODE offices.after_faint
+  > unset court_scene
+  NARRATOR: (He was carried out of "offices".)
+  -> interim.three

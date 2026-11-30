@@ -1,0 +1,67 @@
+// STAND-IN for the chapter "block". The real chapter replaces this whole file.
+
+LOCATION block.standin "A place still to be written"
+  ART kitchen
+  ABOUT: Nothing is here yet.
+  SPOT stove "Nothing yet" -> block.standin_look
+
+NODE block.begin
+  > chapter block
+  > move block.standin
+  > set court_scene
+  NARRATOR: (The chapter "block" is still to be written.)
+  IF clause_for_all
+    NARRATOR: (stand-in: clause_for_all is set)
+  IF colleague_to_accused
+    NARRATOR: (stand-in: colleague_to_accused is set)
+  IF seized_accused
+    NARRATOR: (stand-in: seized_accused is set)
+  IF stayed_in_sickroom
+    NARRATOR: (stand-in: stayed_in_sickroom is set)
+  IF went_to_leni
+    NARRATOR: (stand-in: went_to_leni is set)
+  IF chief_clerk_offended
+    NARRATOR: (stand-in: chief_clerk_offended is set)
+  IF asked_leni_about_her
+    NARRATOR: (stand-in: asked_leni_about_her is set)
+  IF noticed_albert
+    NARRATOR: (stand-in: noticed_albert is set)
+  IF bought_landscapes
+    NARRATOR: (stand-in: bought_landscapes is set)
+  IF chose_apparent
+    NARRATOR: (stand-in: chose_apparent is set)
+  IF chose_protraction
+    NARRATOR: (stand-in: chose_protraction is set)
+  IF refused_both
+    NARRATOR: (stand-in: refused_both is set)
+  CHOICE
+    * [stand-in: dismissed_huld] ONCE
+      > set dismissed_huld
+      LOOP
+    * [stand-in: kept_huld] ONCE
+      > set kept_huld
+      LOOP
+    * [stand-in: knelt] ONCE
+      > set knelt
+      LOOP
+    * [stand-in: defended_block] ONCE
+      > set defended_block
+      LOOP
+    * [stand-in: betrayed_block] ONCE
+      > set betrayed_block
+      LOOP
+    * [stand-in: offer dogs_patience] ONCE
+      > offer dogs_patience
+      LOOP
+    * [stand-in: go on]
+      > unset court_scene
+      -> interim.seven
+
+NODE block.standin_look
+  NARRATOR: (Nothing yet.)
+  EXIT
+
+NODE block.after_faint
+  > unset court_scene
+  NARRATOR: (He was carried out of "block".)
+  -> interim.seven

@@ -9,7 +9,7 @@
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,18 +64,37 @@ export async function compileStory(storyDir = path.join(root, 'story')): Promise
   return parsed.story;
 }
 
-/** Hands the compiled script to the bundle as the module 'story:compiled'. */
-function storyPlugin(story: Story): esbuild.Plugin {
+/**
+ * The owner's sketchbook drawings, when they are present: every
+ * portraits/<character id>.jpg (or .png) as a data URL, keyed by the id. The
+ * folder is empty in the public repository, and then so is this.
+ */
+export async function loadDrawings(dir = path.join(root, 'portraits')): Promise<Record<string, string>> {
+  const drawings: Record<string, string> = {};
+  if (!existsSync(dir)) return drawings;
+  for (const name of (await readdir(dir)).sort()) {
+    const match = /^([a-z][a-z0-9_]*)\.(jpg|jpeg|png)$/.exec(name);
+    if (!match) continue;
+    const mime = match[2] === 'png' ? 'image/png' : 'image/jpeg';
+    drawings[match[1] as string] = `data:${mime};base64,${(await readFile(path.join(dir, name))).toString('base64')}`;
+  }
+  return drawings;
+}
+
+/** Hands the compiled script and the drawings to the bundle as the modules 'story:compiled' and 'portraits:drawings'. */
+function contentPlugin(story: Story, drawings: Record<string, string>): esbuild.Plugin {
   return {
-    name: 'story',
+    name: 'content',
     setup(build) {
-      build.onResolve({ filter: /^story:compiled$/ }, () => ({ path: 'story', namespace: 'story' }));
-      build.onLoad({ filter: /.*/, namespace: 'story' }, () => ({ contents: JSON.stringify(story), loader: 'json' }));
+      build.onResolve({ filter: /^story:compiled$/ }, () => ({ path: 'story', namespace: 'content' }));
+      build.onResolve({ filter: /^portraits:drawings$/ }, () => ({ path: 'drawings', namespace: 'content' }));
+      build.onLoad({ filter: /^story$/, namespace: 'content' }, () => ({ contents: JSON.stringify(story), loader: 'json' }));
+      build.onLoad({ filter: /^drawings$/, namespace: 'content' }, () => ({ contents: JSON.stringify(drawings), loader: 'json' }));
     },
   };
 }
 
-function buildOptions(story: Story, config: GameConfig, version: string, dev: boolean): esbuild.BuildOptions {
+function buildOptions(story: Story, drawings: Record<string, string>, config: GameConfig, version: string, dev: boolean): esbuild.BuildOptions {
   return {
     entryPoints: [path.join(root, 'src/main.ts')],
     bundle: true,
@@ -86,7 +105,7 @@ function buildOptions(story: Story, config: GameConfig, version: string, dev: bo
     legalComments: 'none',
     outfile: path.join(distRoot(), 'web', 'game.js'),
     logLevel: 'warning',
-    plugins: [storyPlugin(story)],
+    plugins: [contentPlugin(story, drawings)],
     define: {
       __VERSION__: JSON.stringify(version),
       __DEV__: JSON.stringify(dev),
@@ -119,7 +138,9 @@ export async function buildGame(options: { dev?: boolean; zip?: boolean } = {}):
   const out = path.join(distRoot(), 'web');
   await rm(out, { recursive: true, force: true });
   await writeStatic(config, version);
-  await esbuild.build(buildOptions(story, config, version, options.dev ?? false));
+  // TRIAL_NO_DRAWINGS builds as the public repository does, with every head drawn by code.
+  const drawings = process.env['TRIAL_NO_DRAWINGS'] ? {} : await loadDrawings();
+  await esbuild.build(buildOptions(story, drawings, config, version, options.dev ?? false));
   if (options.zip) {
     const zips = path.join(distRoot(), 'zips');
     await mkdir(zips, { recursive: true });
@@ -186,7 +207,7 @@ async function main(): Promise<void> {
     await buildGame({ dev: true });
     const config = await loadConfig();
     const version = await readVersion();
-    const context = await esbuild.context(buildOptions(await compileStory(), config, version, true));
+    const context = await esbuild.context(buildOptions(await compileStory(), await loadDrawings(), config, version, true));
     await context.watch();
     const { url } = await serveDirectory(path.join(distRoot(), 'web'), 5174);
     console.log(`Serving at ${url} (code rebuilds on change; restart after editing the story)`);

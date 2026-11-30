@@ -1,0 +1,74 @@
+// STAND-IN for the chapter "painter". The real chapter replaces this whole file.
+
+LOCATION painter.standin "A place still to be written"
+  ART office
+  ABOUT: Nothing is here yet.
+  SPOT desk "Nothing yet" -> painter.standin_look
+
+NODE painter.begin
+  > chapter painter
+  > move painter.standin
+  > set court_scene
+  NARRATOR: (The chapter "painter" is still to be written.)
+  IF saw_law_books
+    NARRATOR: (stand-in: saw_law_books is set)
+  IF wife_ally
+    NARRATOR: (stand-in: wife_ally is set)
+  IF promised_usher
+    NARRATOR: (stand-in: promised_usher is set)
+  IF fainted_in_offices
+    NARRATOR: (stand-in: fainted_in_offices is set)
+  IF lost_client_list
+    NARRATOR: (stand-in: lost_client_list is set)
+  IF lost_signature
+    NARRATOR: (stand-in: lost_signature is set)
+  IF lost_private_office
+    NARRATOR: (stand-in: lost_private_office is set)
+  IF opened_again
+    NARRATOR: (stand-in: opened_again is set)
+  IF stayed_in_sickroom
+    NARRATOR: (stand-in: stayed_in_sickroom is set)
+  IF went_to_leni
+    NARRATOR: (stand-in: went_to_leni is set)
+  IF chief_clerk_offended
+    NARRATOR: (stand-in: chief_clerk_offended is set)
+  CHOICE
+    * [stand-in: left_clients_waiting] ONCE
+      > set left_clients_waiting
+      LOOP
+    * [stand-in: bought_landscapes] ONCE
+      > set bought_landscapes
+      LOOP
+    * [stand-in: applied_actual_acquittal] ONCE
+      > set applied_actual_acquittal
+      LOOP
+    * [stand-in: chose_apparent] ONCE
+      > set chose_apparent
+      LOOP
+    * [stand-in: chose_protraction] ONCE
+      > set chose_protraction
+      LOOP
+    * [stand-in: refused_both] ONCE
+      > set refused_both
+      LOOP
+    * [stand-in: offer same_landscape] ONCE
+      > offer same_landscape
+      LOOP
+    * [stand-in: offer old_acquittals] ONCE
+      > offer old_acquittals
+      LOOP
+    * [stand-in: give heath_landscape] ONCE
+      > give heath_landscape
+      LOOP
+    * [stand-in: go on]
+      > unset court_scene
+      -> interim.six
+
+NODE painter.standin_look
+  NARRATOR: (Nothing yet.)
+  EXIT
+
+NODE painter.after_faint
+  > unset court_scene
+  NARRATOR: (He was carried out of "painter".)
+  -> interim.six

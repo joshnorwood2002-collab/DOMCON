@@ -1,0 +1,173 @@
+// Everybody who speaks. LOOK tells the art how to draw a head when the owner's
+// sketchbook has no drawing for the id (see docs/LOOK.md and portraits/).
+// People who belong to the Court have red in the ground.
+
+// ---------------------------------------------------------------- the lodging
+
+CHARACTER grubach "Frau Grubach"
+  ROLE: His landlady
+  LOOK: build=stout age=old hair=bun dress=apron prop=stocking medium=pencil
+
+CHARACTER burstner "Fräulein Bürstner"
+  ROLE: A typist. The next room.
+  LOOK: build=slight age=young hair=bun dress=blouse turn=three_quarter
+
+CHARACTER montag "Fräulein Montag"
+  ROLE: A teacher of French
+  LOOK: build=slight age=middle hair=parted dress=dress prop=handbag medium=pencil
+
+CHARACTER lanz "Captain Lanz"
+  ROLE: Frau Grubach's nephew
+  LOOK: build=tall age=middle hair=cropped face=moustache dress=uniform
+
+// ---------------------------------------------------------------- the arrest
+
+CHARACTER franz "Franz"
+  ROLE: Warder
+  LOOK: build=slight age=young hair=cropped dress=travelling_suit
+
+CHARACTER willem "Willem"
+  ROLE: Warder
+  LOOK: build=stout age=middle hair=cropped dress=travelling_suit prop=book
+
+CHARACTER inspector "The Inspector"
+  ROLE: Nothing to do with the case
+  LOOK: build=medium age=middle hair=short head=bowler dress=suit skin=graphite
+
+CHARACTER rabensteiner "Rabensteiner"
+  ROLE: Junior clerk at the bank
+  LOOK: build=tall age=young hair=parted dress=suit
+
+CHARACTER kullich "Kullich"
+  ROLE: Junior clerk at the bank
+  LOOK: build=slight age=young hair=short dress=suit medium=pencil
+
+CHARACTER kaminer "Kaminer"
+  ROLE: Junior clerk at the bank
+  LOOK: build=medium age=young hair=scribble dress=suit
+
+// ---------------------------------------------------------------- the Court
+
+CHARACTER washerwoman "A young woman"
+  ROLE: At a washtub
+  LOOK: build=medium age=young hair=long dress=apron prop=tub ground=hatch
+
+CHARACTER wife "The usher's wife"
+  ROLE: She keeps the courtroom
+  LOOK: build=medium age=young hair=long dress=apron ground=red
+
+CHARACTER magistrate "The Examining Magistrate"
+  ROLE: Of the lowest grade
+  LOOK: build=stout age=old hair=bald face=whiskers dress=frock_coat prop=notebook skin=blue ground=red
+
+CHARACTER berthold "Berthold"
+  ROLE: A student of the Law
+  LOOK: build=small age=young hair=scribble face=goatee dress=suit ground=red
+
+CHARACTER usher "The usher"
+  ROLE: Two gilt buttons
+  LOOK: build=medium age=middle hair=short face=moustache dress=overcoat ground=hatch
+
+CHARACTER accused_man "A man on the bench"
+  ROLE: Accused
+  LOOK: build=tall age=old hair=short dress=overcoat pose=bowed medium=pencil
+
+CHARACTER office_girl "The girl"
+  ROLE: Of the offices
+  LOOK: build=slight age=young hair=bun dress=dress ground=red
+
+CHARACTER information "The Information Officer"
+  ROLE: Knows the answer to every question
+  LOOK: build=medium age=middle hair=parted face=moustache dress=suit ground=red
+
+CHARACTER whipper "The Whipper"
+  ROLE: Employed to whip
+  LOOK: build=tall age=middle hair=cropped dress=leather prop=rod turn=profile ground=red
+
+CHARACTER chief_clerk "The Chief Clerk of the Court"
+  ROLE: He can stay only a few minutes
+  LOOK: build=slight age=old hair=bald face=whiskers dress=frock_coat ground=red medium=pencil
+
+CHARACTER titorelli "Titorelli"
+  ROLE: Painter to the Court
+  LOOK: build=slight age=middle hair=scribble dress=smock prop=crayon ground=flames medium=colour
+
+CHARACTER girls "The girls"
+  ROLE: On the painter's stair
+  LOOK: build=small age=young hair=scribble dress=apron ground=red
+
+CHARACTER chaplain "The prison chaplain"
+  ROLE: He belongs to the Court
+  LOOK: build=medium age=young hair=short face=clean dress=cassock skin=violet ground=red medium=colour
+
+CHARACTER sexton "The sexton"
+  ROLE: Of the cathedral
+  LOOK: build=bent age=old hair=bald dress=overcoat prop=snuffbox medium=pencil
+
+CHARACTER gentleman "A gentleman"
+  ROLE: In a frock coat
+  LOOK: build=stout age=middle head=top_hat face=clean dress=frock_coat ground=red
+
+CHARACTER second_gentleman "The other gentleman"
+  ROLE: In a frock coat
+  LOOK: build=stout age=middle head=top_hat face=clean dress=frock_coat turn=three_quarter ground=red
+
+// ---------------------------------------------------------------- the advocate's house
+
+CHARACTER uncle "Uncle Karl"
+  ROLE: His uncle, from the country
+  LOOK: build=stout age=old hair=scribble head=panama face=stubble dress=overcoat prop=cigar turn=profile
+
+CHARACTER huld "Advocate Huld"
+  ROLE: Defender, and advocate to the poor
+  LOOK: build=bent age=old hair=bald face=long_beard dress=nightshirt pose=lying medium=pencil
+
+CHARACTER leni "Leni"
+  ROLE: The advocate's nurse
+  LOOK: build=slight age=young hair=long dress=apron prop=candle ground=red
+
+CHARACTER block "Block"
+  ROLE: Corn merchant. Accused.
+  LOOK: build=small age=old hair=short face=full_beard dress=rags prop=candle pose=bowed
+
+// ---------------------------------------------------------------- the bank and the town
+
+CHARACTER deputy "The Deputy Director"
+  ROLE: Of the bank
+  LOOK: build=tall age=middle hair=parted face=moustache dress=frock_coat
+
+CHARACTER director "The Director"
+  ROLE: Of the bank
+  LOOK: build=medium age=old hair=bald face=whiskers dress=frock_coat medium=pencil
+
+CHARACTER manufacturer "The manufacturer"
+  ROLE: A client
+  LOOK: build=small age=middle hair=bald dress=suit prop=papers
+
+CHARACTER italian "The Italian"
+  ROLE: A client, to be shown the cathedral
+  LOOK: build=medium age=middle hair=parted face=moustache dress=suit
+
+CHARACTER servant "A servant of the bank"
+  ROLE: At the copying press
+  LOOK: build=medium age=middle hair=short dress=uniform medium=pencil
+
+CHARACTER hasterer "Hasterer"
+  ROLE: Public prosecutor
+  LOOK: build=stout age=middle hair=parted face=full_beard dress=frock_coat prop=cigar
+
+CHARACTER elsa "Elsa"
+  ROLE: She waits at table in a wine-house
+  LOOK: build=medium age=young hair=scribble dress=dress turn=three_quarter
+
+CHARACTER mother "His mother"
+  ROLE: In a small town
+  LOOK: build=bent age=old hair=bun head=shawl dress=dress medium=pencil
+
+CHARACTER policeman "A policeman"
+  ROLE: On his beat
+  LOOK: build=tall age=middle head=peaked_cap face=moustache dress=uniform
+
+CHARACTER artist "An artist"
+  ROLE: With a pencil
+  LOOK: build=slight age=middle hair=scribble dress=smock prop=crayon

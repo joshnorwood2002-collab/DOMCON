@@ -10,16 +10,21 @@ import { STUCK_AFTER, playThrough, sweep } from './bot.ts';
 import type { BotPolicy } from './bot.ts';
 import { check, choice, corridorStory, end, exit, fx, go, loop, makeStory, opt, roll, say } from './testkit.ts';
 
+// Under the settled rules the corridor's second ending is rare for a bot: K. has to faint three
+// times, and every second breath he takes makes his lungs better at it (habit). About one run in
+// seven hundred is carried out, so a sweep that is to see both endings has to be a long one.
+const LONG_SWEEP = 4000;
+
 test('a healthy story: every run finishes, both endings are reached and nothing is dead', () => {
   const story = corridorStory();
-  const report = sweep(story, { runs: 300 });
-  assert.equal(report.runs, 300);
-  assert.equal(report.finished, 300);
+  const report = sweep(story, { runs: LONG_SWEEP });
+  assert.equal(report.runs, LONG_SWEEP);
+  assert.equal(report.finished, LONG_SWEEP);
   assert.deepEqual(report.stuck, []);
   assert.deepEqual(report.errored, []);
   assert.deepEqual(report.stepLimit, []);
   assert.ok((report.endings['walked_out'] ?? 0) > 0 && (report.endings['carried_out'] ?? 0) > 0, JSON.stringify(report.endings));
-  assert.equal((report.endings['walked_out'] ?? 0) + (report.endings['carried_out'] ?? 0), 300);
+  assert.equal((report.endings['walked_out'] ?? 0) + (report.endings['carried_out'] ?? 0), LONG_SWEEP);
   assert.deepEqual(report.endingsNeverReached, []);
   assert.deepEqual(report.nodesNeverEntered, []);
   assert.deepEqual(report.optionsNeverPicked, []);
@@ -49,12 +54,13 @@ test("'first' takes the first thing every time, and reports what it saw on the w
   assert.equal(run.build, 'thinker');
   assert.deepEqual(run.locations, ['test.corridor', 'test.office']);
   assert.ok(run.nodes.includes('test.clerk') && run.nodes.includes('test.desk') && !run.nodes.includes('test.breathe'));
-  assert.ok(run.options.includes('test.clerk#0') && run.options.includes('test.desk#2'));
+  // It took the joke up in pencil on the way, so the desk's first option (write it out in ink) was there to take.
+  assert.deepEqual(run.options, ['test.clerk#o1', 'test.clerk#o2', 'test.clerk#o3', 'test.clerk#o4', 'test.clerk#o5', 'test.desk#o1', 'test.desk#o2', 'test.desk#o3', 'test.desk#o4']);
   assert.equal(run.checksPassed + run.checksFailed, 2);
-  assert.ok(run.steps >= 8 && run.steps <= 12, `steps: ${run.steps}`);
+  assert.equal(run.steps, 11);
   assert.ok(run.lines > 10);
   assert.equal(run.error, null);
-  assert.match(run.lastAction ?? '', /^choose test\.desk#2/);
+  assert.match(run.lastAction ?? '', /^choose test\.desk#o4/);
 });
 
 const hub = (): Story =>
@@ -88,7 +94,7 @@ test("'last' takes the last thing every time", () => {
   const run = playThrough(hub(), { seed: 1, policy: 'last' });
   assert.equal(run.ending, 'out');
   assert.equal(run.steps, 2);
-  assert.deepEqual(run.options, ['a.hub#5']);
+  assert.deepEqual(run.options, ['a.hub#o6']);
 });
 
 test('the trace hears every step with its events, in order', () => {
@@ -175,11 +181,21 @@ test('going round and round while something still changes is not stuck: it runs 
 });
 
 test('dice alone are not progress: a room where only a roll happens is a dead end', () => {
-  const story = makeStory({
-    locations: { 'a.room': { spots: ['a.try'] } },
-    nodes: { 'a.begin': [fx('move a.room'), exit()], 'a.try': [roll('reason', 9, 'Think', { pass: [say('yes')], fail: [say('no')] }), exit()] },
-  });
-  assert.equal(playThrough(story, { seed: 1, policy: 'random' }).stopped, 'stuck');
+  const room = (rules: Partial<Story['rules']>): Story =>
+    makeStory({
+      rules,
+      coincidences: ['A door opened and closed again.', 'A child began to count aloud.'],
+      locations: { 'a.room': { spots: ['a.try'] } },
+      nodes: { 'a.begin': [fx('move a.room'), exit()], 'a.try': [roll('reason', 5, 'Think', { pass: [say('yes')], fail: [say('no')] }), exit()] },
+    });
+  // With habit off, nothing but the dice, the count of attempts and a coincidence or two ever moves.
+  const off = playThrough(room({ attemptsPerPoint: 0 }), { seed: 1, policy: 'random' });
+  assert.equal(off.stopped, 'stuck');
+  assert.ok(off.steps >= STUCK_AFTER && off.steps < STUCK_AFTER + 20, `steps: ${off.steps}`);
+  // With habit on, the voice grows for a while, which is a change; at the ceiling it stops, and then the room is seen for what it is.
+  const on = playThrough(room({ attemptsPerPoint: 4, maxRating: 6 }), { seed: 1, policy: 'random' });
+  assert.equal(on.stopped, 'stuck');
+  assert.ok(on.steps >= STUCK_AFTER + 12 && on.steps < STUCK_AFTER + 40, `steps: ${on.steps}`);
 });
 
 test('a bug in the script is reported as an error, with where it happened and how to get there', () => {
@@ -232,7 +248,7 @@ test('content nobody reaches is listed: nodes, options, locations and endings', 
   assert.deepEqual(report.endings, { out: 30, acquitted: 0 });
   assert.deepEqual(report.endingsNeverReached, ['acquitted']);
   assert.deepEqual(report.nodesNeverEntered, ['a.acquittal', 'a.orphan']);
-  assert.deepEqual(report.optionsNeverPicked, [{ key: 'a.desk#1', node: 'a.desk', label: 'Produce the acquittal' }]);
+  assert.deepEqual(report.optionsNeverPicked, [{ key: 'a.desk#o2', node: 'a.desk', label: 'Produce the acquittal' }]);
   assert.deepEqual(report.locationsNeverVisited, ['b.attic']);
 });
 
@@ -272,23 +288,76 @@ test('later rounds of a sweep are played as later games, so content for a return
   assert.equal(playThrough(story, { seed: 1, policy }).nodes.includes('a.again'), false);
 });
 
-test('the bot uses the character sheet: points are spent, ideas taken up, items sometimes used', () => {
+test('the bot uses the sheet: points are placed, paragraphs taken up in pencil, items sometimes used', () => {
   const story = makeStory({
-    rules: { xpPerPoint: 10, maxRating: 6 },
+    rules: { maxRating: 6, pencilSlots: 1 },
     endings: ['wiser'],
     counters: ['turns'],
     items: { tonic: { use: 'set drank' } },
-    ideas: { notion: { minutes: 1 } },
-    locations: { 'a.hall': { spots: ['a.study', 'a.desk'] } },
+    ideas: { notion: {} },
+    locations: { 'a.hall': { spots: ['a.study', 'a.write', 'a.desk'] } },
     nodes: {
       'a.begin': [fx('move a.hall'), fx('offer notion'), fx('give tonic'), exit()],
-      'a.study': [fx('add turns 1'), fx('xp 10'), say('You study.'), say('And study.'), say('And study.'), exit()],
-      // Only a K. who has spent points, matured the idea and drunk the tonic can leave.
+      'a.study': [fx('add turns 1'), fx('point 1'), say('You study.'), exit()],
+      'a.write': [fx('add turns 1'), fx('faircopy'), exit()],
+      // Only a K. who has placed points on Reason, taken the notion up (so that an evening could ink it) and drunk the tonic can leave.
       'a.desk': [choice(opt('Leave', [end('wiser')], { if: 'reason >= 5 and idea(notion) and drank' }), opt('Not yet', [exit()]))],
     },
   });
   for (const policy of ['explorer', 'random'] as const) {
-    const run = playThrough(story, { seed: 2, policy, maxSteps: 3000 });
+    const heard: string[] = [];
+    const run = playThrough(story, { seed: 2, policy, maxSteps: 3000, trace: (action) => heard.push(action) });
     assert.equal(run.ending, 'wiser', `${policy}: ${run.stopped} after ${run.steps} steps`);
+    assert.ok(heard.includes('take up the paragraph notion'), policy);
+    assert.ok(heard.some((action) => action.startsWith('place a point on ')), policy);
+    assert.ok(heard.includes('use the item tonic'), policy);
   }
+});
+
+test('the bot places its points on voices that can take them: never a locked one, and each run on voices of its own choosing', () => {
+  const story = makeStory({
+    rules: { maxRating: 6, attemptsPerPoint: 0 },
+    endings: ['out'],
+    voices: { reason: {}, lungs: {}, pride: {}, accused: { locked: true } },
+    locations: { 'a.hall': { spots: ['a.study', 'a.desk'] } },
+    nodes: {
+      'a.begin': [fx('move a.hall'), fx('point 3'), exit()],
+      'a.study': [say('You study.'), exit()],
+      'a.desk': [choice(opt('Leave', [end('out')]))],
+    },
+  });
+  const spreads = new Set<string>();
+  for (let seed = 1; seed <= 12; seed++) {
+    const placed: string[] = [];
+    const run = playThrough(story, { seed, policy: 'explorer', trace: (action) => (action.startsWith('place a point on ') ? placed.push(action.slice('place a point on '.length)) : 0) });
+    assert.equal(run.ending, 'out');
+    assert.equal(placed.length, 3, `seed ${seed}: ${placed.join(', ')}`);
+    assert.ok(!placed.includes('accused'));
+    spreads.add(placed.join(','));
+  }
+  assert.ok(spreads.size > 3, `only ${spreads.size} different ways of placing three points`);
+});
+
+test('the bot takes up a paragraph only when there is room in pencil, and now and then rubs one out to make some', () => {
+  const story = makeStory({
+    rules: { pencilSlots: 1 },
+    endings: ['out'],
+    counters: ['turns'],
+    ideas: { account: { endless: true }, notion: {} },
+    locations: { 'a.hall': { spots: ['a.wait', 'a.desk'] } },
+    nodes: {
+      'a.begin': [fx('move a.hall'), fx('offer account'), fx('offer notion'), exit()],
+      'a.wait': [fx('add turns 1'), exit()],
+      // The endless account is declared first and is taken up first; the notion can be pencilled only once it has been rubbed out.
+      'a.desk': [choice(opt('Leave', [end('out')], { if: 'mulling(notion)' }), opt('Not yet', [exit()]))],
+    },
+  });
+  const heard: string[] = [];
+  const run = playThrough(story, { seed: 4, policy: 'explorer', maxSteps: 3000, trace: (action) => heard.push(action) });
+  assert.equal(run.ending, 'out', `${run.stopped} after ${run.steps} steps`);
+  const sheet = heard.filter((action) => /paragraph/.test(action));
+  assert.deepEqual(sheet.slice(0, 3), ['take up the paragraph account', 'rub out the paragraph account', 'take up the paragraph notion']);
+  // The plain policies leave the pencil alone once it is full, so for them the option stays out of reach.
+  const plain = playThrough(story, { seed: 4, policy: 'last', maxSteps: 300 });
+  assert.equal(plain.ending, null);
 });

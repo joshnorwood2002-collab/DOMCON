@@ -66,8 +66,10 @@ export interface BotRun {
 /**
  * Everything about the state that counts as "something changed": a run in
  * which this stays the same for hundreds of steps is going round in circles.
- * Familiarity, the clock, the dice and the record are left out on purpose:
- * they move even when nothing is happening.
+ * The dice, the count of attempts towards a habit, the coincidences used and
+ * the record are left out on purpose: they move even when nothing is
+ * happening. (A voice that grows from habit does count, and does stop: no
+ * voice grows past Rules.maxRating.)
  */
 function fingerprint(s: GameState): string {
   const ideas = Object.keys(s.ideas).map((id) => `${id}:${s.ideas[id]?.status}`);
@@ -84,7 +86,7 @@ function fingerprint(s: GameState): string {
     s.location,
     s.chapter,
     s.ending,
-    s.extraSlots,
+    s.points,
     Object.keys(s.seen).length,
     Object.keys(s.chosen).length,
     Object.keys(s.fired).length,
@@ -94,9 +96,9 @@ function fingerprint(s: GameState): string {
   ]);
 }
 
-/** True when the events alone show that something changed, which saves taking a fingerprint. */
+/** True when the events alone show that something changed, which saves taking a fingerprint. A check or a coincidence alone does not. */
 function eventful(events: readonly GameEvent[]): boolean {
-  return events.some((e) => e.t === 'place' || e.t === 'chapter' || e.t === 'ending' || (e.t === 'notice' && e.notice.kind !== 'xp' && e.notice.kind !== 'point'));
+  return events.some((e) => e.t === 'place' || e.t === 'chapter' || e.t === 'ending' || e.t === 'notice');
 }
 
 /** Plays one game from the start until it ends, gets stuck, errors or runs out of steps. */
@@ -166,25 +168,40 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
     return events;
   };
 
+  /** Paragraphs the bot has rubbed out once already. It does so once each, so that swapping them about is never mistaken for progress. */
+  const rubbedOut = new Set<Id>();
+
   /**
-   * The things a player does from the character sheet between moves: spend
-   * points, take up ideas, make room for them. The random policy does them
-   * only some of the time, so that different runs do them at different moments.
+   * The things a player does from the sheet between moves: take up the
+   * paragraphs on offer while there is room in pencil, and place points. The
+   * random policy does them only some of the time, so that different runs do
+   * them at different moments.
    */
   const housekeeping = (): void => {
     if (policy === 'random' && random() < 0.5) return;
     const s = engine.state;
-    const offered = Object.keys(story.ideas).filter((id) => s.ideas[id]?.status === 'offered');
-    for (const id of offered) {
-      const room = engine.ideaSlots();
-      if (room.used >= room.total && (policy === 'random' ? random() < 0.3 : true)) engine.buyIdeaSlot();
-      if (engine.takeUpIdea(id)) options.trace?.(`take up the idea ${id}`, []);
+    for (const id of Object.keys(story.ideas)) {
+      if (s.ideas[id]?.status !== 'offered') continue;
+      const room = engine.pencilSlots();
+      if (room.used >= room.total) {
+        // No room. Now and then the wandering policies rub a paragraph out to make some, as a player
+        // would: endless paragraphs never leave the pencil by themselves, and what waits behind
+        // the one on offer would otherwise never be reached.
+        if ((policy !== 'random' && policy !== 'explorer') || random() >= 0.1) continue;
+        const pencilled = Object.keys(story.ideas).filter((other) => s.ideas[other]?.status === 'mulling' && !rubbedOut.has(other));
+        if (pencilled.length === 0) continue;
+        const out = any(pencilled);
+        if (!engine.dropIdea(out)) continue;
+        rubbedOut.add(out);
+        options.trace?.(`rub out the paragraph ${out}`, []);
+      }
+      if (engine.takeUpIdea(id)) options.trace?.(`take up the paragraph ${id}`, []);
     }
     const open = Object.keys(story.voices).filter((id) => story.voices[id]?.locked === false);
     // Each point is tried once: a voice at its ceiling refuses it, and the point is then kept for later.
     for (let tries = s.points; tries > 0 && s.points > 0 && open.length > 0; tries--) {
       const voice = choose(open, () => false);
-      if (engine.spendPoint(voice)) options.trace?.(`spend a point on ${voice}`, []);
+      if (engine.spendPoint(voice)) options.trace?.(`place a point on ${voice}`, []);
     }
   };
 

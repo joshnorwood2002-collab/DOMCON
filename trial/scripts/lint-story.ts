@@ -5,7 +5,8 @@
 //
 //   folder      where the .docket files are (default: the story/ folder beside scripts/)
 //   --strict    a node or location that cannot be reached is an error, not a warning
-//   --stats     also print word counts, checks per voice, flags and the longest lines
+//   --stats     also print word counts, checks per voice, options per habit, FILE lines
+//               per chapter, coincidences, flags and the longest lines
 //   --anchors   list every picture and the anchors it has, and stop
 //   --looks     list the keys and values a CHARACTER's LOOK may use, and stop
 //   --cues      list the names "> sound" understands, and stop

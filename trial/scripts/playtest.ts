@@ -143,15 +143,13 @@ function noticeText(story: Story, n: Notice): string {
     case 'counter':
       return `${story.counters[n.id]?.name ?? n.id} ${signed(n.delta)}`;
     case 'voice':
-      return `${story.voices[n.id]?.name ?? n.id} ${signed(n.delta)} for good`;
+      return `${story.voices[n.id]?.name ?? n.id} ${signed(n.delta)} ${n.habit ? 'from habit' : 'for good'}`;
     case 'item':
       return `${n.gained ? 'got' : 'lost'}: ${story.items[n.id]?.name ?? n.id}`;
-    case 'xp':
-      return `familiarity +${n.n}`;
     case 'point':
-      return 'a point to spend';
+      return 'a point to place';
     case 'idea':
-      return `idea ${n.what}: ${story.ideas[n.id]?.name ?? n.id}`;
+      return `paragraph ${n.what === 'matured' ? 'fair-copied' : 'offered'}: ${story.ideas[n.id]?.name ?? n.id}`;
     case 'task':
       return `task ${n.what}: ${story.tasks[n.id]?.name ?? n.id}`;
   }
@@ -166,14 +164,18 @@ function eventText(story: Story, e: GameEvent): string {
     case 'check': {
       const r = e.result;
       const mods = r.mods.map((m) => ` ${m.n >= 0 ? '+' : '-'} ${Math.abs(m.n)} (${m.reason})`).join('');
-      const special = r.critical === 'ones' ? ', two ones' : r.critical === 'sixes' ? ', two sixes' : '';
-      return `      [${r.forced ? 'roll' : 'check'}: ${story.voices[r.voice]?.name ?? r.voice} against ${r.difficulty}: dice ${r.dice[0]}+${r.dice[1]} + ${r.rating}${mods} = ${r.total}${special}: ${r.success ? 'PASSED' : 'FAILED'}]`;
+      const kind = r.forced ? 'roll' : r.final ? 'hearing' : 'application';
+      const k = `${story.voices[r.voice]?.name ?? r.voice} ${r.rating}${mods} + die ${r.dice[0]} = ${r.total}`;
+      const court = `the Court ${r.difficulty} + die ${r.dice[1]} = ${r.against}`;
+      return `      [${kind}: ${k} against ${court}${r.matched ? ', the dice match' : ''}: ${r.success ? 'PASSED' : 'FAILED'}]`;
     }
+    case 'coincidence':
+      return `      [coincidence: ${e.text}]`;
     case 'notice':
       return `      [${noticeText(story, e.notice)}]`;
     case 'chapter': {
       const chapter = story.chapters[e.id];
-      return `\n  ==== ${chapter ? `${chapter.number}. ${chapter.name} (week ${chapter.week}; ${chapter.date})` : e.id} ====`;
+      return `\n  ==== ${chapter ? `${chapter.number}. ${chapter.name} (month ${chapter.month}; ${chapter.date})` : e.id} ====`;
     }
     case 'place':
       return `      [now in: ${story.locations[e.id]?.name ?? e.id} (${e.id})]`;

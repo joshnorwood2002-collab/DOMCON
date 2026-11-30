@@ -21,10 +21,14 @@ import type {
   Speaker,
   Story,
 } from '../contracts.ts';
-import { choiceAt, ideaRoom, lookup, meterMax, numberIn, offeredOptions } from './rules.ts';
+import { choiceAt, lookup, meterMax, numberIn, offeredOptions, pencilRoom } from './rules.ts';
 
-/** Bumped whenever the shape of a save changes in a way an older reader could not cope with. */
-export const SAVE_FORMAT = 1;
+/**
+ * Bumped whenever the shape of a save changes in a way an older reader could
+ * not cope with. Format 1 was the first draft of the rules (experience, a
+ * clock, ideas that matured with time); a save in it is refused, not converted.
+ */
+export const SAVE_FORMAT = 2;
 
 /** How much of the record a state keeps: enough to show what was just said after loading. */
 export const RECORD_MAX = 400;
@@ -38,9 +42,10 @@ const MAX_ITEMS = 999;
 const MAX_LEAVES = 5000;
 const MAX_LINE = 4000;
 const MAX_STACK = 32;
-const DAY = 24 * 60 * 60;
+/** More than any meter can hold: where a meter stands before it is cut down to its maximum. */
+const METER_CEILING = 1_000_000;
 
-/** The state before a character has been made: nothing set, nowhere, nothing waiting. */
+/** The state before a game has been started: nothing set, nowhere, nothing waiting. */
 export function blankState(story: Story): GameState {
   return {
     story: story.version,
@@ -52,7 +57,8 @@ export function blankState(story: Story): GameState {
     flags: {},
     items: {},
     ideas: {},
-    extraSlots: 0,
+    attempts: {},
+    coincidences: {},
     tasks: {},
     seen: {},
     chosen: {},
@@ -62,11 +68,9 @@ export function blankState(story: Story): GameState {
     file: [],
     doorsSeen: {},
     doorsTried: {},
-    xp: 0,
     points: 0,
     chapter: null,
     location: null,
-    clock: 0,
     at: null,
     stack: [],
     ending: null,
@@ -83,7 +87,7 @@ export function cloneState(s: GameState): GameState {
   const ideas: Record<Id, IdeaState> = {};
   for (const id of Object.keys(s.ideas)) {
     const idea = s.ideas[id];
-    if (idea) ideas[id] = { status: idea.status, left: idea.left };
+    if (idea) ideas[id] = { status: idea.status };
   }
   const checks: Record<string, CheckMemory> = {};
   for (const key of Object.keys(s.checks)) {
@@ -100,7 +104,8 @@ export function cloneState(s: GameState): GameState {
     flags: { ...s.flags },
     items: { ...s.items },
     ideas,
-    extraSlots: s.extraSlots,
+    attempts: { ...s.attempts },
+    coincidences: { ...s.coincidences },
     tasks: { ...s.tasks },
     seen: { ...s.seen },
     chosen: { ...s.chosen },
@@ -110,17 +115,48 @@ export function cloneState(s: GameState): GameState {
     file: s.file.slice(),
     doorsSeen: { ...s.doorsSeen },
     doorsTried: { ...s.doorsTried },
-    xp: s.xp,
     points: s.points,
     chapter: s.chapter,
     location: s.location,
-    clock: s.clock,
     at: s.at,
     stack: s.stack.slice(),
     ending: s.ending,
     record: s.record.slice(),
     tally: { ...s.tally },
   };
+}
+
+/**
+ * Cuts every meter that holds more than it can down to its maximum, and says
+ * what was cut. A voice may be capped by what one meter holds and may in turn
+ * set what another can hold, so one cut can call for another: this goes round
+ * until nothing more gives. A cut only ever lowers, and never below 1, so it ends.
+ */
+export function trimMeters(story: Story, state: GameState): { id: Id; delta: number }[] {
+  const cuts: { id: Id; delta: number }[] = [];
+  for (let again = true; again; ) {
+    again = false;
+    for (const id of Object.keys(story.meters)) {
+      const now = numberIn(state.meters, id);
+      const max = meterMax(story, state, id);
+      if (now > max) {
+        state.meters[id] = max;
+        cuts.push({ id, delta: max - now });
+        again = true;
+      }
+    }
+  }
+  return cuts;
+}
+
+/**
+ * Fills every meter. With capped voices "full" is the most the meters can
+ * hold together, so they all start from more than any could hold and are
+ * cut down from there.
+ */
+export function fillMeters(story: Story, state: GameState): void {
+  for (const id of Object.keys(story.meters)) state.meters[id] = METER_CEILING;
+  trimMeters(story, state);
 }
 
 export function serializeState(state: GameState): string {
@@ -179,6 +215,8 @@ function storyKeys(story: Story) {
   const doors = new Set<string>();
   const checks = new Map<string, boolean>(); // check key -> final
   const fired = new Set<string>();
+  const coincidences = new Set<string>();
+  for (const coincidence of story.coincidences) coincidences.add(coincidence.key);
   for (const id of Object.keys(story.nodes)) {
     for (const op of story.nodes[id]?.ops ?? []) {
       if (op.op !== 'choice') continue;
@@ -195,7 +233,7 @@ function storyKeys(story: Story) {
     for (const enter of location.enter) fired.add(enter.key);
     for (const spot of location.spots) fired.add(spot.key);
   }
-  return { options, doors, checks, fired };
+  return { options, doors, checks, fired, coincidences };
 }
 
 function readPosition(story: Story, v: unknown): Position | null {
@@ -231,21 +269,22 @@ function readNotice(story: Story, v: unknown): Notice | null {
   };
   switch (kind) {
     case 'meter':
-    case 'counter':
-    case 'voice': {
-      const table = kind === 'meter' ? story.meters : kind === 'counter' ? story.counters : story.voices;
+    case 'counter': {
+      const table = kind === 'meter' ? story.meters : story.counters;
       const id = known<unknown>(table, own(v, 'id'));
       const delta = num('delta');
       return id === null || delta === null ? null : { kind, id, delta };
+    }
+    case 'voice': {
+      const id = known(story.voices, own(v, 'id'));
+      const delta = num('delta');
+      const habit = own(v, 'habit');
+      return id === null || delta === null || typeof habit !== 'boolean' ? null : { kind, id, delta, habit };
     }
     case 'item': {
       const id = known(story.items, own(v, 'id'));
       const gained = own(v, 'gained');
       return id === null || typeof gained !== 'boolean' ? null : { kind, id, gained };
-    }
-    case 'xp': {
-      const n = num('n');
-      return n === null ? null : { kind, n };
     }
     case 'point':
       return { kind };
@@ -270,7 +309,6 @@ function readCheckResult(story: Story, v: unknown): CheckResult | null {
   const voice = known(story.voices, own(v, 'voice'));
   const title = text(own(v, 'title'), MAX_LINE);
   const dice = list(own(v, 'dice'));
-  const critical = own(v, 'critical');
   const success = own(v, 'success');
   const final = own(v, 'final');
   const forced = own(v, 'forced');
@@ -278,7 +316,6 @@ function readCheckResult(story: Story, v: unknown): CheckResult | null {
   const d2 = dice[1];
   const die = (d: unknown): d is number => typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= 6;
   if (key === null || voice === null || title === null || dice.length !== 2 || !die(d1) || !die(d2)) return null;
-  if (critical !== 'none' && critical !== 'ones' && critical !== 'sixes') return null;
   if (typeof success !== 'boolean' || typeof final !== 'boolean' || typeof forced !== 'boolean') return null;
   const mods: { reason: string; n: number }[] = [];
   for (const m of list(own(v, 'mods')).slice(0, 50)) {
@@ -296,8 +333,10 @@ function readCheckResult(story: Story, v: unknown): CheckResult | null {
     rating: int(own(v, 'rating'), 0, 1000, 0),
     mods,
     total: int(own(v, 'total'), -1000, 3000, 0),
+    against: int(own(v, 'against'), -1000, 3000, 0),
     success,
-    critical,
+    // Whether the dice matched is a fact about the dice, so it is read off them rather than believed.
+    matched: d1 === d2,
     final,
     forced,
   };
@@ -329,6 +368,10 @@ function readEvent(story: Story, v: unknown): GameEvent | null {
     case 'check': {
       const result = readCheckResult(story, own(v, 'result'));
       return result === null ? null : { t: 'check', result };
+    }
+    case 'coincidence': {
+      const words = text(own(v, 'text'), MAX_LINE);
+      return words === null ? null : { t: 'coincidence', text: words };
     }
     case 'notice': {
       const notice = readNotice(story, own(v, 'notice'));
@@ -406,7 +449,6 @@ function read(story: Story, input: string): { state: GameState; revised: boolean
     if (n > 0) state.items[id] = n;
   }
 
-  state.extraSlots = int(own(raw, 'extraSlots'), 0, Math.max(0, story.rules.maxIdeaSlots - story.rules.ideaSlots), 0);
   const ideas = bag(own(raw, 'ideas'));
   for (const id of Object.keys(story.ideas)) {
     const def = story.ideas[id];
@@ -415,13 +457,23 @@ function read(story: Story, input: string): { state: GameState; revised: boolean
     const claimed = own(saved, 'status');
     if (claimed !== 'offered' && claimed !== 'mulling' && claimed !== 'held') continue;
     let status: IdeaState['status'] = claimed;
-    // An endless idea never matures, so a save that holds one is mistaken about it.
+    // An endless paragraph is never fair-copied, so a save that has one in ink is mistaken about it.
     if (status === 'held' && def.endless) status = 'mulling';
-    // There is only so much room; whatever does not fit goes back to being merely offered.
-    if (status !== 'offered' && ideaRoom(story, state).used >= ideaRoom(story, state).total) status = 'offered';
-    const left = status === 'mulling' && !def.endless ? int(own(saved, 'left'), 0, Math.max(0, def.minutes) * 60, 0) : 0;
-    state.ideas[id] = { status, left };
+    // Only so many can be in pencil at once; whatever does not fit goes back to being merely offered.
+    // Ink is for good and takes no room, so a paragraph in ink is always kept.
+    if (status === 'mulling' && pencilRoom(story, state).used >= pencilRoom(story, state).total) status = 'offered';
+    state.ideas[id] = { status };
   }
+
+  // Habit: how far each voice is towards its next point. Where habit is switched on the
+  // count is always short of a full set, since a full set is spent the moment it is reached.
+  const attempts = bag(own(raw, 'attempts'));
+  const perPoint = story.rules.attemptsPerPoint;
+  for (const id of Object.keys(story.voices)) {
+    const n = int(own(attempts, id), 0, perPoint > 0 ? Math.max(0, Math.trunc(perPoint) - 1) : MAX_COUNT, 0);
+    if (n > 0) state.attempts[id] = n;
+  }
+  state.coincidences = keepSet(own(raw, 'coincidences'), (key) => keys.coincidences.has(key));
 
   const tasks = bag(own(raw, 'tasks'));
   for (const id of Object.keys(story.tasks)) {
@@ -455,16 +507,14 @@ function read(story: Story, input: string): { state: GameState; revised: boolean
     if (words !== null) state.file.push({ text: words, chapter: known(story.chapters, own(leaf, 'chapter')) } satisfies FileLeaf);
   }
 
-  state.xp = int(own(raw, 'xp'), 0, MAX_COUNT, 0);
   state.points = int(own(raw, 'points'), 0, 1000, 0);
-  state.clock = ((int(own(raw, 'clock'), -MAX_COUNT, MAX_COUNT, 0) % DAY) + DAY) % DAY;
 
-  // Meters last: what a meter can hold depends on ratings, ideas, items and the file.
+  // Meters last: what a meter can hold depends on ratings, ideas, items and the file, and
+  // through a capped voice on what another meter holds. So the saved values all go in
+  // first (a missing one as more than full) and are then cut down to their maximums.
   const meters = bag(own(raw, 'meters'));
-  for (const id of Object.keys(story.meters)) {
-    const max = meterMax(story, state, id);
-    state.meters[id] = int(own(meters, id), 0, max, max);
-  }
+  for (const id of Object.keys(story.meters)) state.meters[id] = int(own(meters, id), 0, METER_CEILING, METER_CEILING);
+  trimMeters(story, state);
   state.collapsing = keepSet(
     own(raw, 'collapsing'),
     (key) => lookup(story.meters, key)?.zero !== undefined && numberIn(state.meters, key) === 0,

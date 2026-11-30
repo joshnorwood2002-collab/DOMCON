@@ -14,6 +14,7 @@
 import type {
   CheckDef,
   CheckMod,
+  CoincidenceDef,
   CounterDef,
   Effect,
   Engine,
@@ -76,7 +77,7 @@ export type Stmt =
 export const say = (text: string): Stmt => ({ s: 'line', who: 'narrator', text });
 /** A line by 'narrator', 'k', 'file', a character or a voice (whichever the id turns out to be). */
 export const says = (who: string, text: string, gate?: Gate): Stmt => (gate ? { s: 'line', who, text, gate } : { s: 'line', who, text });
-/** An effect, written as the script writes it without the `>`: 'set dark', 'hurt breath 1', 'clock 09:30'. */
+/** An effect, written as the script writes it without the `>`: 'set dark', 'hurt breath 1', 'faircopy'. */
 export const fx = (text: string): Stmt => ({ s: 'fx', text });
 export const go = (node: Id): Stmt => ({ s: 'op', op: { op: 'goto', node } });
 export const exit = (): Stmt => ({ s: 'op', op: { op: 'exit' } });
@@ -131,19 +132,30 @@ export interface LocationSpec {
 export interface StorySpec {
   readonly version?: string;
   readonly rules?: Partial<Rules>;
-  /** Defaults to two open voices, `reason` in group `head` and `lungs` in group `body`. `grows` is written 'leaves / 2'. */
-  readonly voices?: Readonly<Record<Id, { readonly group?: Id; readonly locked?: boolean; readonly grows?: string }>>;
+  /**
+   * Defaults to two open voices, `reason` in group `head` and `lungs` in group
+   * `body`. `grows` is written 'leaves / 2'; `cap` names the meter the voice
+   * can never be rated above.
+   */
+  readonly voices?: Readonly<Record<Id, { readonly group?: Id; readonly locked?: boolean; readonly unrolled?: boolean; readonly cap?: Id; readonly grows?: string }>>;
   readonly meters?: Readonly<Record<Id, { readonly base: number; readonly voice?: Id; readonly zero?: Id }>>;
-  /** Counter ids (all 'conduct', so that their changes are announced), or id -> kind. */
-  readonly counters?: readonly Id[] | Readonly<Record<Id, CounterDef['kind']>>;
+  /**
+   * Counter ids (all 'conduct', so that their changes are announced), or
+   * id -> kind, or id -> { kind, feeds } for a counter whose gains another
+   * counter gains too.
+   */
+  readonly counters?: readonly Id[] | Readonly<Record<Id, CounterDef['kind'] | { readonly kind?: CounterDef['kind']; readonly feeds?: Id }>>;
   /** `bonus` is written 'pride +1, breath +1, set wearing_badge'; `use` is written 'heal breath 1, add money -2'. */
   readonly items?: Readonly<Record<Id, { readonly bonus?: string; readonly use?: string }>>;
-  readonly ideas?: Readonly<Record<Id, { readonly minutes?: number; readonly endless?: boolean; readonly during?: string; readonly after?: string }>>;
+  /** `entry` is what the file notes when the paragraph is fair-copied. */
+  readonly ideas?: Readonly<Record<Id, { readonly endless?: boolean; readonly during?: string; readonly after?: string; readonly entry?: string }>>;
   readonly characters?: readonly Id[];
   readonly tasks?: readonly Id[];
   readonly endings?: readonly Id[];
-  /** Chapter id -> week. */
+  /** Chapter id -> month. */
   readonly chapters?: Readonly<Record<Id, number>>;
+  /** Coincidences in order: the sentence, or [sentence, condition]. Their keys are coincidence#1, coincidence#2... */
+  readonly coincidences?: readonly (string | readonly [string, Cond])[];
   /** Defaults to one build, `plain`, with every voice at 3. */
   readonly builds?: Readonly<Record<Id, Readonly<Record<Id, number>>>>;
   readonly locations?: Readonly<Record<Id, LocationSpec>>;
@@ -152,22 +164,16 @@ export interface StorySpec {
   readonly start?: Id;
 }
 
+/** The numbers the format's own example gives (docs/STORY-FORMAT.md, RULES). */
 export const DEFAULT_RULES: Rules = {
-  xpPerPoint: 100,
-  xpPerCheck: 5,
-  xpPerChapter: 20,
-  xpPerIdea: 15,
-  maxRating: 8,
-  ideaSlots: 3,
-  maxIdeaSlots: 6,
-  dropCost: 1,
-  secondsPerLine: 20,
-  customPoints: 12,
-  customMin: 1,
-  customMax: 5,
+  maxRating: 6,
+  attemptsPerPoint: 4,
+  pointsPerChapter: 1,
+  pencilSlots: 3,
+  leavesPerStage: 12,
 };
 
-const SPECIALS = ['xp', 'leaves', 'doors_tried', 'doors_untried', 'week'];
+const SPECIALS = ['leaves', 'stage', 'doors_tried', 'doors_untried', 'month', 'inked'];
 
 interface Names {
   readonly voices: ReadonlySet<Id>;
@@ -265,8 +271,8 @@ export function parseEffect(source: string): Effect {
       return { fx: 'hurt', meter: a, n: n(b, 1) };
     case 'heal':
       return { fx: 'heal', meter: a, n: n(b, 1) };
-    case 'xp':
-      return { fx: 'xp', n: n(a, 0) };
+    case 'point':
+      return { fx: 'point', n: n(a, 1) };
     case 'give':
       return { fx: 'give', item: a };
     case 'take':
@@ -283,10 +289,8 @@ export function parseEffect(source: string): Effect {
       return { fx: 'move', location: a };
     case 'chapter':
       return { fx: 'chapter', chapter: a };
-    case 'clock': {
-      const [h = '0', m = '0'] = a.split(':');
-      return { fx: 'clock', minutes: Number(h) * 60 + Number(m) };
-    }
+    case 'faircopy':
+      return { fx: 'faircopy' };
     case 'sound':
       return { fx: 'sound', cue: a };
     default:
@@ -307,7 +311,12 @@ function parseModifiers(source: string | undefined, names: Names): Modifier[] {
 
 // ---------------------------------------------------------------- flattening
 
-/** Turns a node written as nested statements into the flat list of ops with jumps that the engine runs. */
+/**
+ * Turns a node written as nested statements into the flat list of ops with
+ * jumps that the engine runs. Keys are spelled as the contract spells them:
+ * a node's options are #o1, #o2... and its checks (CHECK options and ROLLs
+ * together) #c1, #c2..., in the order they are written.
+ */
 function compileNode(id: Id, body: readonly Stmt[], names: Names): Op[] {
   const ops: Op[] = [];
   let options = 0;
@@ -321,7 +330,7 @@ function compileNode(id: Id, body: readonly Stmt[], names: Names): Op[] {
     throw new Error(`testkit: node ${id} has a line by "${who}", who is neither a voice nor a character`);
   };
   const checkDef = (voice: Id, difficulty: number, title: string, parts: CheckParts): CheckDef => ({
-    key: `${id}#${checks++}`,
+    key: `${id}#c${++checks}`,
     voice,
     difficulty,
     title,
@@ -385,7 +394,7 @@ function compileNode(id: Id, body: readonly Stmt[], names: Names): Op[] {
         for (const spec of stmt.options) {
           const flags = spec.kind === 'plain' ? spec.flags : spec.parts;
           const shared = {
-            key: `${id}#${options++}`,
+            key: `${id}#o${++options}`,
             label: spec.label.replace(/^\[(.*)\]$/, '$1'),
             action: spec.label.startsWith('['),
             once: flags.once === true,
@@ -427,13 +436,17 @@ const pair = <T>(entry: Id | readonly [Id, T]): readonly [Id, T | undefined] => 
 /** Builds a Story from a spec. Anything the spec leaves out gets a plain default, so a test states only what it is about. */
 export function makeStory(spec: StorySpec): Story {
   const voiceSpecs = spec.voices ?? { reason: { group: 'head' }, lungs: { group: 'body' } };
-  const counterKinds: Record<Id, CounterDef['kind']> = {};
-  if (Array.isArray(spec.counters)) for (const id of spec.counters as readonly Id[]) counterKinds[id] = 'conduct';
-  else Object.assign(counterKinds, spec.counters ?? {});
+  const counterSpecs: Record<Id, { kind: CounterDef['kind']; feeds?: Id }> = {};
+  if (Array.isArray(spec.counters)) for (const id of spec.counters as readonly Id[]) counterSpecs[id] = { kind: 'conduct' };
+  else {
+    for (const [id, c] of Object.entries((spec.counters ?? {}) as Readonly<Record<Id, CounterDef['kind'] | { readonly kind?: CounterDef['kind']; readonly feeds?: Id }>>)) {
+      counterSpecs[id] = typeof c === 'string' ? { kind: c } : { kind: c.kind ?? 'conduct', ...(c.feeds === undefined ? {} : { feeds: c.feeds }) };
+    }
+  }
   const names: Names = {
     voices: new Set(Object.keys(voiceSpecs)),
     meters: new Set(Object.keys(spec.meters ?? {})),
-    counters: new Set(Object.keys(counterKinds)),
+    counters: new Set(Object.keys(counterSpecs)),
     characters: new Set(spec.characters ?? []),
   };
   const table = <S, T>(source: Readonly<Record<Id, S>> | undefined, make: (id: Id, s: S) => T): Record<Id, T> => {
@@ -448,7 +461,15 @@ export function makeStory(spec: StorySpec): Story {
   };
 
   const voices = table(voiceSpecs, (id, v): VoiceDef => {
-    const base = { id, name: title(id), group: v.group ?? 'head', about: '', locked: v.locked === true };
+    const base = {
+      id,
+      name: title(id),
+      group: v.group ?? 'head',
+      about: '',
+      locked: v.locked === true,
+      unrolled: v.unrolled === true,
+      ...(v.cap === undefined ? {} : { cap: v.cap }),
+    };
     if (v.grows === undefined) return base;
     const [of = '', per = '1'] = v.grows.split('/').map((part) => part.trim());
     return { ...base, grows: { kind: names.counters.has(of) ? 'counter' : 'special', id: of, per: Number(per) } };
@@ -477,7 +498,7 @@ export function makeStory(spec: StorySpec): Story {
       ...(m.voice === undefined ? {} : { voice: m.voice }),
       ...(m.zero === undefined ? {} : { zero: m.zero }),
     })),
-    counters: table(counterKinds, (id, kind) => ({ id, name: title(id), about: '', kind })),
+    counters: table(counterSpecs, (id, c): CounterDef => ({ id, name: title(id), about: '', kind: c.kind, ...(c.feeds === undefined ? {} : { feeds: c.feeds }) })),
     items: table(spec.items, (id, item) => ({
       id,
       name: title(id),
@@ -489,21 +510,25 @@ export function makeStory(spec: StorySpec): Story {
       id,
       name: title(id),
       prompt: '',
-      minutes: idea.minutes ?? 10,
       endless: idea.endless === true,
       during: parseModifiers(idea.during, names),
       result: '',
       after: parseModifiers(idea.after, names),
+      ...(idea.entry === undefined ? {} : { entry: idea.entry }),
     })),
     characters: listed(spec.characters, (id) => ({ id, name: title(id), role: '', look: {} })),
     tasks: listed(spec.tasks, (id) => ({ id, name: title(id), about: '' })),
     endings: listed(spec.endings, (id) => ({ id, name: title(id), about: '' })),
-    chapters: table(spec.chapters, (id, week) => ({ id, name: title(id), number: Object.keys(spec.chapters ?? {}).indexOf(id) + 1, date: '', week })),
+    chapters: table(spec.chapters, (id, month) => ({ id, name: title(id), number: Object.keys(spec.chapters ?? {}).indexOf(id) + 1, date: '', month })),
     builds,
+    coincidences: (spec.coincidences ?? []).map((entry, i): CoincidenceDef => {
+      const [text, cond] = typeof entry === 'string' ? [entry, undefined] : entry;
+      return { key: `coincidence#${i + 1}`, text, ...(cond === undefined ? {} : { cond: parseCond(cond, names) }) };
+    }),
     locations: table(spec.locations, (id, loc) => {
-      // One run of numbers for everything in a place, so no two keys of a location can collide in state.fired.
-      let n = 0;
-      const key = (): string => `${id}#${n++}`;
+      // ENTER lines are #e1, #e2..., spots #s1... and ways #w1..., each counted by itself, as the contract spells them.
+      const count = { e: 0, s: 0, w: 0 };
+      const key = (kind: 'e' | 's' | 'w'): string => `${id}#${kind}${++count[kind]}`;
       return {
         id,
         name: title(id),
@@ -514,12 +539,12 @@ export function makeStory(spec: StorySpec): Story {
         }),
         enter: (loc.enter ?? []).map((entry) => {
           const [node, cond] = pair(entry);
-          return { key: key(), node, ...(cond === undefined ? {} : { cond: parseCond(cond, names) }) };
+          return { key: key('e'), node, ...(cond === undefined ? {} : { cond: parseCond(cond, names) }) };
         }),
         spots: (loc.spots ?? []).map((entry) => {
           const s: SpotSpec = typeof entry === 'string' ? { node: entry } : entry;
           return {
-            key: key(),
+            key: key('s'),
             anchor: s.anchor ?? s.label ?? s.node,
             label: s.label ?? s.node,
             node: s.node,
@@ -531,7 +556,7 @@ export function makeStory(spec: StorySpec): Story {
         ways: (loc.ways ?? []).map((entry) => {
           const w: WaySpec = typeof entry === 'string' ? { to: entry } : entry;
           return {
-            key: key(),
+            key: key('w'),
             anchor: w.anchor ?? w.label ?? w.to,
             label: w.label ?? w.to,
             to: w.to,
@@ -548,28 +573,34 @@ export function makeStory(spec: StorySpec): Story {
 
 // ---------------------------------------------------------------- dice to order
 
-/** What a test wants of one roll of the two dice. */
-export type Roll = (a: number, b: number) => boolean;
+/** What a test wants of one check: K.'s die and the Court's. */
+export type Roll = (k: number, court: number) => boolean;
 
-/** Exactly these two dice. */
-export const dice = (a: number, b: number): Roll => (x, y) => x === a && y === b;
-/** Any roll that adds up to this, the two automatic results aside. */
-export const adding = (total: number): Roll => (x, y) => x + y === total && !(x === 1 && y === 1) && !(x === 6 && y === 6);
+/** Exactly these two dice: K.'s, then the Court's. */
+export const dice = (k: number, court: number): Roll => (x, y) => x === k && y === court;
+/**
+ * K.'s die is ahead of the Court's by exactly this much (negative when it is
+ * behind). A check passes when the lead is at least the difficulty less what
+ * K. brings to it, so this is the one number that decides a roll.
+ */
+export const lead = (by: number): Roll => (x, y) => x - y === by;
 
 /**
- * A seed whose first rolls are the ones asked for, in order. The dice cannot
+ * A seed whose first checks roll what is asked for, in order. The dice cannot
  * be loaded, so a test that needs a particular roll looks for a game in which
- * it happens.
+ * it happens. Only the dice of checks are counted: in a story with
+ * coincidences a matched roll draws one more number, which this does not
+ * know about, so ask for unmatched rolls there or for one roll only.
  */
 export function seedFor(...rolls: Roll[]): number {
   for (let seed = 1; seed < 2_000_000; seed++) {
     let state = seedRng(seed);
     let ok = true;
     for (const wanted of rolls) {
-      const a = rollDie(state);
-      const b = rollDie(a.state);
-      state = b.state;
-      if (!wanted(a.die, b.die)) {
+      const k = rollDie(state);
+      const court = rollDie(k.state);
+      state = court.state;
+      if (!wanted(k.die, court.die)) {
         ok = false;
         break;
       }
@@ -636,6 +667,8 @@ export function brief(events: readonly GameEvent[]): string[] {
         return `echo ${e.text}`;
       case 'check':
         return `check ${e.result.key} ${e.result.success ? 'pass' : 'fail'}`;
+      case 'coincidence':
+        return `coincidence ${e.text}`;
       case 'chapter':
         return `chapter ${e.id}`;
       case 'place':
@@ -649,12 +682,11 @@ export function brief(events: readonly GameEvent[]): string[] {
         switch (n.kind) {
           case 'meter':
           case 'counter':
-          case 'voice':
             return `${n.kind} ${n.id} ${n.delta > 0 ? '+' : ''}${n.delta}`;
+          case 'voice':
+            return `voice ${n.id} ${n.delta > 0 ? '+' : ''}${n.delta}${n.habit ? ' by habit' : ''}`;
           case 'item':
             return `item ${n.id} ${n.gained ? 'gained' : 'lost'}`;
-          case 'xp':
-            return `xp ${n.n}`;
           case 'point':
             return 'point';
           case 'idea':
@@ -677,25 +709,30 @@ export function brief(events: readonly GameEvent[]): string[] {
 export function corridorStory(): Story {
   return makeStory({
     version: 'corridor-1',
-    rules: { xpPerPoint: 50, maxRating: 8, ideaSlots: 2, maxIdeaSlots: 4, dropCost: 1, secondsPerLine: 20, xpPerCheck: 5, xpPerChapter: 10, xpPerIdea: 15, customPoints: 6, customMin: 1, customMax: 5 },
+    rules: { maxRating: 6, attemptsPerPoint: 2, pointsPerChapter: 1, pencilSlots: 2, leavesPerStage: 2 },
     voices: {
       reason: { group: 'head' },
-      pride: { group: 'head' },
+      pride: { group: 'head', cap: 'nerve' },
       lungs: { group: 'body' },
       accused: { group: 'attic', locked: true, grows: 'leaves / 2' },
-      doorkeeper: { group: 'attic', locked: true, grows: 'doors_untried / 1' },
+      doorkeeper: { group: 'attic', locked: true, unrolled: true, grows: 'doors_untried / 1' },
     },
     meters: { breath: { base: 1, voice: 'lungs', zero: 'test.faint' }, nerve: { base: 3 } },
-    counters: { defiance: 'conduct', money: 'purse', visits: 'hidden', rank: 'conduct' },
+    counters: { defiance: 'conduct', money: 'purse', visits: 'hidden', rank: { kind: 'habit', feeds: 'use' }, use: 'conduct' },
     items: { apple: { use: 'heal breath 1' }, badge: { bonus: 'pride +1, set wearing_badge' } },
     ideas: {
-      all_a_joke: { minutes: 10, during: 'reason -1', after: 'pride +1, nerve +1, set knows_no_joke' },
+      all_a_joke: { during: 'reason -1', after: 'pride +1, nerve +1, set knows_no_joke', entry: 'The accused submitted that the matter was a joke.' },
       whole_life: { endless: true, during: 'reason +1, nerve -1' },
     },
     characters: ['clerk', 'usher'],
     tasks: ['find_office'],
     endings: ['walked_out', 'carried_out'],
-    chapters: { one: 2, two: 3 },
+    chapters: { one: 1, two: 2 },
+    coincidences: [
+      ['Somebody carried a lamp past the far end of the corridor and did not stop.', 'dark'],
+      'A door opened, a clerk looked out, and the door closed again.',
+      'Below in the yard a child began to count aloud and lost its place.',
+    ],
     builds: {
       thinker: { reason: 4, pride: 3, lungs: 2, accused: 0, doorkeeper: 0 },
       walker: { reason: 2, pride: 2, lungs: 5, accused: 0, doorkeeper: 0 },
@@ -723,7 +760,6 @@ export function corridorStory(): Story {
       'test.begin': [
         fx('chapter one'),
         fx('move test.corridor'),
-        fx('clock 09:00'),
         fx('add money 5'),
         fx('give apple'),
         fx('task find_office'),
@@ -744,7 +780,7 @@ export function corridorStory(): Story {
               says('k', 'The one I was summoned to.'),
               says('clerk', 'Then it is that door. It is always that door.'),
               fx('set talked_clerk'),
-              fx('xp 20'),
+              fx('point 1'),
               loop(),
             ],
             { once: true },
@@ -753,7 +789,7 @@ export function corridorStory(): Story {
             once: true,
             if: '!idea(all_a_joke) and !mulling(all_a_joke)',
           }),
-          check('I am not accustomed to waiting in corridors.', 'pride', 9, {
+          check('I am not accustomed to waiting in corridors.', 'pride', 3, {
             tag: 'rank',
             mods: [
               [1, 'wearing_badge', 'You are wearing a badge'],
@@ -768,9 +804,9 @@ export function corridorStory(): Story {
             ],
             fail: [says('clerk', 'Nobody is.'), fx('hurt nerve 1'), loop()],
           }),
-          check('[Read the notice on the wall behind him.]', 'reason', 12, {
+          check('[Read the notice on the wall behind him.]', 'reason', 6, {
             final: true,
-            pass: [say('It is a list of names. Yours is on it, spelled correctly.'), fx('xp 30'), fx('raise reason 1')],
+            pass: [say('It is a list of names. Yours is on it, spelled correctly.'), fx('raise reason 1')],
             fail: [say('The print swims. You are sure it said something.')],
             after: [says('clerk', 'Was there anything else?'), loop()],
           }),
@@ -803,7 +839,7 @@ export function corridorStory(): Story {
       ],
       'test.breathe': [
         fx('add visits 1'),
-        roll('lungs', 8, 'Get your breath back', {
+        roll('lungs', 2, 'Get your breath back', {
           mods: [[-2, 'dark', 'The lamps have been turned down']],
           pass: [say('The air goes in. It is not good air, but it goes in.'), fx('heal breath 1')],
           fail: [say('You breathe in and there is less of you than before.'), fx('hurt breath 1')],
@@ -831,6 +867,10 @@ export function corridorStory(): Story {
       'test.desk': [
         say('A file lies open on the desk. It is yours.'),
         choice(
+          opt('[Sit down at it and write the joke out in ink.]', [fx('faircopy'), say('It takes a page. It reads worse in ink.'), loop()], {
+            once: true,
+            if: 'mulling(all_a_joke)',
+          }),
           opt(
             '[Read it.]',
             [
@@ -849,7 +889,7 @@ export function corridorStory(): Story {
           }),
           opt('I am leaving.', [
             say('Nobody stops you. Nobody was ever going to.'),
-            when('leaves >= 1', [says('file', 'The accused left of his own accord.')]),
+            when('stage >= 2 and month >= 2 and inked >= 0', [says('file', 'The accused left of his own accord.')]),
             end('walked_out'),
           ]),
           opt('[Step back from the desk.]', [exit()]),

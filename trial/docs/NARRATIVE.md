@@ -21,7 +21,7 @@ set in one chapter and read in another.
 | `60-painter.docket` | chapter 6 | `painter.` |
 | `70-block.docket` | chapter 7 | `block.` |
 | `80-cathedral.docket` | chapter 8 | `cathedral.` |
-| `90-end.docket` | chapter 9 and every ending | `end.` |
+| `90-the-end.docket` | chapter 9 and every ending | `the_end.` |
 | `95-interims.docket` | the eight Interims, the Evenings, The Friend, A Dream, the Deputy Director, fainting | `interim.` `evening.` `friend.` `dream.` `deputy.` `common.` |
 
 The four `0x` files are already written. **A chapter's writer declares nothing
@@ -43,7 +43,7 @@ whipper … -> interim.four  -> uncle.begin
 uncle … -> interim.five  -> painter.begin
 painter … -> interim.six   -> block.begin
 block … -> interim.seven -> cathedral.begin
-cathedral … -> interim.eight -> end.begin
+cathedral … -> interim.eight -> the_end.begin
 ```
 
 - A chapter's first node is `<chapter>.begin`. Its first lines are
@@ -123,11 +123,11 @@ it here first.
 | `gave_linen` | arrest | he let the warders keep his linen "for safety" | examination, whipper |
 | `offered_inspector_hand` | arrest | he held out his hand and it was not taken | arrest (evening), cathedral |
 | `telephoned_hasterer` | arrest | he insisted on the telephone call | interims (the table) |
-| `shouted_at_watchers` | arrest | he shouted at the people opposite | end |
+| `shouted_at_watchers` | arrest | he shouted at the people opposite | the_end |
 | `defended_burstner` | arrest | he quarrelled with Frau Grubach on her behalf | friend |
-| `asked_burstner_work` | arrest | he asked Fräulein Bürstner about herself and listened | friend, end |
+| `asked_burstner_work` | arrest | he asked Fräulein Bürstner about herself and listened | friend, the_end |
 | `reenacted_arrest` | arrest | he played the Inspector for her and shouted his name | friend |
-| `kissed_burstner` | arrest | he seized and kissed her | friend, end |
+| `kissed_burstner` | arrest | he seized and kissed her | friend, the_end |
 | `clause_warders` | examination | in his speech he denounced the warders | whipper |
 | `clause_inspector` | examination | he denounced the Inspector | whipper, uncle |
 | `clause_clerks` | examination | he denounced the bringing of the three clerks | deputy, whipper |
@@ -138,20 +138,20 @@ it here first.
 | `renounced_hearings` | examination | he told them to keep their interrogations | offices, uncle |
 | `saw_law_books` | offices | he looked at the books on the Magistrate's table | painter |
 | `wife_ally` | offices | he accepted the usher's wife's offer of help | painter, cathedral |
-| `asked_wife_about_her` | offices | he asked what she wanted for herself | cathedral, end |
+| `asked_wife_about_her` | offices | he asked what she wanted for herself | cathedral, the_end |
 | `struck_student` | offices | he laid hands on the student | uncle |
 | `promised_usher` | offices | he promised the usher to deal with the student | painter |
 | `colleague_to_accused` | offices | he spoke to the man on the bench as a colleague and let him be | block |
 | `seized_accused` | offices | he took the man by the arm | block |
 | `fainted_in_offices` | offices | he was carried out | interims (dream), painter |
-| `friend_done` | friend | Fräulein Montag has spoken to him | end |
-| `opened_burstner_door` | friend | he opened her door and looked in | end |
-| `visited_mother` | evening | he made the journey | cathedral, end |
-| `lost_client_list` `lost_signature` `lost_private_office` | deputy | bank privileges gone | painter, cathedral, end |
+| `friend_done` | friend | Fräulein Montag has spoken to him | the_end |
+| `opened_burstner_door` | friend | he opened her door and looked in | the_end |
+| `visited_mother` | evening | he made the journey | cathedral, the_end |
+| `lost_client_list` `lost_signature` `lost_private_office` | deputy | bank privileges gone | painter, cathedral, the_end |
 | `offered_bribe_whipper` | whipper | he took out his wallet | cathedral |
-| `offered_self` | whipper | he offered himself in the warders' place | cathedral, end |
+| `offered_self` | whipper | he offered himself in the warders' place | cathedral, the_end |
 | `shut_the_door` | whipper | he shut the door on it | cathedral |
-| `said_only_a_dog` | whipper | he told the clerks it was a dog in the yard | end |
+| `said_only_a_dog` | whipper | he told the clerks it was a dog in the yard | the_end |
 | `opened_again` | whipper | he opened the door the next evening | painter |
 | `stayed_in_sickroom` | uncle | he sat the conversation out | painter, block |
 | `went_to_leni` | uncle | he left it for Leni | painter, block, cathedral |
@@ -159,22 +159,22 @@ it here first.
 | `asked_leni_about_her` | uncle | he asked Leni about herself | block, cathedral |
 | `noticed_albert` | uncle | he noticed his uncle Karl being called Albert | block |
 | `left_clients_waiting` | painter | he went to the painter in working hours | cathedral |
-| `bought_landscapes` | painter | he owns three identical heath landscapes | block, cathedral, end |
-| `applied_actual_acquittal` | painter | he applied for the acquittal that exists in legend | end |
-| `chose_apparent` | painter | he asked the painter to seek an apparent acquittal | interims, block, end |
-| `chose_protraction` | painter | he chose protraction | interims, block, end |
-| `refused_both` | painter | he refused both to the painter's face | block, cathedral, end |
-| `dismissed_huld` | block | he withdrew his case from the advocate | cathedral, interims, end |
-| `kept_huld` | block | he did not | cathedral, interims, end |
-| `knelt` | block | he knelt at the advocate's bed | end |
-| `defended_block` | block | he objected to what was done to Block | cathedral, end |
-| `betrayed_block` | block | he told the advocate of Block's other lawyers | cathedral, end |
-| `walked_on` | cathedral | he kept walking when his name was called | end |
-| `reading_deceived` | cathedral | his reading: the doorkeeper deceived the man | end |
-| `reading_duty` | cathedral | his reading: the doorkeeper did his duty | end |
-| `reading_keeper_deceived` | cathedral | his reading: the doorkeeper is the one deceived | end |
-| `reading_only_for_him` | cathedral | his reading: the door was his and he might have gone in | end |
-| `reading_necessary` | cathedral | his reading: not true, only necessary | end |
+| `bought_landscapes` | painter | he owns three identical heath landscapes | block, cathedral, the_end |
+| `applied_actual_acquittal` | painter | he applied for the acquittal that exists in legend | the_end |
+| `chose_apparent` | painter | he asked the painter to seek an apparent acquittal | interims, block, the_end |
+| `chose_protraction` | painter | he chose protraction | interims, block, the_end |
+| `refused_both` | painter | he refused both to the painter's face | block, cathedral, the_end |
+| `dismissed_huld` | block | he withdrew his case from the advocate | cathedral, interims, the_end |
+| `kept_huld` | block | he did not | cathedral, interims, the_end |
+| `knelt` | block | he knelt at the advocate's bed | the_end |
+| `defended_block` | block | he objected to what was done to Block | cathedral, the_end |
+| `betrayed_block` | block | he told the advocate of Block's other lawyers | cathedral, the_end |
+| `walked_on` | cathedral | he kept walking when his name was called | the_end |
+| `reading_deceived` | cathedral | his reading: the doorkeeper deceived the man | the_end |
+| `reading_duty` | cathedral | his reading: the doorkeeper did his duty | the_end |
+| `reading_keeper_deceived` | cathedral | his reading: the doorkeeper is the one deceived | the_end |
+| `reading_only_for_him` | cathedral | his reading: the door was his and he might have gone in | the_end |
+| `reading_necessary` | cathedral | his reading: not true, only necessary | the_end |
 
 Counters that carry: the six accounts, the five habits, `debts`, `rounds`,
 `attended`, `uninvited`, `privileges_lost`; and the engine's own `leaves`,
@@ -509,13 +509,13 @@ you go when you leave." The wall, and the way out along it.
 `cathedral.after_faint`: he comes round on the cathedral steps, the sexton
 beside him with the album. He remembers the story. He has no reading of it.
 
-### 9. The End (`end`, month 12, about 3,000 words with every ending)
+### 9. The End (`the_end`, month 12, about 3,000 words with every ending)
 
 *Plates:* `bedroom_night`, `square`, `bridge`, `quarry`; `maids_room`,
 `office`, `calendar` for the other endings. *Cast:* the two gentlemen,
 Fräulein Bürstner (perhaps), a policeman.
 
-`end.begin` decides, in this order:
+`the_end.begin` decides, in this order:
 
 1. **Not Fetched** (`END not_fetched`): `dismissed_huld` and not
    `chose_apparent` and not `chose_protraction` and `idea(door_only_for_me)`

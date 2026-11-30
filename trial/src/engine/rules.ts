@@ -1,9 +1,9 @@
 // The rules of the game as pure functions of (story, state): what a condition
 // evaluates to, what a voice's rating is and what it is made of, how large a
-// meter can be, what the odds of a check are, which options a choice offers
-// and what a place looks like. Nothing here changes the state, so the engine,
-// the save loader and the tests can all ask the same questions and be sure of
-// getting the same answers.
+// meter can be, what stage the proceedings are at, what the odds of a check
+// are, which options a choice offers and what a place looks like. Nothing
+// here changes the state, so the engine, the save loader and the tests can
+// all ask the same questions and be sure of getting the same answers.
 
 import type {
   CheckDef,
@@ -23,11 +23,12 @@ import type {
 
 /** The specials the engine keeps by itself, with the words shown for them on the character sheet. */
 const SPECIAL_NAMES: Readonly<Record<string, string>> = {
-  xp: 'Familiarity',
   leaves: 'Leaves in the file',
+  stage: 'Stage of the proceedings',
   doors_tried: 'Doors tried',
   doors_untried: 'Doors left untried',
-  week: 'Weeks of the trial',
+  month: 'Months of the trial',
+  inked: 'Paragraphs in ink',
 };
 
 // Ids are lowercase words, and `constructor` is one: a plain `table[id]` would
@@ -58,9 +59,10 @@ export interface AppliedModifier {
 }
 
 /**
- * Every modifier in force: an idea's `during` while it is turned over (which,
- * for an endless idea, is for as long as it is kept), its `after` once held,
- * and the bonus of each kind of item carried, once however many are carried.
+ * Every modifier in force: an idea's `during` while it is in pencil (which,
+ * for an endless idea, is for as long as it is kept), its `after` once it is
+ * in ink, and the bonus of each kind of item carried, once however many are
+ * carried.
  */
 export function activeModifiers(story: Story, state: GameState): AppliedModifier[] {
   const out: AppliedModifier[] = [];
@@ -88,13 +90,35 @@ export function flagIsSet(story: Story, state: GameState, flag: Id): boolean {
 
 // ---------------------------------------------------------------- numbers
 
+/** The most stages the proceedings have: the file may go on growing, the stage does not. */
+const LAST_STAGE = 5;
+
+/**
+ * The stage of the proceedings, 1 to 5: the first, and one more for every
+ * Rules.leavesPerStage leaves in the file. A favourable leaf counts exactly
+ * as much as an unfavourable one.
+ */
+export function stageOf(story: Story, state: GameState): number {
+  const per = story.rules.leavesPerStage;
+  // A script that sets no size for a stage has only the one.
+  if (!(per > 0)) return 1;
+  return 1 + Math.min(LAST_STAGE - 1, Math.floor(state.file.length / per));
+}
+
+/** How many paragraphs of the Submission are in ink. */
+function inked(state: GameState): number {
+  let n = 0;
+  for (const id of Object.keys(state.ideas)) if (lookup(state.ideas, id)?.status === 'held') n++;
+  return n;
+}
+
 /** One of the numbers the engine keeps by itself. Unknown names read as 0. */
 export function specialNumber(story: Story, state: GameState, id: Id): number {
   switch (id) {
-    case 'xp':
-      return state.xp;
     case 'leaves':
       return state.file.length;
+    case 'stage':
+      return stageOf(story, state);
     case 'doors_tried':
       return Object.keys(state.doorsTried).length;
     case 'doors_untried': {
@@ -102,8 +126,10 @@ export function specialNumber(story: Story, state: GameState, id: Id): number {
       for (const key of Object.keys(state.doorsSeen)) if (!isSet(state.doorsTried, key)) n++;
       return n;
     }
-    case 'week':
-      return state.chapter === null ? 0 : (lookup(story.chapters, state.chapter)?.week ?? 0);
+    case 'month':
+      return state.chapter === null ? 0 : (lookup(story.chapters, state.chapter)?.month ?? 0);
+    case 'inked':
+      return inked(state);
     default:
       return 0;
   }
@@ -117,6 +143,27 @@ function growth(story: Story, state: GameState, voice: Id): number {
   return Math.max(0, Math.floor(n / grows.per));
 }
 
+/**
+ * A voice's rating before its cap: base, growth and modifiers, never below 0.
+ * Kept apart so that ratingParts and effectiveRating cannot disagree.
+ */
+function uncappedRating(story: Story, state: GameState, voice: Id): number {
+  let n = numberIn(state.ratings, voice) + growth(story, state, voice);
+  for (const a of activeModifiers(story, state)) if (a.mod.m === 'voice' && a.mod.id === voice) n += a.mod.n;
+  return Math.max(0, n);
+}
+
+/**
+ * The ceiling a capped voice is under right now: what its meter holds at this
+ * moment (not what the meter could hold). Null for a voice with no cap, or
+ * one whose cap names a meter the story does not have.
+ */
+function capOf(story: Story, state: GameState, voice: Id): { meter: Id; at: number } | null {
+  const cap = lookup(story.voices, voice)?.cap;
+  if (cap === undefined || !lookup(story.meters, cap)) return null;
+  return { meter: cap, at: Math.max(0, numberIn(state.meters, cap)) };
+}
+
 /** What a voice's rating is made of. The parts always add up to effectiveRating. */
 export function ratingParts(story: Story, state: GameState, voice: Id): RatingPart[] {
   const def = lookup(story.voices, voice);
@@ -124,24 +171,34 @@ export function ratingParts(story: Story, state: GameState, voice: Id): RatingPa
   const parts: RatingPart[] = [{ reason: 'Base', n: numberIn(state.ratings, voice) }];
   const grown = growth(story, state, voice);
   if (grown !== 0 && def.grows) {
-    const of = def.grows.kind === 'counter' ? lookup(story.counters, def.grows.id)?.name : SPECIAL_NAMES[def.grows.id];
+    const of = def.grows.kind === 'counter' ? lookup(story.counters, def.grows.id)?.name : lookup(SPECIAL_NAMES, def.grows.id);
     parts.push({ reason: of ?? def.grows.id, n: grown });
   }
   for (const a of activeModifiers(story, state)) {
     if (a.mod.m === 'voice' && a.mod.id === voice && a.mod.n !== 0) parts.push({ reason: a.source, n: a.mod.n });
   }
-  const sum = parts.reduce((total, part) => total + part.n, 0);
+  let sum = parts.reduce((total, part) => total + part.n, 0);
   // A rating never reads below zero; say so rather than show parts that do not add up.
-  if (sum < 0) parts.push({ reason: 'Cannot fall below nothing', n: -sum });
+  if (sum < 0) {
+    parts.push({ reason: 'Cannot fall below nothing', n: -sum });
+    sum = 0;
+  }
+  // The cap is the last word, and is shown as what it takes away.
+  const cap = capOf(story, state, voice);
+  if (cap && sum > cap.at) parts.push({ reason: `No higher than ${lookup(story.meters, cap.meter)?.name ?? cap.meter}`, n: cap.at - sum });
   return parts;
 }
 
-/** A voice's rating as checks, gates and conditions use it: base, growth and modifiers, never below 0. */
+/**
+ * A voice's rating as checks, gates and conditions use it: base, growth and
+ * modifiers, never below 0, and then never above what its cap (a meter)
+ * holds at this moment.
+ */
 export function effectiveRating(story: Story, state: GameState, voice: Id): number {
   if (!lookup(story.voices, voice)) return 0;
-  let n = numberIn(state.ratings, voice) + growth(story, state, voice);
-  for (const a of activeModifiers(story, state)) if (a.mod.m === 'voice' && a.mod.id === voice) n += a.mod.n;
-  return Math.max(0, n);
+  const n = uncappedRating(story, state, voice);
+  const cap = capOf(story, state, voice);
+  return cap ? Math.min(n, cap.at) : n;
 }
 
 /** The most a meter can hold right now. Never below 1, so a clamp can never empty a meter. */
@@ -153,14 +210,14 @@ export function meterMax(story: Story, state: GameState, meter: Id): number {
   return Math.max(1, n);
 }
 
-/** Ideas being turned over or held, against the room there is for them. */
-export function ideaRoom(story: Story, state: GameState): { used: number; total: number } {
+/**
+ * Paragraphs in pencil, against how many may be at once. Endless ones count
+ * for as long as they are kept; a paragraph in ink takes no room any more.
+ */
+export function pencilRoom(story: Story, state: GameState): { used: number; total: number } {
   let used = 0;
-  for (const id of Object.keys(state.ideas)) {
-    const status = lookup(state.ideas, id)?.status;
-    if (status === 'mulling' || status === 'held') used++;
-  }
-  return { used, total: story.rules.ideaSlots + state.extraSlots };
+  for (const id of Object.keys(state.ideas)) if (lookup(state.ideas, id)?.status === 'mulling') used++;
+  return { used, total: Math.max(0, story.rules.pencilSlots) };
 }
 
 // ---------------------------------------------------------------- conditions
@@ -241,16 +298,15 @@ export function evalExpr(story: Story, state: GameState, expr: Expr): boolean {
 // ---------------------------------------------------------------- checks
 
 /**
- * The exact chance that two dice plus `bonus` reach `difficulty`, counted over
- * the 36 rolls. Two ones always fail and two sixes always succeed, so the
- * answer is never below 1/36 nor above 35/36.
+ * The exact chance that `bonus` plus K.'s die reaches `difficulty` plus the
+ * Court's die, counted over the 36 ways the two dice can fall. No roll passes
+ * or fails by itself, so the answer can be exactly 0 or exactly 1.
  */
 export function successChance(bonus: number, difficulty: number): number {
   let wins = 0;
-  for (let a = 1; a <= 6; a++) {
-    for (let b = 1; b <= 6; b++) {
-      if (a === 1 && b === 1) continue;
-      if ((a === 6 && b === 6) || a + b + bonus >= difficulty) wins++;
+  for (let k = 1; k <= 6; k++) {
+    for (let court = 1; court <= 6; court++) {
+      if (bonus + k >= difficulty + court) wins++;
     }
   }
   return wins / 36;
@@ -262,7 +318,7 @@ export interface CheckOdds {
   readonly rating: number;
   /** Every modifier the script lists, with whether it applies now. */
   readonly mods: readonly ModView[];
-  /** Rating plus the modifiers that apply: what is added to the dice. */
+  /** Rating plus the modifiers that apply: what is added to K.'s die. */
   readonly bonus: number;
   readonly chance: number;
 }

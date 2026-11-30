@@ -1,9 +1,10 @@
 // Plays a compiled Story. The engine owns the GameState and is the only thing
 // that changes it: it runs a node's ops until the player is needed, rolls the
-// checks, matures ideas as game time passes, and reports everything that
-// happened as a list of events for the interface to show. It knows nothing
-// about the screen, the clock on the wall or Math.random: the same story, the
-// same new game and the same calls always produce the same events.
+// checks (K.'s die against the Court's), lets voices grow by habit, keeps the
+// file and the Submission, and reports everything that happened as a list of
+// events for the interface to show. It knows nothing about the screen, the
+// clock on the wall or Math.random: the same story, the same new game and the
+// same calls always produce the same events.
 //
 // Every call that changes the state is all-or-nothing. A call that makes no
 // sense in the present mode, or that runs into a bug in the script, throws
@@ -25,69 +26,39 @@ import type {
   Story,
   View,
 } from '../contracts.ts';
-import { rollDie, seedRng } from './rng.ts';
+import { pickIndex, rollDie, seedRng } from './rng.ts';
 import {
   checkOdds,
   choiceAt,
   effectiveRating,
   evalExpr,
-  ideaRoom,
   isSet,
   lookup,
   meterMax,
   numberIn,
   offeredOptions,
+  pencilRoom,
   placeView,
   ratingParts,
+  stageOf,
 } from './rules.ts';
 import type { ChoiceOp, Offer } from './rules.ts';
-import { RECORD_MAX, blankState, cloneState } from './save.ts';
+import { RECORD_MAX, blankState, cloneState, fillMeters, trimMeters } from './save.ts';
 
 // A script that goes round in circles without ever needing the player would
 // hang the page. No honest stretch of story comes near this many ops.
 const MAX_OPS_PER_CALL = 100_000;
 // Interrupts nest only as deep as there are meters; deeper than this is a loop.
 const MAX_STACK = 32;
-const DAY = 24 * 60 * 60;
 
 type LineOp = Extract<Op, { op: 'line' }>;
 
-/** Checks a hand-made character against the rules and returns the base rating of every voice. Throws when it breaks them. */
+/** The base rating of every voice for a new game: what the build says, and nothing for a voice it leaves out. Throws when there is no such build. */
 function startingRatings(story: Story, choice: NewGame): Record<Id, number> {
+  const build = typeof choice.build === 'string' ? lookup(story.builds, choice.build) : undefined;
+  if (!build) throw new Error(`start: there is no build "${String(choice.build)}"`);
   const ratings: Record<Id, number> = {};
-  const voices = Object.keys(story.voices);
-  if ('build' in choice) {
-    const build = lookup(story.builds, choice.build);
-    if (!build) throw new Error(`start: there is no build "${choice.build}"`);
-    for (const id of voices) ratings[id] = Math.max(0, Math.trunc(numberIn(build.ratings, id)));
-    return ratings;
-  }
-  const { customPoints, customMin, customMax } = story.rules;
-  const open = new Set<Id>();
-  for (const id of voices) {
-    const voice = story.voices[id];
-    if (voice && !voice.locked) open.add(voice.group);
-  }
-  for (const group of Object.keys(choice.groups)) {
-    if (!lookup(story.groups, group)) throw new Error(`start: there is no group "${group}"`);
-    if (!open.has(group)) throw new Error(`start: group "${group}" has no voice that can be chosen, so it cannot be given points`);
-  }
-  let total = 0;
-  for (const group of open) {
-    const n = lookup(choice.groups, group);
-    if (typeof n !== 'number' || !Number.isInteger(n)) throw new Error(`start: group "${group}" has not been given a whole number`);
-    if (n < customMin || n > customMax) throw new Error(`start: group "${group}" is given ${n}; it must be from ${customMin} to ${customMax}`);
-    total += n;
-  }
-  if (total !== customPoints) throw new Error(`start: the groups are given ${total} points in all; it must be exactly ${customPoints}`);
-  const signature = lookup(story.voices, choice.signature);
-  if (!signature) throw new Error(`start: there is no voice "${choice.signature}" to be the signature`);
-  if (signature.locked) throw new Error(`start: "${choice.signature}" is a locked voice and cannot be the signature`);
-  for (const id of voices) {
-    const voice = story.voices[id];
-    if (!voice) continue;
-    ratings[id] = voice.locked ? 0 : numberIn(choice.groups, voice.group) + (id === choice.signature ? 1 : 0);
-  }
+  for (const id of Object.keys(story.voices)) ratings[id] = Math.max(0, Math.trunc(numberIn(build.ratings, id)));
   return ratings;
 }
 
@@ -155,58 +126,67 @@ export function createEngine(story: Story): Engine {
 
   /**
    * Keeps two promises after anything that may have changed a rating or a
-   * meter: no meter holds more than its maximum (an idea let go or matured
-   * can lower one), and a meter stops counting as collapsing once it is above
-   * zero again.
+   * meter: no meter holds more than its maximum (a paragraph taken up, rubbed
+   * out or fair-copied can lower one), and a meter stops counting as
+   * collapsing once it is above zero again.
    */
   function settleMeters(): void {
-    for (const id of Object.keys(story.meters)) {
-      const now = numberIn(state.meters, id);
-      const max = meterMax(story, state, id);
-      if (now > max) {
-        state.meters[id] = max;
-        notice({ kind: 'meter', id, delta: max - now });
-      }
-    }
+    for (const cut of trimMeters(story, state)) notice({ kind: 'meter', id: cut.id, delta: cut.delta });
     for (const id of Object.keys(state.collapsing)) {
       if (numberIn(state.meters, id) > 0) delete state.collapsing[id];
     }
   }
 
-  function gainXp(n: number): void {
-    if (!(n > 0)) return;
-    const before = state.xp;
-    state.xp = before + n;
-    notice({ kind: 'xp', n });
-    const per = story.rules.xpPerPoint;
-    if (!(per > 0)) return;
-    for (let i = Math.floor(before / per); i < Math.floor(state.xp / per); i++) {
-      state.points += 1;
-      notice({ kind: 'point' });
+  /** Gives the player points to place on voices, and says so once however many they are. */
+  function gainPoints(n: number): void {
+    const points = Math.trunc(n);
+    if (!(points > 0)) return;
+    state.points += points;
+    notice({ kind: 'point' });
+  }
+
+  /**
+   * Adds n (which may be negative) to a counter. What a counter gains, the
+   * counter it feeds gains too, and so on along the chain: that is how a habit
+   * is entered in an account of conduct. A loss is not passed on.
+   */
+  function changeCounter(id: Id, n: number): void {
+    const fed = new Set<Id>();
+    // The set stops a script whose counters feed each other in a ring from going round for ever.
+    for (let at: Id | undefined = id; at !== undefined && !fed.has(at); at = n > 0 ? lookup(story.counters, at)?.feeds : undefined) {
+      fed.add(at);
+      const before = numberIn(state.counters, at);
+      const after = Math.max(0, before + Math.trunc(n));
+      if (after === before) continue;
+      // Nothing is kept for a counter at zero, so that a state reads back from a save exactly as it was.
+      if (after === 0) delete state.counters[at];
+      else state.counters[at] = after;
+      // A hidden counter is the script's own bookkeeping: it changes without the player being told.
+      if (lookup(story.counters, at)?.kind !== 'hidden') notice({ kind: 'counter', id: at, delta: after - before });
     }
   }
 
-  function changeCounter(id: Id, n: number): void {
-    const before = numberIn(state.counters, id);
-    const after = Math.max(0, before + n);
-    if (after === before) return;
-    state.counters[id] = after;
-    // A hidden counter is the script's own bookkeeping: it changes without the player being told.
-    if (lookup(story.counters, id)?.kind !== 'hidden') notice({ kind: 'counter', id, delta: after - before });
+  /** Appends a leaf to the file and shows it: the Court's own hand, on the sheet at once. */
+  function fileNote(text: string, gate?: LineOp['gate']): void {
+    emit(gate ? { t: 'line', who: { kind: 'file' }, text, gate } : { t: 'line', who: { kind: 'file' }, text });
+    state.tally.lines += 1;
+    state.file.push({ text, chapter: state.chapter });
   }
 
-  function mature(id: Id): void {
-    const idea = lookup(state.ideas, id);
-    if (!idea) return;
-    idea.status = 'held';
-    idea.left = 0;
-    notice({ kind: 'idea', id, what: 'matured' });
-    gainXp(story.rules.xpPerIdea);
-  }
-
-  /** The ideas being turned over that can mature, in the story's order so that the order never depends on history. */
-  function ripening(): Id[] {
-    return Object.keys(story.ideas).filter((id) => lookup(state.ideas, id)?.status === 'mulling' && story.ideas[id]?.endless === false);
+  /**
+   * An evening at the desk: every paragraph in pencil is written out in ink,
+   * in the story's order so that the order never depends on history. Endless
+   * ones stay in pencil. What is inked is filed, if it has an entry.
+   */
+  function fairCopy(): void {
+    for (const id of Object.keys(story.ideas)) {
+      const def = story.ideas[id];
+      const mine = lookup(state.ideas, id);
+      if (!def || !mine || mine.status !== 'mulling' || def.endless) continue;
+      mine.status = 'held';
+      notice({ kind: 'idea', id, what: 'matured' });
+      if (def.entry !== undefined) fileNote(def.entry);
+    }
   }
 
   function applyEffect(fx: Effect): void {
@@ -241,8 +221,8 @@ export function createEngine(story: Story): Engine {
         notice({ kind: 'meter', id: fx.meter, delta: after - before });
         return;
       }
-      case 'xp':
-        gainXp(fx.n);
+      case 'point':
+        gainPoints(fx.n);
         return;
       case 'give':
         state.items[fx.item] = numberIn(state.items, fx.item) + 1;
@@ -252,9 +232,9 @@ export function createEngine(story: Story): Engine {
         loseItem(fx.item);
         return;
       case 'offer':
-        // An idea that was ever offered, taken up or held is not offered again.
+        // An idea that was ever offered, pencilled or inked is not offered again.
         if (lookup(state.ideas, fx.idea) || !lookup(story.ideas, fx.idea)) return;
-        state.ideas[fx.idea] = { status: 'offered', left: 0 };
+        state.ideas[fx.idea] = { status: 'offered' };
         notice({ kind: 'idea', id: fx.idea, what: 'offered' });
         return;
       case 'task':
@@ -271,11 +251,12 @@ export function createEngine(story: Story): Engine {
         return;
       }
       case 'raise': {
+        // The story may take a voice past Rules.maxRating: that ceiling is for points and habit.
         const before = numberIn(state.ratings, fx.voice);
-        const after = Math.max(0, before + fx.n);
+        const after = Math.max(0, before + Math.trunc(fx.n));
         if (after === before) return;
         state.ratings[fx.voice] = after;
-        notice({ kind: 'voice', id: fx.voice, delta: after - before });
+        notice({ kind: 'voice', id: fx.voice, delta: after - before, habit: false });
         return;
       }
       case 'move':
@@ -285,14 +266,15 @@ export function createEngine(story: Story): Engine {
         return;
       case 'chapter': {
         if (!lookup(story.chapters, fx.chapter)) throw new Error(`the script begins chapter "${fx.chapter}", which is not a chapter`);
+        // The first chapter of a game brings nothing; each one after it brings points to place.
+        const first = state.chapter === null;
         state.chapter = fx.chapter;
         emit({ t: 'chapter', id: fx.chapter });
-        for (const id of ripening()) mature(id);
-        gainXp(story.rules.xpPerChapter);
+        if (!first) gainPoints(story.rules.pointsPerChapter);
         return;
       }
-      case 'clock':
-        state.clock = (((Math.trunc(fx.minutes) * 60) % DAY) + DAY) % DAY;
+      case 'faircopy':
+        fairCopy();
         return;
       case 'sound':
         emit({ t: 'sound', cue: fx.cue });
@@ -313,50 +295,90 @@ export function createEngine(story: Story): Engine {
       const rating = effectiveRating(story, state, op.gate.voice);
       if (op.gate.below ? rating >= op.gate.threshold : rating < op.gate.threshold) return;
     }
+    // Every line the file speaks is also a leaf of it.
+    if (op.who.kind === 'file') {
+      fileNote(op.text, op.gate);
+      return;
+    }
     emit(op.gate ? { t: 'line', who: op.who, text: op.text, gate: op.gate } : { t: 'line', who: op.who, text: op.text });
     state.tally.lines += 1;
-    if (op.who.kind === 'file') state.file.push({ text: op.text, chapter: state.chapter });
-    // Reading takes game time, and time is what turns an idea over.
-    const seconds = Math.max(0, story.rules.secondsPerLine);
-    state.clock = (state.clock + seconds) % DAY;
-    for (const id of ripening()) {
-      const idea = lookup(state.ideas, id);
-      if (!idea) continue;
-      idea.left -= seconds;
-      if (idea.left <= 0) mature(id);
+  }
+
+  /**
+   * Habit: K. becomes what he does. Every check attempted with a voice, pass
+   * or fail, counts towards its next point of rating; a full set is spent at
+   * once, whether or not the voice can still grow.
+   */
+  function practise(voice: Id): void {
+    const per = Math.trunc(story.rules.attemptsPerPoint);
+    const attempts = numberIn(state.attempts, voice) + 1;
+    if (!(per > 0) || attempts < per) {
+      state.attempts[voice] = attempts;
+      return;
     }
+    // Nothing is kept for a voice at zero, so that a state reads back from a save exactly as it was.
+    delete state.attempts[voice];
+    const def = lookup(story.voices, voice);
+    const base = numberIn(state.ratings, voice);
+    if (!def || def.locked || base >= story.rules.maxRating) return;
+    state.ratings[voice] = base + 1;
+    notice({ kind: 'voice', id: voice, delta: 1, habit: true });
+  }
+
+  /**
+   * The two dice showed the same number: the Court's world intrudes for a
+   * sentence. One of the coincidences that has not happened yet in this game
+   * and may happen now is drawn; when there is none, nothing happens (and no
+   * number is drawn, so the dice that follow are the same either way).
+   */
+  function coincide(): void {
+    const open = story.coincidences.filter((c) => !isSet(state.coincidences, c.key) && (!c.cond || evalExpr(story, state, c.cond)));
+    if (open.length === 0) return;
+    const drawn = pickIndex(state.rng, open.length);
+    state.rng = drawn.state;
+    const coincidence = open[drawn.index];
+    if (!coincidence) return;
+    state.coincidences[coincidence.key] = true;
+    emit({ t: 'coincidence', text: coincidence.text });
   }
 
   /** Rolls a check and returns the op index to carry on at. */
   function rollCheck(check: CheckDef, how: { forced: boolean; final: boolean; pass: number; fail: number }): number {
-    const first = rollDie(state.rng);
-    const second = rollDie(first.state);
-    state.rng = second.state;
+    // K.'s die first, then the Court's: the order is part of what a seed means.
+    const k = rollDie(state.rng);
+    const court = rollDie(k.state);
+    state.rng = court.state;
     const odds = checkOdds(story, state, check);
-    const total = first.die + second.die + odds.bonus;
-    const critical = first.die === 1 && second.die === 1 ? 'ones' : first.die === 6 && second.die === 6 ? 'sixes' : 'none';
-    const success = critical === 'sixes' || (critical === 'none' && total >= check.difficulty);
+    const total = odds.bonus + k.die;
+    const against = check.difficulty + court.die;
+    // Nothing is automatic: no roll passes or fails whatever the numbers say.
+    const success = total >= against;
+    const matched = k.die === court.die;
     const result: CheckResult = {
       key: check.key,
       voice: check.voice,
       title: check.title,
       difficulty: check.difficulty,
-      dice: [first.die, second.die],
+      dice: [k.die, court.die],
       rating: odds.rating,
       mods: odds.mods.filter((mod) => mod.active).map((mod) => ({ reason: mod.reason, n: mod.n })),
       total,
+      against,
       success,
-      critical,
+      matched,
       final: how.final,
       forced: how.forced,
     };
     emit({ t: 'check', result });
     if (success) state.tally.checksPassed += 1;
     else state.tally.checksFailed += 1;
+    practise(check.voice);
+    if (matched) coincide();
     if (!how.forced) {
+      // What is remembered is the total K. brought to the roll, before habit added anything:
+      // a voice that grew from this very attempt has gone up since, and the check is open again.
       state.checks[check.key] = { status: success ? 'passed' : how.final ? 'failed' : 'locked', bonus: odds.bonus };
     }
-    gainXp(story.rules.xpPerCheck);
     return success ? how.pass : how.fail;
   }
 
@@ -416,7 +438,9 @@ export function createEngine(story: Story): Engine {
   /**
    * Works out what a choice offers and notes every door among them as seen.
    * Seeing a door can itself change a number the options depend on
-   * (doors_untried), so this repeats until nothing new turns up.
+   * (doors_untried), so this repeats until nothing new turns up. (When the
+   * story then does not wait at the choice, everything on offer was a locked
+   * check, which the player has picked before: its door was seen then.)
    */
   function offer(choice: ChoiceOp): Offer[] {
     for (;;) {
@@ -468,6 +492,8 @@ export function createEngine(story: Story): Engine {
           break;
         case 'roll':
           at = { node, pc: rollCheck(op.check, { forced: true, final: false, pass: op.pass, fail: op.fail }) };
+          // Habit may have raised a voice, and with it what a meter can hold.
+          settleMeters();
           break;
         case 'goto':
           at = enter(op.node);
@@ -493,7 +519,7 @@ export function createEngine(story: Story): Engine {
   // ------------------------------------------------------------ the sheet
 
   /**
-   * The quiet changes made from the character sheet (points, ideas). They
+   * The quiet changes made from the sheet (points, the Submission). They
    * return no events, so they must not set the story running: one that would
    * leave the choice in progress with nothing to pick is refused instead.
    */
@@ -559,7 +585,7 @@ export function createEngine(story: Story): Engine {
       fresh.ratings = ratings;
       fresh.rng = seedRng(choice.seed);
       for (const id of choice.before) if (typeof id === 'string' && !fresh.before.includes(id)) fresh.before.push(id);
-      for (const id of Object.keys(story.meters)) fresh.meters[id] = meterMax(story, fresh, id);
+      fillMeters(story, fresh);
       state = fresh;
       out = [];
       collapsed = [];
@@ -671,18 +697,20 @@ export function createEngine(story: Story): Engine {
       });
     },
 
-    ideaSlots() {
-      return ideaRoom(story, state);
+    stage(): number {
+      return stageOf(story, state);
+    },
+
+    pencilSlots() {
+      return pencilRoom(story, state);
     },
 
     takeUpIdea(idea: Id): boolean {
       return adjust(() => {
-        const def = lookup(story.ideas, idea);
         const mine = lookup(state.ideas, idea);
-        const room = ideaRoom(story, state);
-        if (!def || !mine || mine.status !== 'offered' || room.used >= room.total) return false;
+        const room = pencilRoom(story, state);
+        if (!lookup(story.ideas, idea) || !mine || mine.status !== 'offered' || room.used >= room.total) return false;
         mine.status = 'mulling';
-        mine.left = def.endless ? 0 : Math.max(0, def.minutes) * 60;
         return true;
       });
     },
@@ -690,27 +718,9 @@ export function createEngine(story: Story): Engine {
     dropIdea(idea: Id): boolean {
       return adjust(() => {
         const mine = lookup(state.ideas, idea);
-        if (!mine) return false;
-        if (mine.status === 'mulling') {
-          // Not yet his own: it can be put down and picked up again.
-          mine.status = 'offered';
-          mine.left = 0;
-          return true;
-        }
-        if (mine.status !== 'held') return false;
-        const cost = Math.max(0, story.rules.dropCost);
-        if (state.points < cost) return false;
-        state.points -= cost;
-        delete state.ideas[idea];
-        return true;
-      });
-    },
-
-    buyIdeaSlot(): boolean {
-      return adjust(() => {
-        if (state.points < 1 || ideaRoom(story, state).total >= story.rules.maxIdeaSlots) return false;
-        state.points -= 1;
-        state.extraSlots += 1;
+        // Pencil can be rubbed out, and the paragraph taken up again later. Ink cannot.
+        if (!mine || mine.status !== 'mulling') return false;
+        mine.status = 'offered';
         return true;
       });
     },

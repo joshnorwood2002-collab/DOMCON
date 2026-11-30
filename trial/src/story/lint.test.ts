@@ -37,7 +37,7 @@ function lint(...args: string[]): { code: number | null; out: string; err: strin
 }
 
 const DECLARATIONS = `RULES
-  CUSTOM_POINTS: 3
+  PENCIL_SLOTS: 3
 GROUP head "The Head"
 VOICE reason "Reason" IN head
 ENDING out "Out"
@@ -87,7 +87,7 @@ test('lint-story: a clean script exits 0 with a one-line summary', () => {
 test('lint-story: problems are printed as file:line, severity and message, errors first, and the exit code is 1', () => {
   const dir = folder({
     '1.docket': DECLARATIONS,
-    '2.docket': 'NODE a.begin\n  ROLL reason 4 "Try"\n    PASS\n    FAIL\n  NARRATOR: Hello.\n  CLERK: Who?\n  END out\n',
+    '2.docket': 'NODE a.begin\n  ROLL reason 14 "Try"\n    PASS\n    FAIL\n  NARRATOR: Hello.\n  CLERK: Who?\n  END out\n',
     '3.docket': 'NODE a.other\n  -> a.nowhere\n',
   });
   const run = lint(dir);
@@ -98,7 +98,7 @@ test('lint-story: problems are printed as file:line, severity and message, error
     [
       ['2.docket:6', 'error', 'Nobody called CLERK '],
       ['3.docket:2', 'error', 'There is no node cal'],
-      ['2.docket:2', 'warning', 'A difficulty of 4 is'],
+      ['2.docket:2', 'warning', 'A difficulty of 14 i'],
     ],
   );
   assert.match(run.out, /the whole-story checks .* run once these errors are fixed/);
@@ -123,12 +123,34 @@ test('lint-story: --stats prints the statistics, when the script compiles', () =
   const dir = folder({ '1.docket': DECLARATIONS, '2.docket': CLEAN });
   const run = lint(dir, '--stats');
   assert.equal(run.code, 0, run.out);
-  for (const heading of ['WORDS', 'CHAPTERS', 'COUNTS', 'VOICES', 'FLAGS', 'LONGEST LINES']) assert.match(run.out, new RegExp(`^${heading}$`, 'm'));
+  for (const heading of ['WORDS', 'CHAPTERS', 'COUNTS', 'VOICES', 'HABITS', 'FLAGS', 'LONGEST LINES']) assert.match(run.out, new RegExp(`^${heading}$`, 'm'));
   assert.match(run.out, /NARRATOR {2}Somebody must have been telling lies about you\./);
   const broken = lint(folder({ '1.docket': DECLARATIONS, '2.docket': 'NODE a.begin\n  NARRATOR: Hello.\n' }), '--stats');
   assert.equal(broken.code, 1);
   assert.match(broken.out, /no statistics, because the script has errors/);
   assert.doesNotMatch(broken.out, /^WORDS$/m);
+});
+
+test('lint-story: a script still written to the first draft of the rules is told what has gone, line by line', () => {
+  const dir = folder({
+    '1.docket': DECLARATIONS.replace('PENCIL_SLOTS: 3', 'XP_PER_POINT: 100'),
+    '2.docket': 'IDEA joke "A Joke"\n  PROMPT: Suppose it is.\n  MINUTES: 10\n  RESULT: It is not.\nCHAPTER one "One"\n  NUMBER: 1\n  WEEK: 2\n',
+    '3.docket': 'NODE a.begin\n  > chapter one\n  > clock 09:00\n  > xp 20\n  > offer joke\n  END out\n',
+  });
+  const run = lint(dir);
+  assert.equal(run.code, 1);
+  const problems = run.lines.filter((line) => / {2}(error|warning) {2}/.test(line));
+  assert.deepEqual(
+    problems.map((line) => /^(\S+) {2}(error|warning) {2}(.{24})/.exec(line)?.slice(1)),
+    [
+      ['1.docket:2', 'error', 'The rule XP_PER_POINT ha'],
+      ['2.docket:3', 'error', 'MINUTES no longer exists'],
+      ['2.docket:7', 'error', 'WEEK no longer exists: t'],
+      ['3.docket:3', 'error', '"clock" no longer exists'],
+      ['3.docket:4', 'error', '"xp" no longer exists: t'],
+    ],
+  );
+  assert.match(run.lines[run.lines.length - 1] ?? '', /^3 files in .+: 5 errors, 0 warnings: not fit to build$/);
 });
 
 test('lint-story: a folder with no script, a folder that is not there, and options it does not know', () => {

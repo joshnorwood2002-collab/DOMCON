@@ -1,18 +1,19 @@
 // The engine, rule by rule: how a game starts, how a node runs, what each
-// effect does, what happens when a meter empties, how checks are rolled and
-// remembered, how choosing and looking around work, what the record keeps,
-// and what happens to calls that make no sense. Each test builds the few
-// lines of story it needs.
+// effect does, what happens when a meter empties, how checks are rolled
+// (K.'s die against the Court's) and remembered, how voices grow by habit,
+// what a coincidence is, how choosing and looking around work, what the
+// record keeps, and what happens to calls that make no sense. Each test
+// builds the few lines of story it needs.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Engine, GameEvent, Story } from '../contracts.ts';
+import type { Engine, GameEvent, NewGame, Story } from '../contracts.ts';
 import { createEngine } from './engine.ts';
-import { rollDie, seedRng } from './rng.ts';
+import { pickIndex, rollDie, seedRng } from './rng.ts';
 import { successChance } from './rules.ts';
 import { cloneState } from './save.ts';
 import type { Stmt, StorySpec } from './testkit.ts';
-import { adding, brief, check, choice, dice, end, exit, fx, go, labels, lines, loop, makeStory, opt, pick, ret, roll, say, says, seedFor, use, walk, when } from './testkit.ts';
+import { brief, check, choice, dice, end, exit, fx, go, labels, lead, lines, loop, makeStory, opt, pick, ret, roll, say, says, seedFor, use, walk, when } from './testkit.ts';
 
 /** Starts a game with the default build. */
 function begin(story: Story, seed = 1): { engine: Engine; events: GameEvent[] } {
@@ -46,29 +47,32 @@ function refuses(engine: Engine, call: () => unknown, ...patterns: RegExp[]): vo
 // ================================================================ starting
 
 const cast = makeStory({
-  rules: { customPoints: 6, customMin: 1, customMax: 5 },
-  // `habit` is a locked voice in a group that can be chosen; `accused` is in a group that cannot.
-  voices: { reason: { group: 'head' }, pride: { group: 'head' }, lungs: { group: 'body' }, habit: { group: 'body', locked: true }, accused: { group: 'attic', locked: true } },
+  // `habit` and `accused` are locked voices; `absent` is one the build forgets to rate.
+  voices: { reason: { group: 'head' }, pride: { group: 'head' }, lungs: { group: 'body' }, habit: { group: 'body', locked: true }, accused: { group: 'attic', locked: true }, absent: { group: 'attic' } },
   meters: { breath: { base: 1, voice: 'lungs' }, nerve: { base: 3 } },
-  builds: { thinker: { reason: 4, pride: 3, lungs: 2, habit: 1, accused: 0 } },
+  endings: ['walked_out'],
+  builds: { thinker: { reason: 4, pride: 3, lungs: 2, habit: 1, accused: 0 }, walker: { reason: 2, pride: 2, lungs: 5, habit: 1, accused: 0 } },
   locations: { 'a.hall': { spots: ['a.idle'] } },
-  nodes: { 'a.begin': [fx('move a.hall'), say('It begins.'), exit()], 'a.idle': [say('Nothing.'), exit()] },
+  nodes: { 'a.begin': [fx('move a.hall'), say('It begins.'), when('before_walked_out', [say('Again.')]), exit()], 'a.idle': [say('Nothing.'), exit()] },
 });
 
 test('before a game is started there is nothing to see or do', () => {
   const engine = createEngine(cast);
   assert.deepEqual(engine.view(), { mode: 'unstarted' });
   assert.equal(engine.story, cast);
-  refuses(engine, () => engine.choose('a.begin#0'), /a\.begin#0/, /no game has been started/);
+  refuses(engine, () => engine.choose('a.begin#o1'), /a\.begin#o1/, /no game has been started/);
   assert.equal(engine.spendPoint('reason'), false);
+  assert.equal(engine.takeUpIdea('anything'), false);
+  assert.equal(engine.stage(), 1);
 });
 
-test('start with a build: ratings from the build, meters full, dice seeded, and the opening run', () => {
+test('start: ratings from the build, meters full, dice seeded, everything else empty, and the opening run', () => {
   const engine = createEngine(cast);
   const events = engine.start({ seed: 11, before: ['walked_out'], build: 'thinker' });
-  assert.deepEqual(brief(events), ['place a.hall', 'line It begins.']);
+  // The ending reached in an earlier game reads as the flag before_walked_out.
+  assert.deepEqual(brief(events), ['place a.hall', 'line It begins.', 'line Again.']);
   const s = engine.state;
-  assert.deepEqual(s.ratings, { reason: 4, pride: 3, lungs: 2, habit: 1, accused: 0 });
+  assert.deepEqual(s.ratings, { reason: 4, pride: 3, lungs: 2, habit: 1, accused: 0, absent: 0 });
   assert.deepEqual(s.meters, { breath: 3, nerve: 3 });
   assert.equal(s.rng, seedRng(11));
   assert.deepEqual(s.before, ['walked_out']);
@@ -76,32 +80,26 @@ test('start with a build: ratings from the build, meters full, dice seeded, and 
   assert.deepEqual(s.seen, { 'a.begin': true });
   assert.equal(s.location, 'a.hall');
   assert.equal(s.at, null);
+  assert.deepEqual([s.attempts, s.coincidences, s.file, s.doorsSeen, s.doorsTried, s.ideas, s.checks], [{}, {}, [], {}, {}, {}, {}]);
+  assert.equal(s.points, 0);
+  assert.equal(s.chapter, null);
   assert.equal(engine.view().mode, 'explore');
+
+  // Without that earlier game the flag does not read as set.
+  assert.deepEqual(lines(createEngine(cast).start({ seed: 11, before: [], build: 'thinker' })), ['It begins.']);
+  const other = createEngine(cast);
+  other.start({ seed: 11, before: [], build: 'walker' });
+  assert.deepEqual(other.state.ratings, { reason: 2, pride: 2, lungs: 5, habit: 1, accused: 0, absent: 0 });
+  assert.deepEqual(other.state.meters, { breath: 6, nerve: 3 });
 });
 
-test('start with a hand-made character: each voice gets its group, locked voices nothing, the signature one more', () => {
+test('a new game is always from a build: no build, or one the story does not have, is refused', () => {
   const engine = createEngine(cast);
-  engine.start({ seed: 1, before: [], groups: { head: 2, body: 4 }, signature: 'pride' });
-  // habit sits in the body group, which is given 4, and still starts at nothing.
-  assert.deepEqual(engine.state.ratings, { reason: 2, pride: 3, lungs: 4, habit: 0, accused: 0 });
-  assert.deepEqual(engine.state.meters, { breath: 5, nerve: 3 });
-});
-
-test('a hand-made character that breaks the rules is refused, and nothing changes', () => {
-  const engine = createEngine(cast);
-  const custom = (groups: Record<string, number>, signature: string) => () => engine.start({ seed: 1, before: [], groups, signature });
-  refuses(engine, custom({ head: 0, body: 6 }, 'pride'), /head/, /from 1 to 5/);
-  refuses(engine, custom({ head: 1, body: 6 }, 'pride'), /body/, /from 1 to 5/);
-  refuses(engine, custom({ head: 2, body: 3 }, 'pride'), /5 points/, /exactly 6/);
-  refuses(engine, custom({ head: 3, body: 4 }, 'pride'), /7 points/);
-  refuses(engine, custom({ head: 2, body: 4 }, 'accused'), /accused/, /locked/);
-  refuses(engine, custom({ head: 2, body: 4 }, 'habit'), /habit/, /locked/);
-  refuses(engine, custom({ head: 2, body: 4 }, 'nobody'), /nobody/);
-  refuses(engine, custom({ head: 5 }, 'pride'), /body/);
-  refuses(engine, custom({ head: 2.5, body: 3.5 }, 'pride'), /whole number/);
-  refuses(engine, custom({ head: 2, body: 3, attic: 1 }, 'pride'), /attic/);
-  refuses(engine, custom({ head: 2, body: 4, cellar: 1 }, 'pride'), /cellar/);
   refuses(engine, () => engine.start({ seed: 1, before: [], build: 'nobody' }), /nobody/);
+  refuses(engine, () => engine.start({ seed: 1, before: [], build: 'constructor' }), /constructor/);
+  // The first draft let a character be made by hand. That is gone: such a request names no build.
+  const byHand = { seed: 1, before: [], groups: { head: 2, body: 4 }, signature: 'pride' } as unknown as NewGame;
+  refuses(engine, () => engine.start(byHand), /no build/);
   assert.deepEqual(engine.view(), { mode: 'unstarted' });
 });
 
@@ -118,10 +116,9 @@ test('a start that is refused leaves the game in progress alone; one that is acc
 
 // ================================================================ running: lines
 
-test('lines: gates, speakers, the tally, the clock and the file', () => {
+test('lines: gates, speakers, the tally and the file', () => {
   const story = opening(
     [
-      fx('clock 09:00'),
       says('reason', 'Three is enough.', { min: 3 }),
       says('reason', 'Four is wanted.', { min: 4 }),
       says('lungs', 'Below four.', { below: 4 }),
@@ -129,24 +126,28 @@ test('lines: gates, speakers, the tally, the clock and the file', () => {
       says('reason', 'A voice with no gate.'),
       says('clerk', 'Yes?'),
       says('k', 'So it would seem.'),
+      says('file', 'The accused arrived.'),
       fx('chapter one'),
       says('file', 'The accused was present.'),
     ],
-    { characters: ['clerk'], chapters: { one: 1 }, rules: { secondsPerLine: 20 } },
+    { characters: ['clerk'], chapters: { one: 1 } },
   );
   const { engine, events } = begin(story);
-  assert.deepEqual(lines(events), ['Three is enough.', 'Below four.', 'A voice with no gate.', 'Yes?', 'So it would seem.', 'The accused was present.']);
+  assert.deepEqual(lines(events), ['Three is enough.', 'Below four.', 'A voice with no gate.', 'Yes?', 'So it would seem.', 'The accused arrived.', 'The accused was present.']);
   const shown = events.filter((e) => e.t === 'line');
   assert.deepEqual(shown[0], { t: 'line', who: { kind: 'voice', id: 'reason' }, text: 'Three is enough.', gate: { voice: 'reason', threshold: 3, below: false } });
   assert.deepEqual(shown[1], { t: 'line', who: { kind: 'voice', id: 'lungs' }, text: 'Below four.', gate: { voice: 'lungs', threshold: 4, below: true } });
   assert.deepEqual(shown[2], { t: 'line', who: { kind: 'voice', id: 'reason' }, text: 'A voice with no gate.' });
   assert.deepEqual(shown[3]?.who, { kind: 'character', id: 'clerk' });
   assert.deepEqual(shown[4]?.who, { kind: 'k' });
-  assert.deepEqual(shown[5]?.who, { kind: 'file' });
-  // Only the lines that were shown count, and only they take time.
-  assert.equal(engine.state.tally.lines, 6);
-  assert.equal(engine.state.clock, 9 * 3600 + 6 * 20);
-  assert.deepEqual(engine.state.file, [{ text: 'The accused was present.', chapter: 'one' }]);
+  assert.deepEqual(shown[5], { t: 'line', who: { kind: 'file' }, text: 'The accused arrived.' });
+  // Only the lines that were shown count.
+  assert.equal(engine.state.tally.lines, 7);
+  // Every line the file speaks is a leaf, entered under the chapter it was written in.
+  assert.deepEqual(engine.state.file, [
+    { text: 'The accused arrived.', chapter: null },
+    { text: 'The accused was present.', chapter: 'one' },
+  ]);
 });
 
 test('a gate uses the effective rating, not the base', () => {
@@ -154,11 +155,6 @@ test('a gate uses the effective rating, not the base', () => {
     items: { badge: { bonus: 'reason +1' } },
   });
   assert.deepEqual(lines(begin(story).events), ['With the badge.']);
-});
-
-test('the clock goes round at midnight', () => {
-  const { engine } = begin(opening([fx('clock 23:59'), say('one'), say('two'), say('three'), say('four')]));
-  assert.equal(engine.state.clock, 20);
 });
 
 // ================================================================ running: branches and jumps
@@ -259,7 +255,7 @@ test('doors on offer are noted as seen; a door picked is tried; a door not on of
     },
   });
   const { engine } = begin(story);
-  assert.deepEqual(engine.state.doorsSeen, { 'a.hub#0': true });
+  assert.deepEqual(engine.state.doorsSeen, { 'a.hub#o1': true });
   assert.deepEqual(engine.state.doorsTried, {});
   const view = engine.view();
   assert.ok(view.mode === 'choice');
@@ -270,8 +266,8 @@ test('doors on offer are noted as seen; a door picked is tried; a door not on of
   pick(engine, 'Wait');
   assert.deepEqual(engine.state.doorsTried, {});
   pick(engine, 'The door');
-  assert.deepEqual(engine.state.doorsTried, { 'a.hub#0': true });
-  assert.deepEqual(engine.state.doorsSeen, { 'a.hub#0': true });
+  assert.deepEqual(engine.state.doorsTried, { 'a.hub#o1': true });
+  assert.deepEqual(engine.state.doorsSeen, { 'a.hub#o1': true });
 });
 
 test('doors_untried and doors_tried count, and a voice can grow on them', () => {
@@ -314,7 +310,7 @@ test('EXIT: the first ENTER line that has not fired and may fire does; each fire
   const { engine, events } = begin(story);
   // Each conversation ends with EXIT, which looks at the ENTER lines again.
   assert.deepEqual(lines(events), ['begin', 'first', 'third']);
-  assert.deepEqual(engine.state.fired, { 'a.hall#0': true, 'a.hall#2': true });
+  assert.deepEqual(engine.state.fired, { 'a.hall#e1': true, 'a.hall#e3': true });
   assert.deepEqual(engine.state.seen, { 'a.begin': true, 'a.first': true, 'a.third': true });
   assert.deepEqual(lines(use(engine, 'a.idle')), ['idle']);
   assert.deepEqual(lines(use(engine, 'a.ready')), ['second']);
@@ -366,12 +362,13 @@ test('END sets the ending, says so, and stops for good', () => {
   assert.equal(engine.state.ending, 'like_a_dog');
   assert.equal(engine.state.at, null);
   assert.deepEqual(engine.view(), { mode: 'ended', ending: 'like_a_dog' });
-  refuses(engine, () => engine.choose('a.hub#0'), /a\.hub#0/, /ended/);
-  refuses(engine, () => engine.interact('a.hall#0'), /a\.hall#0/, /ended/);
-  refuses(engine, () => engine.travel('a.hall#1'), /a\.hall#1/, /ended/);
+  refuses(engine, () => engine.choose('a.hub#o1'), /a\.hub#o1/, /ended/);
+  refuses(engine, () => engine.interact('a.hall#s1'), /a\.hall#s1/, /ended/);
+  refuses(engine, () => engine.travel('a.hall#w1'), /a\.hall#w1/, /ended/);
   refuses(engine, () => engine.useItem('apple'), /apple/, /ended/);
   assert.equal(engine.spendPoint('reason'), false);
   assert.equal(engine.takeUpIdea('anything'), false);
+  assert.equal(engine.dropIdea('anything'), false);
 });
 
 // ================================================================ effects
@@ -386,6 +383,28 @@ test('counters go up and down and never below zero', () => {
   // The notices say what actually changed: -8 from 5 is -5, and -1 from 0 is nothing.
   assert.deepEqual(brief(events).slice(1), ['counter money +5', 'counter money -5', 'counter money +2']);
   assert.equal(engine.state.counters['money'], 2);
+  // A counter back at zero is simply not kept, like one that never counted anything.
+  const spent = begin(opening([fx('add money 5'), fx('add money -5')], { counters: ['money'] })).engine;
+  assert.deepEqual(spent.state.counters, {});
+});
+
+test('a counter that feeds another: what it gains the other gains too, along the whole chain; a loss is not passed on', () => {
+  const story = opening([fx('add rank 2'), fx('add rank -1'), fx('add use 1'), go('a.hub')], {
+    counters: { rank: { kind: 'habit', feeds: 'use' }, use: { kind: 'conduct', feeds: 'ledger' }, ledger: { kind: 'hidden', feeds: 'total' }, total: 'conduct' },
+    nodes: { 'a.hub': [choice(opt('I am the chief clerk of a bank.', [exit()], { tag: 'rank' }))] },
+  });
+  const { engine, events } = begin(story);
+  // A notice for each counter that changed, in the order of the chain; the hidden one in the middle passes it on without a word.
+  assert.deepEqual(brief(events).slice(1), ['counter rank +2', 'counter use +2', 'counter total +2', 'counter rank -1', 'counter use +1', 'counter total +1']);
+  assert.deepEqual(engine.state.counters, { rank: 1, use: 3, ledger: 3, total: 3 });
+  // A TAG goes through the same door as an `add`.
+  assert.deepEqual(brief(pick(engine, 'I am the chief clerk of a bank.')), ['echo I am the chief clerk of a bank.', 'counter rank +1', 'counter use +1', 'counter total +1']);
+  assert.deepEqual(engine.state.counters, { rank: 2, use: 4, ledger: 4, total: 4 });
+});
+
+test('counters that feed each other in a ring each gain once and the engine does not go round for ever', () => {
+  const { engine } = begin(opening([fx('add a 1')], { counters: { a: { feeds: 'b' }, b: { feeds: 'a' } } }));
+  assert.deepEqual(engine.state.counters, { a: 1, b: 1 });
 });
 
 test('a hidden counter is counted without the player being told', () => {
@@ -413,11 +432,9 @@ test('hurt and heal: never below zero, never above the maximum', () => {
   assert.equal(engine.state.tally.collapses, 0);
 });
 
-test('xp: a point each time a multiple of xpPerPoint is crossed', () => {
-  const { engine, events } = begin(opening([fx('xp 30'), fx('xp 90'), fx('xp 30'), fx('xp 0')], { rules: { xpPerPoint: 50 } }));
-  // 30, then 120 (crossing 50 and 100), then 150 (crossing 150).
-  assert.deepEqual(brief(events).slice(1), ['xp 30', 'xp 90', 'point', 'point', 'xp 30', 'point']);
-  assert.equal(engine.state.xp, 150);
+test('point: points to place, announced once however many they are', () => {
+  const { engine, events } = begin(opening([fx('point 2'), fx('point 1'), fx('point 0'), fx('point -3')]));
+  assert.deepEqual(brief(events).slice(1), ['point', 'point']);
   assert.equal(engine.state.points, 3);
 });
 
@@ -429,15 +446,19 @@ test('give and take', () => {
 
 test('offer makes an idea available once; offering one that already has a state does nothing', () => {
   const story = opening([fx('offer joke'), fx('offer joke'), go('a.hub')], {
-    ideas: { joke: { minutes: 10 } },
-    nodes: { 'a.hub': [choice(opt('Again', [fx('offer joke'), loop()]), opt('Leave', [exit()]))] },
+    ideas: { joke: {} },
+    nodes: { 'a.hub': [choice(opt('Again', [fx('offer joke'), loop()]), opt('Ink', [fx('faircopy'), loop()]), opt('Leave', [exit()]))] },
   });
   const { engine, events } = begin(story);
   assert.deepEqual(brief(events).slice(1), ['idea joke offered']);
-  assert.deepEqual(engine.state.ideas, { joke: { status: 'offered', left: 0 } });
+  assert.deepEqual(engine.state.ideas, { joke: { status: 'offered' } });
   assert.equal(engine.takeUpIdea('joke'), true);
   assert.deepEqual(brief(pick(engine, 'Again')), ['echo Again']);
   assert.equal(engine.state.ideas['joke']?.status, 'mulling');
+  // Nor is a paragraph in ink put back on offer.
+  pick(engine, 'Ink');
+  assert.deepEqual(brief(pick(engine, 'Again')), ['echo Again']);
+  assert.deepEqual(engine.state.ideas, { joke: { status: 'held' } });
 });
 
 test('task and done', () => {
@@ -452,17 +473,15 @@ test('task and done', () => {
 test('raise changes the base rating for good, never below zero, and says so', () => {
   const { engine, events } = begin(opening([fx('raise reason 2'), fx('raise lungs -9'), fx('raise lungs -1')]));
   assert.deepEqual(brief(events).slice(1), ['voice reason +2', 'voice lungs -3']);
+  // It is the story's doing, not habit's, and the notice says so.
+  assert.deepEqual(events[1], { t: 'notice', notice: { kind: 'voice', id: 'reason', delta: 2, habit: false } });
   assert.deepEqual(engine.state.ratings, { reason: 5, lungs: 0 });
 });
 
-test('a raise may go past the ceiling that applies to points', () => {
-  const { engine } = begin(opening([fx('raise reason 9')], { rules: { maxRating: 8 } }));
+test('a raise may go past the ceiling that applies to points and habit', () => {
+  const { engine } = begin(opening([fx('raise reason 9')], { rules: { maxRating: 6 } }));
   assert.equal(engine.state.ratings['reason'], 12);
-});
-
-test('clock sets the time of day in seconds', () => {
-  const { engine } = begin(opening([fx('clock 09:30')]));
-  assert.equal(engine.state.clock, 9 * 3600 + 30 * 60);
+  assert.equal(engine.rating('reason'), 12);
 });
 
 test('a sound is reported when it happens and is not kept in the record', () => {
@@ -471,26 +490,117 @@ test('a sound is reported when it happens and is not kept in the record', () => 
   assert.deepEqual(brief(engine.state.record), ['place a.hall', 'line before', 'line after']);
 });
 
-test('chapter: the title card, ideas being turned over mature, endless ones do not, and familiarity is awarded', () => {
-  const story = opening([fx('offer joke'), fx('offer account'), fx('offer later')], {
-    rules: { xpPerChapter: 10, xpPerIdea: 15, xpPerPoint: 1000 },
-    ideas: { joke: { minutes: 600 }, account: { endless: true }, later: { minutes: 600 } },
-    chapters: { one: 1, two: 7 },
-    locations: { 'a.hall': { spots: ['a.turn'] } },
-    nodes: { 'a.turn': [fx('chapter two'), exit()] },
+test('chapter: the title card; the first of a game brings nothing, each one after it brings points to place', () => {
+  const story = opening([fx('chapter one'), fx('offer joke')], {
+    rules: { pointsPerChapter: 2 },
+    ideas: { joke: {} },
+    chapters: { one: 1, two: 7, three: 8 },
+    locations: { 'a.hall': { spots: ['a.turn', 'a.turn_again'] } },
+    nodes: { 'a.turn': [fx('chapter two'), exit()], 'a.turn_again': [fx('chapter three'), exit()] },
+  });
+  const { engine, events } = begin(story);
+  assert.deepEqual(brief(events).slice(1), ['chapter one', 'idea joke offered']);
+  assert.equal(engine.state.points, 0);
+  assert.equal(engine.takeUpIdea('joke'), true);
+  // One notice, two points.
+  assert.deepEqual(brief(use(engine, 'a.turn')), ['chapter two', 'point']);
+  assert.equal(engine.state.chapter, 'two');
+  assert.equal(engine.state.points, 2);
+  assert.deepEqual(brief(use(engine, 'a.turn_again')), ['chapter three', 'point']);
+  assert.equal(engine.state.points, 4);
+  // A new chapter does not write anything out in ink: only an evening at the desk does.
+  assert.deepEqual(engine.state.ideas, { joke: { status: 'mulling' } });
+});
+
+test('a story whose chapters bring no points says nothing about points', () => {
+  const story = opening([fx('chapter one'), fx('chapter two')], { rules: { pointsPerChapter: 0 }, chapters: { one: 1, two: 2 } });
+  const { engine, events } = begin(story);
+  assert.deepEqual(brief(events).slice(1), ['chapter one', 'chapter two']);
+  assert.equal(engine.state.points, 0);
+});
+
+test('faircopy: every paragraph in pencil goes into ink in the order of declaration, is filed if it has an entry, and endless ones stay in pencil', () => {
+  const story = opening([fx('chapter one'), fx('offer second'), fx('offer account'), fx('offer first'), fx('offer unwritten')], {
+    rules: { pencilSlots: 3 },
+    ideas: {
+      first: { entry: 'The accused submitted the first paragraph.', during: 'reason -1', after: 'reason +1' },
+      account: { endless: true, during: 'lungs +1' },
+      second: {},
+      unwritten: { entry: 'Never entered.' },
+    },
+    chapters: { one: 1 },
+    locations: { 'a.hall': { spots: ['a.desk'] } },
+    nodes: { 'a.desk': [say('You sit down.'), fx('faircopy'), say('You get up.'), exit()] },
   });
   const { engine } = begin(story);
-  assert.equal(engine.takeUpIdea('joke'), true);
-  assert.equal(engine.takeUpIdea('account'), true);
-  const events = use(engine, 'a.turn');
-  assert.deepEqual(brief(events), ['chapter two', 'idea joke matured', 'xp 15', 'xp 10']);
-  assert.equal(engine.state.chapter, 'two');
-  assert.deepEqual(engine.state.ideas, {
-    joke: { status: 'held', left: 0 },
-    account: { status: 'mulling', left: 0 },
-    later: { status: 'offered', left: 0 },
+  // Taken up in another order than they are declared in.
+  for (const id of ['second', 'account', 'first']) assert.equal(engine.takeUpIdea(id), true);
+  assert.equal(engine.rating('reason'), 2);
+  const events = use(engine, 'a.desk');
+  assert.deepEqual(brief(events), [
+    'line You sit down.',
+    'idea first matured',
+    'line The accused submitted the first paragraph.',
+    'idea second matured',
+    'line You get up.',
+  ]);
+  assert.deepEqual(events[2], { t: 'line', who: { kind: 'file' }, text: 'The accused submitted the first paragraph.' });
+  assert.deepEqual(engine.state.ideas, { second: { status: 'held' }, account: { status: 'mulling' }, first: { status: 'held' }, unwritten: { status: 'offered' } });
+  assert.deepEqual(engine.state.file, [{ text: 'The accused submitted the first paragraph.', chapter: 'one' }]);
+  // The entry is a line like any other the file speaks, so the count of lines read still matches what was shown.
+  assert.equal(engine.state.tally.lines, 3);
+  assert.equal(engine.rating('reason'), 4);
+  assert.equal(engine.rating('lungs'), 4);
+  assert.deepEqual(engine.pencilSlots(), { used: 1, total: 3 });
+
+  // A second evening with nothing new in pencil does nothing at all.
+  assert.deepEqual(brief(use(engine, 'a.desk')), ['line You sit down.', 'line You get up.']);
+  assert.equal(engine.state.file.length, 1);
+});
+
+test('the engine keeps its own numbers: leaves, stage, month and inked', () => {
+  const leaf = says('file', 'Noted.');
+  const story = opening([go('a.hub')], {
+    rules: { leavesPerStage: 2 },
+    voices: { reason: {}, accused: { locked: true, grows: 'stage / 1' } },
+    builds: { plain: { reason: 3, accused: 0 } },
+    ideas: { joke: {} },
+    chapters: { one: 3, two: 8 },
+    nodes: {
+      'a.hub': [
+        choice(
+          opt('Leaf', [leaf, loop()]),
+          opt('One', [fx('chapter one'), loop()]),
+          opt('Two', [fx('chapter two'), loop()]),
+          opt('Offer', [fx('offer joke'), loop()]),
+          opt('Ink', [fx('faircopy'), loop()]),
+          opt('Late in the year and well into the file', [loop()], { if: 'month >= 8 and stage >= 3 and leaves == 4 and inked == 1' }),
+          opt('Leave', [exit()]),
+        ),
+      ],
+    },
   });
-  assert.equal(engine.state.xp, 25);
+  const { engine } = begin(story);
+  const numbers = (): number[] => [engine.stage(), engine.rating('accused'), engine.state.file.length];
+  assert.deepEqual(numbers(), [1, 1, 0]);
+  pick(engine, 'Leaf');
+  assert.deepEqual(numbers(), [1, 1, 1]);
+  pick(engine, 'Leaf');
+  // Two leaves to a stage: the second leaf begins the second stage, and a voice that grows on the stage grows with it.
+  assert.deepEqual(numbers(), [2, 2, 2]);
+  pick(engine, 'One');
+  pick(engine, 'Offer');
+  engine.takeUpIdea('joke');
+  pick(engine, 'Leaf');
+  pick(engine, 'Leaf');
+  assert.deepEqual(numbers(), [3, 3, 4]);
+  pick(engine, 'Ink');
+  assert.ok(!labels(engine).includes('Late in the year and well into the file')); // still the third month
+  pick(engine, 'Two');
+  assert.ok(labels(engine).includes('Late in the year and well into the file'));
+  // The file goes on growing; the proceedings have five stages and no more.
+  for (let i = 0; i < 20; i++) pick(engine, 'Leaf');
+  assert.deepEqual(numbers(), [5, 5, 24]);
 });
 
 // ================================================================ meters at zero
@@ -558,7 +668,8 @@ test('inside a roll outcome too', () => {
       'a.stairs': [roll('lungs', 30, 'Climb', { pass: [say('made it')], fail: [say('slipping'), fx('hurt breath 3'), say('after the fall')] }), say('either way'), exit()],
     },
   });
-  const { engine } = begin(story, seedFor(adding(7)));
+  // Lungs 3 against 30: there is no roll that passes.
+  const { engine } = begin(story);
   assert.deepEqual(lines(use(engine, 'a.stairs')), ['slipping', 'down']);
   assert.deepEqual(lines(pick(engine, 'Get up')), ['after the fall', 'either way']);
 });
@@ -593,12 +704,66 @@ test('a ZERO node that keeps collapsing other meters in a circle is stopped', ()
   refuses(engine, () => use(engine, 'a.go'), /round in circles|without ever needing/);
 });
 
+// ================================================================ ratings that are capped
+
+test('a capped voice is never rated above what its meter holds now, and comes back as the meter does', () => {
+  const story = opening([go('a.hub')], {
+    voices: { reason: {}, pride: { cap: 'nerve' } },
+    builds: { plain: { reason: 3, pride: 4 } },
+    meters: { nerve: { base: 5 } },
+    nodes: {
+      'a.hub': [
+        choice(
+          opt('Snub', [fx('hurt nerve 2'), says('pride', 'Still somebody.', { min: 4 }), says('pride', 'Less of one.', { below: 4 }), loop()]),
+          opt('Rest', [fx('heal nerve 9'), loop()]),
+          check('Insist', 'pride', 20, { pass: [loop()], fail: [loop()] }),
+          opt('Leave', [exit()]),
+        ),
+      ],
+    },
+  });
+  const { engine } = begin(story);
+  assert.equal(engine.rating('pride'), 4);
+  assert.deepEqual(lines(pick(engine, 'Snub')), ['Less of one.']); // nerve 3
+  assert.equal(engine.rating('pride'), 3);
+  assert.equal(engine.state.ratings['pride'], 4); // the base is untouched
+  assert.deepEqual(engine.ratingParts('pride'), [
+    { reason: 'Base', n: 4 },
+    { reason: 'No higher than nerve', n: -1 },
+  ]);
+  pick(engine, 'Snub'); // nerve 1
+  assert.equal(engine.rating('pride'), 1);
+  // A check uses the capped rating.
+  const view = engine.view();
+  assert.ok(view.mode === 'choice');
+  assert.equal(view.options.find((o) => o.label === 'Insist')?.check?.rating, 1);
+  pick(engine, 'Rest');
+  assert.equal(engine.rating('pride'), 4);
+});
+
+test("a meter that fills from a capped voice shrinks with the cap, and what it held above the new maximum goes with it", () => {
+  // `face` can hold 1 + pride, and pride is capped by nerve. `face` is declared first, so cutting it
+  // down depends on a meter that is looked at after it.
+  const story = opening([], {
+    voices: { reason: {}, pride: { cap: 'nerve' } },
+    builds: { plain: { reason: 3, pride: 4 } },
+    meters: { face: { base: 1, voice: 'pride' }, nerve: { base: 5 } },
+    locations: { 'a.hall': { spots: ['a.snub'] } },
+    nodes: { 'a.snub': [fx('hurt nerve 3'), exit()] },
+  });
+  const { engine } = begin(story);
+  assert.deepEqual(engine.state.meters, { face: 5, nerve: 5 });
+  assert.deepEqual(brief(use(engine, 'a.snub')), ['meter nerve -3', 'meter face -2']);
+  assert.deepEqual(engine.state.meters, { face: 3, nerve: 2 });
+  assert.equal(engine.meterMax('face'), 3);
+});
+
 // ================================================================ checks
 
-const desk = (difficulty: number, extra: Parameters<typeof check>[3] = {}): Story =>
+const desk = (difficulty: number, extra: Parameters<typeof check>[3] = {}, spec: Partial<StorySpec> = {}): Story =>
   opening([go('a.hub')], {
-    rules: { xpPerCheck: 5, xpPerPoint: 1000 },
     counters: ['rank'],
+    ...spec,
     nodes: {
       'a.hub': [
         choice(
@@ -623,82 +788,103 @@ const desk = (difficulty: number, extra: Parameters<typeof check>[3] = {}): Stor
 
 const STAND = 'Stand up when you speak to me.';
 
-test('a check: two dice from the state, plus the rating, plus the modifiers that apply, against the difficulty', () => {
-  const seed = seedFor(dice(3, 4));
-  const { engine } = begin(desk(10), seed);
+test("a check: K.'s die and then the Court's, from the state; rating plus modifiers plus his die against the difficulty plus its die", () => {
+  const seed = seedFor(dice(5, 2));
+  const { engine } = begin(desk(5), seed);
   pick(engine, 'Dress');
   const events = pick(engine, STAND);
-  assert.deepEqual(brief(events), ['echo Stand up when you speak to me.', 'check a.hub#0 pass', 'xp 5', 'line passed', 'line either way']);
+  assert.deepEqual(brief(events), ['echo Stand up when you speak to me.', 'check a.hub#c1 pass', 'line passed', 'line either way']);
   const event = events[1];
   assert.ok(event?.t === 'check');
   assert.deepEqual(event.result, {
-    key: 'a.hub#0',
+    key: 'a.hub#c1',
     voice: 'reason',
     title: STAND,
-    difficulty: 10,
-    dice: [3, 4],
+    difficulty: 5,
+    dice: [5, 2],
     rating: 3,
     mods: [{ reason: 'You are properly dressed', n: 1 }],
-    total: 11,
+    total: 9, // 3 + 1 + his 5
+    against: 7, // 5 + its 2
     success: true,
-    critical: 'none',
+    matched: false,
     final: false,
     forced: false,
   });
   assert.equal(engine.state.tally.checksPassed, 1);
   assert.equal(engine.state.tally.checksFailed, 0);
-  assert.equal(engine.state.xp, 5);
-  assert.deepEqual(engine.state.checks, { 'a.hub#0': { status: 'passed', bonus: 4 } });
+  assert.deepEqual(engine.state.checks, { 'a.hub#c1': { status: 'passed', bonus: 4 } });
+  assert.deepEqual(engine.state.attempts, { reason: 1 });
   // The generator's state moved on by exactly two dice and is kept in the state.
   const first = rollDie(seedRng(seed));
+  assert.equal(first.die, 5);
   assert.equal(engine.state.rng, rollDie(first.state).state);
 });
 
-test('a total that just reaches the difficulty passes; one short fails', () => {
-  const reaches = begin(desk(10), seedFor(adding(7))).engine; // 7 + 3 = 10
+test("a total that just reaches the Court's passes; one short fails", () => {
+  // Rating 3 against difficulty 5: his die must be ahead of the Court's by two.
+  const reaches = begin(desk(5), seedFor(lead(2))).engine;
   assert.deepEqual(lines(pick(reaches, STAND)), ['passed', 'either way']);
-  const short = begin(desk(10), seedFor(adding(6))).engine; // 6 + 3 = 9
-  assert.deepEqual(lines(pick(short, STAND)), ['failed', 'either way']);
+  const short = begin(desk(5), seedFor(lead(1))).engine;
+  const events = pick(short, STAND);
+  assert.deepEqual(lines(events), ['failed', 'either way']);
+  const event = events[1];
+  assert.ok(event?.t === 'check');
+  assert.equal(event.result.against - event.result.total, 1);
   assert.equal(short.state.tally.checksFailed, 1);
-  assert.equal(short.state.xp, 5); // familiarity for the attempt, pass or fail
+  assert.equal(short.state.tally.checksPassed, 0);
 });
 
 test('a penalty that applies counts against the roll', () => {
-  const { engine } = begin(desk(10), seedFor(adding(8))); // 8 + 3 - 2 = 9
+  const { engine } = begin(desk(5), seedFor(dice(6, 3)));
   pick(engine, 'Starve');
   const events = pick(engine, STAND);
   const event = events[1];
   assert.ok(event?.t === 'check');
-  assert.equal(event.result.total, 9);
+  assert.equal(event.result.total, 7); // 3 - 2 + 6
+  assert.equal(event.result.against, 8); // 5 + 3
   assert.equal(event.result.success, false);
   assert.deepEqual(event.result.mods, [{ reason: 'They have eaten your breakfast', n: -2 }]);
 });
 
-test('two ones always fail and two sixes always succeed, whatever the numbers say', () => {
-  const ones = begin(desk(2), seedFor(dice(1, 1))).engine; // 2 + 3 = 5, well over 2
-  const failed = pick(ones, STAND)[1];
+test('nothing is automatic: two sixes do not pass what cannot be passed, and two ones do not fail what cannot be failed', () => {
+  const hopeless = begin(desk(9), seedFor(dice(6, 6))).engine; // 3 + 6 = 9 against 9 + 6 = 15
+  let view = hopeless.view();
+  assert.ok(view.mode === 'choice');
+  assert.equal(view.options[0]?.check?.chance, 0);
+  const failed = pick(hopeless, STAND)[1];
   assert.ok(failed?.t === 'check');
-  assert.equal(failed.result.total, 5);
-  assert.equal(failed.result.success, false);
-  assert.equal(failed.result.critical, 'ones');
+  assert.deepEqual([failed.result.total, failed.result.against, failed.result.success, failed.result.matched], [9, 15, false, true]);
 
-  const sixes = begin(desk(40), seedFor(dice(6, 6))).engine; // 12 + 3 = 15, nowhere near 40
-  const passed = pick(sixes, STAND)[1];
+  const certain = begin(desk(-2), seedFor(dice(1, 1))).engine; // 3 + 1 = 4 against -2 + 1 = -1
+  view = certain.view();
+  assert.ok(view.mode === 'choice');
+  assert.equal(view.options[0]?.check?.chance, 1);
+  const passed = pick(certain, STAND)[1];
   assert.ok(passed?.t === 'check');
-  assert.equal(passed.result.total, 15);
-  assert.equal(passed.result.success, true);
-  assert.equal(passed.result.critical, 'sixes');
+  assert.deepEqual([passed.result.total, passed.result.against, passed.result.success, passed.result.matched], [4, -1, true, true]);
+
+  // The worst roll there is, his one against its six, still passes it: 4 against 4.
+  const worst = pick(begin(desk(-2), seedFor(dice(1, 6))).engine, STAND)[1];
+  assert.ok(worst?.t === 'check');
+  assert.deepEqual([worst.result.total, worst.result.against, worst.result.success], [4, 4, true]);
+});
+
+test('a check that cannot be passed can still be tried', () => {
+  const { engine } = begin(desk(9));
+  assert.deepEqual(lines(pick(engine, STAND)), ['failed', 'either way']);
+  assert.deepEqual(engine.state.checks, { 'a.hub#c1': { status: 'locked', bonus: 3 } });
 });
 
 test('the view shows the odds before the roll: every modifier, which apply, and the exact chance', () => {
-  const { engine } = begin(desk(10));
+  const { engine } = begin(desk(5));
   pick(engine, 'Dress');
   const view = engine.view();
   assert.ok(view.mode === 'choice');
   assert.deepEqual(view.options[0]?.check, {
     voice: 'reason',
-    difficulty: 10,
-    chance: successChance(4, 10),
+    difficulty: 5,
+    chance: 15 / 36, // 4 against 5: his die must be ahead by at least one
     rating: 3,
     mods: [
       { reason: 'You are properly dressed', n: 1, active: true },
@@ -707,23 +893,25 @@ test('the view shows the odds before the roll: every modifier, which apply, and 
     final: false,
     locked: false,
   });
+  assert.equal(successChance(4, 5), 15 / 36);
 });
 
 test('a passed check is not offered again', () => {
-  const { engine } = begin(desk(10), seedFor(adding(9)));
+  const { engine } = begin(desk(5), seedFor(lead(3)));
   pick(engine, STAND);
   assert.deepEqual(labels(engine), ['Dress', 'Starve', 'Study', 'Leave']);
 });
 
-test('a failed check locks, and reopens by itself when a modifier now applies', () => {
-  const { engine } = begin(desk(10), seedFor(adding(4), adding(9)));
+test('a failed check locks, and reopens by itself when the total K. brings to it is higher than it was', () => {
+  // The same roll twice, his die one ahead: short at a total of 3, enough at 4.
+  const { engine } = begin(desk(5), seedFor(lead(1), lead(1)));
   pick(engine, STAND);
-  assert.deepEqual(engine.state.checks, { 'a.hub#0': { status: 'locked', bonus: 3 } });
+  assert.deepEqual(engine.state.checks, { 'a.hub#c1': { status: 'locked', bonus: 3 } });
   let view = engine.view();
   assert.ok(view.mode === 'choice');
   assert.equal(view.options[0]?.label, STAND);
   assert.equal(view.options[0]?.check?.locked, true);
-  refuses(engine, () => pick(engine, STAND), /a\.hub#0/, /has not reopened/);
+  refuses(engine, () => pick(engine, STAND), /a\.hub#o1/, /has not reopened/);
 
   // A penalty makes the total worse, not better: still locked.
   pick(engine, 'Starve');
@@ -731,7 +919,7 @@ test('a failed check locks, and reopens by itself when a modifier now applies', 
   assert.ok(view.mode === 'choice');
   assert.equal(view.options[0]?.check?.locked, true);
 
-  // +1 for being dressed brings it back to what it was: still locked. The total must be higher.
+  // +1 for being dressed and +1 of rating bring it back to what it was: still locked. The total must be higher.
   pick(engine, 'Dress');
   pick(engine, 'Study');
   view = engine.view();
@@ -742,12 +930,12 @@ test('a failed check locks, and reopens by itself when a modifier now applies', 
   assert.ok(view.mode === 'choice');
   assert.equal(view.options[0]?.check?.locked, false); // 5 + 1 - 2 = 4
 
-  assert.deepEqual(lines(pick(engine, STAND)), ['passed', 'either way']); // 9 + 4 = 13
-  assert.deepEqual(engine.state.checks, { 'a.hub#0': { status: 'passed', bonus: 4 } });
+  assert.deepEqual(lines(pick(engine, STAND)), ['passed', 'either way']);
+  assert.deepEqual(engine.state.checks, { 'a.hub#c1': { status: 'passed', bonus: 4 } });
 });
 
 test('a failed check reopens when the rating has gone up', () => {
-  const { engine } = begin(desk(10), seedFor(adding(4), adding(4)));
+  const { engine } = begin(desk(5), seedFor(lead(1), lead(0)));
   pick(engine, STAND);
   pick(engine, 'Study');
   const view = engine.view();
@@ -755,42 +943,47 @@ test('a failed check reopens when the rating has gone up', () => {
   assert.equal(view.options[0]?.check?.locked, false);
   // Failing again locks it again, at the new total.
   pick(engine, STAND);
-  assert.deepEqual(engine.state.checks, { 'a.hub#0': { status: 'locked', bonus: 4 } });
+  assert.deepEqual(engine.state.checks, { 'a.hub#c1': { status: 'locked', bonus: 4 } });
 });
 
 test('a FINAL check that fails is gone for good', () => {
-  const { engine } = begin(desk(10, { final: true }), seedFor(adding(4)));
+  const { engine } = begin(desk(5, { final: true }), seedFor(lead(0)));
   const event = pick(engine, STAND)[1];
   assert.ok(event?.t === 'check');
   assert.equal(event.result.final, true);
-  assert.deepEqual(engine.state.checks, { 'a.hub#0': { status: 'failed', bonus: 3 } });
+  assert.deepEqual(engine.state.checks, { 'a.hub#c1': { status: 'failed', bonus: 3 } });
   pick(engine, 'Study');
   pick(engine, 'Dress');
   assert.deepEqual(labels(engine), ['Dress', 'Starve', 'Study', 'Leave']);
-  refuses(engine, () => engine.choose('a.hub#0'), /a\.hub#0/, /not on offer/);
+  refuses(engine, () => engine.choose('a.hub#o1'), /a\.hub#o1/, /not on offer/);
 });
 
 test('when the only thing on offer is a locked check the story does not wait there', () => {
   const story = opening([go('a.hub')], {
     nodes: { 'a.hub': [choice(check('Try', 'reason', 10, { pass: [say('yes')], fail: [say('no'), loop()] })), say('moved on'), exit()] },
   });
-  const { engine } = begin(story, seedFor(adding(4)));
+  const { engine } = begin(story);
   assert.deepEqual(lines(pick(engine, 'Try')), ['no', 'moved on']);
   assert.equal(engine.view().mode, 'explore');
 });
 
-test('a ROLL is rolled as soon as it is reached, every time, and is not remembered', () => {
-  const story = makeStory({
-    rules: { xpPerCheck: 5, xpPerPoint: 1000 },
-    locations: { 'a.hall': { spots: ['a.breathe'] } },
+const breathing = (spec: Partial<StorySpec> = {}): Story =>
+  makeStory({
+    locations: { 'a.hall': { spots: ['a.breathe', 'a.think', 'a.lamp'] } },
+    ...spec,
     nodes: {
       'a.begin': [fx('move a.hall'), exit()],
-      'a.breathe': [roll('lungs', 10, 'Get your breath back', { mods: [[-2, 'dark', 'Dark']], pass: [say('in')], fail: [say('out')] }), say('after'), exit()],
+      'a.breathe': [roll('lungs', 5, 'Get your breath back', { mods: [[-2, 'dark', 'Dark']], pass: [say('in')], fail: [say('out')] }), say('after'), exit()],
+      'a.think': [roll('reason', 5, 'Think', { pass: [say('clear')], fail: [say('fog')] }), exit()],
+      'a.lamp': [fx('set dark'), exit()],
+      ...spec.nodes,
     },
   });
-  const { engine } = begin(story, seedFor(adding(7), adding(6), adding(7)));
+
+test('a ROLL is rolled as soon as it is reached, every time, and is not remembered', () => {
+  const { engine } = begin(breathing(), seedFor(lead(2), lead(1), lead(3)));
   const first = use(engine, 'a.breathe');
-  assert.deepEqual(brief(first), ['check a.breathe#0 pass', 'xp 5', 'line in', 'line after']);
+  assert.deepEqual(brief(first), ['check a.breathe#c1 pass', 'line in', 'line after']);
   const event = first[0];
   assert.ok(event?.t === 'check');
   assert.equal(event.result.forced, true);
@@ -800,7 +993,170 @@ test('a ROLL is rolled as soon as it is reached, every time, and is not remember
   assert.deepEqual(lines(use(engine, 'a.breathe')), ['in', 'after']);
   assert.deepEqual(engine.state.checks, {});
   assert.deepEqual([engine.state.tally.checksPassed, engine.state.tally.checksFailed], [2, 1]);
-  assert.equal(engine.state.xp, 15);
+  assert.deepEqual(engine.state.attempts, { lungs: 3 });
+});
+
+// ================================================================ habit
+
+test('habit: every Nth check attempted with a voice, pass or fail, raises it by one and says so', () => {
+  const { engine } = begin(breathing({ rules: { attemptsPerPoint: 3 }, meters: { breath: { base: 1, voice: 'lungs' } } }), seedFor(lead(2), lead(-1), lead(0), lead(2)));
+  assert.deepEqual(brief(use(engine, 'a.breathe')), ['check a.breathe#c1 pass', 'line in', 'line after']);
+  assert.deepEqual(brief(use(engine, 'a.breathe')), ['check a.breathe#c1 fail', 'line out', 'line after']);
+  assert.deepEqual(engine.state.attempts, { lungs: 2 });
+  // The third attempt fails like the second, and counts all the same. The notice comes straight after the roll.
+  const third = use(engine, 'a.breathe');
+  assert.deepEqual(brief(third), ['check a.breathe#c1 fail', 'voice lungs +1 by habit', 'line out', 'line after']);
+  assert.deepEqual(third[1], { t: 'notice', notice: { kind: 'voice', id: 'lungs', delta: 1, habit: true } });
+  assert.equal(engine.state.ratings['lungs'], 4);
+  assert.equal(engine.rating('lungs'), 4);
+  // The count starts again from nothing, and the roll that earned the point was made without it.
+  assert.deepEqual(engine.state.attempts, {});
+  const check3 = third[0];
+  assert.ok(check3?.t === 'check');
+  assert.equal(check3.result.rating, 3);
+  // The meter that fills from the voice has more room, and no more in it.
+  assert.equal(engine.meterMax('breath'), 5);
+  assert.equal(engine.state.meters['breath'], 4);
+  const fourth = use(engine, 'a.breathe')[0];
+  assert.ok(fourth?.t === 'check');
+  assert.equal(fourth.result.rating, 4);
+  assert.deepEqual(engine.state.attempts, { lungs: 1 });
+});
+
+test('habit counts each voice by itself', () => {
+  const { engine } = begin(breathing({ rules: { attemptsPerPoint: 2 } }));
+  use(engine, 'a.breathe');
+  use(engine, 'a.think');
+  assert.deepEqual(engine.state.attempts, { lungs: 1, reason: 1 });
+  assert.deepEqual(engine.state.ratings, { reason: 3, lungs: 3 });
+  use(engine, 'a.think');
+  assert.deepEqual(engine.state.attempts, { lungs: 1 });
+  assert.deepEqual(engine.state.ratings, { reason: 4, lungs: 3 });
+});
+
+test('habit does not raise a locked voice, nor any voice past the ceiling; the count starts again all the same', () => {
+  const story = breathing({
+    rules: { attemptsPerPoint: 2, maxRating: 4 },
+    voices: { reason: {}, lungs: { locked: true } },
+  });
+  const { engine } = begin(story);
+  const all: GameEvent[] = [];
+  for (let i = 0; i < 2; i++) all.push(...use(engine, 'a.breathe'));
+  assert.equal(engine.state.ratings['lungs'], 3);
+  assert.deepEqual(engine.state.attempts, {});
+  for (let i = 0; i < 6; i++) all.push(...use(engine, 'a.think'));
+  // From 3 to the ceiling of 4 on the second attempt, and no further on the fourth or the sixth.
+  assert.equal(engine.state.ratings['reason'], 4);
+  assert.deepEqual(engine.state.attempts, {});
+  assert.deepEqual(
+    brief(all).filter((line) => line.startsWith('voice')),
+    ['voice reason +1 by habit'],
+  );
+});
+
+test('habit can be switched off: with nothing to an attempt, no voice ever grows from use', () => {
+  const { engine } = begin(breathing({ rules: { attemptsPerPoint: 0 } }));
+  for (let i = 0; i < 30; i++) use(engine, 'a.breathe');
+  assert.equal(engine.state.ratings['lungs'], 3);
+  assert.deepEqual(engine.state.attempts, { lungs: 30 });
+});
+
+test('a failed check whose attempt was the one that raised the voice is open again at once', () => {
+  const { engine } = begin(desk(5, {}, { rules: { attemptsPerPoint: 1 } }), seedFor(lead(1), lead(1)));
+  const events = pick(engine, STAND);
+  assert.deepEqual(brief(events), ['echo Stand up when you speak to me.', 'check a.hub#c1 fail', 'voice reason +1 by habit', 'line failed', 'line either way']);
+  // What is remembered is what he brought to the roll, and he brings more now.
+  assert.deepEqual(engine.state.checks, { 'a.hub#c1': { status: 'locked', bonus: 3 } });
+  const view = engine.view();
+  assert.ok(view.mode === 'choice');
+  assert.equal(view.options[0]?.check?.locked, false);
+  assert.equal(view.options[0]?.check?.rating, 4);
+  assert.deepEqual(lines(pick(engine, STAND)), ['passed', 'either way']);
+});
+
+// ================================================================ coincidences
+
+const A = 'A washerwoman crossed the room with a tub.';
+const B = 'Somebody carried a lamp past.';
+const C = 'A gramophone began the same record again.';
+const omens = (spec: Partial<StorySpec> = {}): Story => breathing({ rules: { attemptsPerPoint: 0 }, coincidences: [A, [B, 'dark'], C], ...spec });
+
+test('when the two dice match, one coincidence that may happen is drawn with the dice, said once, and never again', () => {
+  const seed = seedFor(dice(4, 4));
+  const { engine } = begin(omens(), seed);
+  const events = use(engine, 'a.breathe');
+  // The lamp is not lit, so the draw is between the first and the third.
+  const k = rollDie(seedRng(seed));
+  const court = rollDie(k.state);
+  const drawn = pickIndex(court.state, 2);
+  const text = [A, C][drawn.index] ?? '';
+  assert.deepEqual(brief(events), ['check a.breathe#c1 fail', `coincidence ${text}`, 'line out', 'line after']);
+  assert.deepEqual(events[1], { t: 'coincidence', text });
+  const check1 = events[0];
+  assert.ok(check1?.t === 'check');
+  assert.equal(check1.result.matched, true);
+  assert.deepEqual(engine.state.coincidences, { [text === A ? 'coincidence#1' : 'coincidence#3']: true });
+  // The draw used the game's own dice, which moved on by one more number.
+  assert.equal(engine.state.rng, drawn.state);
+  // It is on the record like anything else that was said.
+  assert.deepEqual(engine.state.record.slice(-events.length), events);
+});
+
+test('dice that do not match bring no coincidence', () => {
+  const { engine } = begin(omens(), seedFor(dice(4, 3)));
+  assert.deepEqual(brief(use(engine, 'a.breathe')), ['check a.breathe#c1 fail', 'line out', 'line after']);
+  assert.deepEqual(engine.state.coincidences, {});
+});
+
+test('each coincidence happens once in a game, a condition holds one back until it is met, and when none is left nothing happens', () => {
+  const { engine } = begin(omens(), 7);
+  const heard: string[] = [];
+  let matches = 0;
+  const breathe = (times: number): void => {
+    for (let i = 0; i < times; i++) {
+      for (const e of use(engine, 'a.breathe')) {
+        if (e.t === 'coincidence') heard.push(e.text);
+        if (e.t === 'check' && e.result.matched) matches++;
+      }
+    }
+  };
+  breathe(150);
+  assert.ok(matches > 10, `${matches} matched rolls`);
+  assert.deepEqual([...heard].sort(), [A, C].sort());
+  assert.deepEqual(engine.state.coincidences, { 'coincidence#1': true, 'coincidence#3': true });
+  use(engine, 'a.lamp');
+  breathe(150);
+  assert.deepEqual(heard.slice(2), [B]);
+  assert.deepEqual(engine.state.coincidences, { 'coincidence#1': true, 'coincidence#2': true, 'coincidence#3': true });
+  const before = matches;
+  breathe(150);
+  assert.ok(matches > before);
+  assert.equal(heard.length, 3);
+});
+
+test('a matched roll with no coincidence to be had draws nothing: the dice that follow are the same', () => {
+  const seed = seedFor(dice(2, 2));
+  const { engine } = begin(breathing(), seed);
+  const events = use(engine, 'a.breathe');
+  const check1 = events[0];
+  assert.ok(check1?.t === 'check');
+  assert.equal(check1.result.matched, true);
+  assert.equal(events.some((e) => e.t === 'coincidence'), false);
+  const k = rollDie(seedRng(seed));
+  assert.equal(engine.state.rng, rollDie(k.state).state);
+});
+
+test('a chosen check: the roll, then habit, then the coincidence, then what follows', () => {
+  const story = desk(5, {}, { rules: { attemptsPerPoint: 1 }, coincidences: [A] });
+  const { engine } = begin(story, seedFor(dice(3, 3)));
+  assert.deepEqual(brief(pick(engine, STAND)), [
+    'echo Stand up when you speak to me.',
+    'check a.hub#c1 fail',
+    'voice reason +1 by habit',
+    `coincidence ${A}`,
+    'line failed',
+    'line either way',
+  ]);
 });
 
 // ================================================================ choosing
@@ -819,7 +1175,7 @@ test('choosing: the label goes on the record, the option is marked, and a TAG co
   const said = pick(engine, 'I am the chief clerk of a bank.');
   assert.deepEqual(said[0], { t: 'echo', text: 'I am the chief clerk of a bank.', action: false });
   assert.deepEqual(brief(said), ['echo I am the chief clerk of a bank.', 'counter rank +1', 'line Sir.']);
-  assert.deepEqual(engine.state.chosen, { 'a.hub#0': true });
+  assert.deepEqual(engine.state.chosen, { 'a.hub#o1': true });
   assert.equal(engine.state.counters['rank'], 1);
 
   const did = pick(engine, 'Look away.');
@@ -829,8 +1185,8 @@ test('choosing: the label goes on the record, the option is marked, and a TAG co
 });
 
 test('a check option with a TAG counts the attempt before the roll', () => {
-  const { engine } = begin(desk(10, { tag: 'rank' }), seedFor(adding(4)));
-  assert.deepEqual(brief(pick(engine, STAND)).slice(0, 3), ['echo Stand up when you speak to me.', 'counter rank +1', 'check a.hub#0 fail']);
+  const { engine } = begin(desk(5, { tag: 'rank' }), seedFor(lead(0)));
+  assert.deepEqual(brief(pick(engine, STAND)).slice(0, 3), ['echo Stand up when you speak to me.', 'counter rank +1', 'check a.hub#c1 fail']);
 });
 
 // ================================================================ exploring
@@ -912,7 +1268,7 @@ test('using spots: the picture changes, a ONCE spot goes, the next spot on an an
     ['A door', 'The yard'],
   );
   // Every spot used is remembered by its key, the ONCE ones among them.
-  assert.deepEqual(Object.keys(engine.state.fired).sort(), ['a.hall#0', 'a.hall#2', 'a.hall#3', 'a.hall#4']);
+  assert.deepEqual(Object.keys(engine.state.fired).sort(), ['a.hall#s1', 'a.hall#s3', 'a.hall#s4', 'a.hall#s5']);
 });
 
 test('travel moves K., says so, and lets the new place speak once', () => {
@@ -964,20 +1320,20 @@ test('calls that make no sense in the present mode throw, name the key and the m
   const { engine } = begin(story);
 
   // Looking around: there is no choice.
-  refuses(engine, () => engine.choose('a.hub#0'), /a\.hub#0/, /looking around a\.hall/);
-  refuses(engine, () => engine.interact('a.hall#99'), /a\.hall#99/, /looking around a\.hall/);
+  refuses(engine, () => engine.choose('a.hub#o1'), /a\.hub#o1/, /looking around a\.hall/);
+  refuses(engine, () => engine.interact('a.hall#s99'), /a\.hall#s99/, /looking around a\.hall/);
   refuses(engine, () => engine.travel('nowhere'), /nowhere/, /looking around a\.hall/);
-  refuses(engine, () => engine.interact('a.hall#2'), /a\.hall#2/); // that key is a way, not a spot
-  refuses(engine, () => engine.travel('a.hall#0'), /a\.hall#0/); // and that one a spot, not a way
+  refuses(engine, () => engine.interact('a.hall#w1'), /a\.hall#w1/); // that key is a way, not a spot
+  refuses(engine, () => engine.travel('a.hall#s1'), /a\.hall#s1/); // and that one a spot, not a way
   refuses(engine, () => engine.useItem('apple'), /apple/, /not carrying/);
   refuses(engine, () => engine.useItem('pear'), /pear/, /no such item/);
 
   use(engine, 'a.hub');
   // At a choice: K. is not free to wander.
-  refuses(engine, () => engine.travel('a.hall#2'), /a\.hall#2/, /choice is waiting in a\.hub/);
-  refuses(engine, () => engine.interact('a.hall#0'), /a\.hall#0/, /choice is waiting in a\.hub/);
-  refuses(engine, () => engine.choose('a.hub#9'), /a\.hub#9/, /choice is waiting in a\.hub/);
-  refuses(engine, () => engine.choose('a.hub#1'), /a\.hub#1/, /not on offer/); // exists, but its condition fails
+  refuses(engine, () => engine.travel('a.hall#w1'), /a\.hall#w1/, /choice is waiting in a\.hub/);
+  refuses(engine, () => engine.interact('a.hall#s1'), /a\.hall#s1/, /choice is waiting in a\.hub/);
+  refuses(engine, () => engine.choose('a.hub#o9'), /a\.hub#o9/, /choice is waiting in a\.hub/);
+  refuses(engine, () => engine.choose('a.hub#o2'), /a\.hub#o2/, /not on offer/); // exists, but its condition fails
   refuses(engine, () => engine.choose('constructor'), /constructor/);
   refuses(engine, () => engine.useItem('badge'), /badge/, /no use/);
 });

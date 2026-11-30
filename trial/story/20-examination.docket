@@ -1,0 +1,54 @@
+// STAND-IN for the chapter "examination". The real chapter replaces this whole file.
+
+LOCATION examination.standin "A place still to be written"
+  ART street
+  ABOUT: Nothing is here yet.
+  SPOT gateway "Nothing yet" -> examination.standin_look
+
+NODE examination.begin
+  > chapter examination
+  > move examination.standin
+  NARRATOR: (The chapter "examination" is still to be written.)
+  IF showed_licence
+    NARRATOR: (stand-in: showed_licence is set)
+  IF paid_for_breakfast
+    NARRATOR: (stand-in: paid_for_breakfast is set)
+  IF gave_linen
+    NARRATOR: (stand-in: gave_linen is set)
+  CHOICE
+    * [stand-in: clause_warders] ONCE
+      > set clause_warders
+      LOOP
+    * [stand-in: clause_inspector] ONCE
+      > set clause_inspector
+      LOOP
+    * [stand-in: clause_clerks] ONCE
+      > set clause_clerks
+      LOOP
+    * [stand-in: clause_for_all] ONCE
+      > set clause_for_all
+      LOOP
+    * [stand-in: clause_organisation] ONCE
+      > set clause_organisation
+      LOOP
+    * [stand-in: took_notebook] ONCE
+      > set took_notebook
+      LOOP
+    * [stand-in: no_complaint] ONCE
+      > set no_complaint
+      LOOP
+    * [stand-in: renounced_hearings] ONCE
+      > set renounced_hearings
+      LOOP
+    * [stand-in: add protest 2] ONCE
+      > add protest 2
+      LOOP
+    * [stand-in: add deference 2] ONCE
+      > add deference 2
+      LOOP
+    * [stand-in: go on]
+      -> interim.two
+
+NODE examination.standin_look
+  NARRATOR: (Nothing yet.)
+  EXIT

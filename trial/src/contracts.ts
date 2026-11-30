@@ -26,11 +26,12 @@ export type Expr =
   /**
    * The current value of a voice (effective rating), a meter or a counter, or
    * one of the numbers the engine keeps by itself (`special`):
-   *   xp             familiarity earned so far
    *   leaves         how many leaves the file has
+   *   stage          the stage of the proceedings, 1 to 5 (one for every Rules.leavesPerStage leaves)
    *   doors_tried    "not now" options taken
    *   doors_untried  "not now" options that were offered and never taken
-   *   week           the week of the year the current chapter falls in
+   *   month          the month of the trial the current chapter falls in (0 before the first chapter)
+   *   inked          how many paragraphs of the Submission have been fair-copied
    */
   | { readonly k: 'var'; readonly kind: 'voice' | 'meter' | 'counter' | 'special'; readonly id: Id }
   | { readonly k: 'not'; readonly e: Expr }
@@ -57,7 +58,8 @@ export type Effect =
   | { readonly fx: 'hurt'; readonly meter: Id; readonly n: number }
   /** Raises a meter by n, never above its maximum. */
   | { readonly fx: 'heal'; readonly meter: Id; readonly n: number }
-  | { readonly fx: 'xp'; readonly n: number }
+  /** Gives the player n points to place on voices. */
+  | { readonly fx: 'point'; readonly n: number }
   | { readonly fx: 'give'; readonly item: Id }
   | { readonly fx: 'take'; readonly item: Id }
   /** Makes an idea available to take up. No effect if it was already offered, taken up or held. */
@@ -68,10 +70,10 @@ export type Effect =
   | { readonly fx: 'raise'; readonly voice: Id; readonly n: number }
   /** Changes where K. is, without ending the conversation. */
   | { readonly fx: 'move'; readonly location: Id }
-  /** Begins a chapter: title card, new date, every idea being turned over matures, a checkpoint is taken. */
+  /** Begins a chapter: title card and new date. Every chapter after the first also brings Rules.pointsPerChapter points. */
   | { readonly fx: 'chapter'; readonly chapter: Id }
-  /** Sets the time of day, in minutes after midnight. */
-  | { readonly fx: 'clock'; readonly minutes: number }
+  /** An evening at the desk: every paragraph in pencil is fair-copied in ink (endless ones excepted). */
+  | { readonly fx: 'faircopy' }
   | { readonly fx: 'sound'; readonly cue: Id };
 
 /** One conditional bonus or penalty on a check, shown to the player with its reason. */
@@ -81,9 +83,15 @@ export interface CheckMod {
   readonly reason: string;
 }
 
-/** A dice check: two dice plus the voice's rating plus modifiers, against the difficulty. */
+/**
+ * A dice check. K. rolls one die and the Court rolls one. K. passes when
+ *
+ *     rating + modifiers + K.'s die  >=  difficulty + the Court's die
+ *
+ * Nothing passes or fails automatically, so a chance can be 0 or 1 exactly.
+ */
 export interface CheckDef {
-  /** Stable name for this check: `<node id>#<ordinal of the check within its node>`. */
+  /** Stable name for this check: `<node id>#c<n>`, counting the node's checks (CHECK options and ROLLs together) from 1. */
   readonly key: string;
   readonly voice: Id;
   readonly difficulty: number;
@@ -94,7 +102,7 @@ export interface CheckDef {
 
 /** One entry of a CHOICE. `to`, `pass` and `fail` are indexes into the node's ops. */
 export interface OptionDef {
-  /** Stable name: `<node id>#<ordinal of the option within its node>`. Saves refer to options by this. */
+  /** Stable name: `<node id>#o<n>`, counting the node's options from 1. Saves refer to options by this. */
   readonly key: string;
   readonly label: string;
   /** False when K. says the label aloud (written in quotes), true when it is something he does (written in square brackets). */
@@ -182,8 +190,12 @@ export interface VoiceDef {
   readonly name: string;
   readonly group: Id;
   readonly about: string;
-  /** Points cannot be spent on a locked voice; it changes only through the story. */
+  /** Points cannot be spent on a locked voice and habit does not raise it; it changes only through the story. */
   readonly locked: boolean;
+  /** An unrolled voice only ever speaks: no check may use it. */
+  readonly unrolled: boolean;
+  /** A meter this voice can never be rated above: its effective rating is at most the meter's current value. */
+  readonly cap?: Id;
   /**
    * A voice that grows by itself: its rating gains one for every `per` of the
    * named number (a counter, or one of the specials listed under Expr).
@@ -207,11 +219,14 @@ export interface CounterDef {
   readonly name: string;
   readonly about: string;
   /**
-   * 'conduct' counters are the axes on which the game keeps account of how K.
-   * behaves, shown on the character sheet. 'purse' counters are shown at all
-   * times (money). 'hidden' counters are bookkeeping for the script.
+   * 'conduct' counters are the accounts the game keeps of how K. behaves,
+   * shown in the file as columns. 'habit' counters are K.'s habits: an option
+   * tagged with one shows its name, and picking it adds one. 'purse' counters
+   * are shown at all times. 'hidden' counters are bookkeeping for the script.
    */
-  readonly kind: 'conduct' | 'purse' | 'hidden';
+  readonly kind: 'conduct' | 'habit' | 'purse' | 'hidden';
+  /** Another counter that gains whatever this one gains (a habit feeding an account of conduct). */
+  readonly feeds?: Id;
 }
 
 /** A change an idea or an item makes for as long as it applies. */
@@ -232,21 +247,26 @@ export interface ItemDef {
   readonly use?: readonly Effect[];
 }
 
+/**
+ * An idea is a paragraph of K.'s Submission. Offered, it can be taken up in
+ * pencil (Rules.pencilSlots at once); a 'faircopy' effect then writes it out
+ * in ink, for good.
+ */
 export interface IdeaDef {
   readonly id: Id;
   readonly name: string;
-  /** Shown when the idea is offered and while it is being turned over. */
+  /** Shown when the idea is offered and while it is in pencil. */
   readonly prompt: string;
-  /** Minutes of game time it takes to mature. A chapter ending matures it at once. */
-  readonly minutes: number;
-  /** An endless idea never matures, whatever happens: only its `during` ever applies. */
+  /** An endless idea can be pencilled but is never fair-copied: only its `during` ever applies. */
   readonly endless: boolean;
-  /** Applies while the idea is being turned over. */
+  /** Applies while the paragraph is in pencil. */
   readonly during: readonly Modifier[];
-  /** Shown when it matures. */
+  /** Shown when it is fair-copied. */
   readonly result: string;
-  /** Applies from the moment it matures for as long as it is held. */
+  /** Applies from the moment it is fair-copied, for good. */
   readonly after: readonly Modifier[];
+  /** What the file notes when it is fair-copied (a leaf). Optional. */
+  readonly entry?: string;
 }
 
 /**
@@ -284,8 +304,8 @@ export interface ChapterDef {
   readonly number: number;
   /** The date line on the title card: "The morning of your thirtieth birthday". */
   readonly date: string;
-  /** Week of the year-long trial the chapter falls in, 1 to 52. */
-  readonly week: number;
+  /** Month of the year-long trial the chapter falls in, 1 to 12. */
+  readonly month: number;
 }
 
 /** A ready-made starting character. */
@@ -299,7 +319,7 @@ export interface BuildDef {
 
 /** Something in a location that can be looked at or spoken to. */
 export interface SpotDef {
-  /** Stable name: `<location id>#<ordinal>`. */
+  /** Stable name: `<location id>#s<n>`, counting from 1. Ways are `#w<n>` and ENTER lines `#e<n>`. */
   readonly key: string;
   /** Where it sits in the picture: an anchor name of the location's art. */
   readonly anchor: string;
@@ -340,25 +360,24 @@ export interface LocationDef {
 
 /** Numbers the script may tune. */
 export interface Rules {
-  /** Familiarity (experience) needed for each point to spend on a voice. */
-  readonly xpPerPoint: number;
-  /** Familiarity the engine awards by itself: for each check attempted, each chapter begun and each idea matured. The script may award more. */
-  readonly xpPerCheck: number;
-  readonly xpPerChapter: number;
-  readonly xpPerIdea: number;
-  /** A voice's base rating can never be raised above this with points. */
+  /** No voice's base rating can be raised above this by points or by habit. */
   readonly maxRating: number;
-  /** How many ideas can be turned over or held at once before a point must be spent on room for another. */
-  readonly ideaSlots: number;
-  readonly maxIdeaSlots: number;
-  /** Points it costs to let go of an idea that has matured. */
-  readonly dropCost: number;
-  /** Seconds of game time that pass for each line read. */
-  readonly secondsPerLine: number;
-  /** Points to share out among the groups when making a character by hand, and the limits for one group. */
-  readonly customPoints: number;
-  readonly customMin: number;
-  readonly customMax: number;
+  /** Habit: a voice gains a point of rating after this many checks attempted with it, pass or fail. 0 switches habit off. */
+  readonly attemptsPerPoint: number;
+  /** Points to place that each chapter after the first brings. */
+  readonly pointsPerChapter: number;
+  /** How many paragraphs of the Submission can be in pencil at once. */
+  readonly pencilSlots: number;
+  /** Leaves of the file that make up one stage of the proceedings. */
+  readonly leavesPerStage: number;
+}
+
+/** One sentence in which the Court's world intrudes, used when the two dice of a check match. */
+export interface CoincidenceDef {
+  /** Stable name: `coincidence#<ordinal>`. */
+  readonly key: string;
+  readonly text: string;
+  readonly cond?: Expr;
 }
 
 export interface Story {
@@ -377,6 +396,8 @@ export interface Story {
   readonly endings: Readonly<Record<Id, EndingDef>>;
   readonly chapters: Readonly<Record<Id, ChapterDef>>;
   readonly builds: Readonly<Record<Id, BuildDef>>;
+  /** In order of declaration. */
+  readonly coincidences: readonly CoincidenceDef[];
   readonly locations: Readonly<Record<Id, LocationDef>>;
   readonly nodes: Readonly<Record<Id, NodeDef>>;
   /** The node a new game begins in. */
@@ -399,10 +420,9 @@ export interface Position {
   readonly pc: number;
 }
 
+/** 'mulling' is in pencil; 'held' is fair-copied in ink. */
 export interface IdeaState {
   status: 'offered' | 'mulling' | 'held';
-  /** Seconds of game time left until it matures; meaningful while mulling. */
-  left: number;
 }
 
 /** What the game remembers about a check the player chose. */
@@ -419,16 +439,20 @@ export interface CheckResult {
   readonly voice: Id;
   readonly title: string;
   readonly difficulty: number;
+  /** K.'s die, then the Court's. */
   readonly dice: readonly [number, number];
   /** The voice's effective rating at the time. */
   readonly rating: number;
   /** Only the modifiers that applied. */
   readonly mods: readonly { readonly reason: string; readonly n: number }[];
-  /** dice + rating + modifiers. */
+  /** K.'s side: rating + modifiers + his die. */
   readonly total: number;
+  /** The Court's side: difficulty + its die. */
+  readonly against: number;
+  /** total >= against. */
   readonly success: boolean;
-  /** Two ones always fail and two sixes always succeed, whatever the numbers say. */
-  readonly critical: 'none' | 'ones' | 'sixes';
+  /** The two dice showed the same number. */
+  readonly matched: boolean;
   /** True when the check allowed one attempt only. */
   readonly final: boolean;
   /** True when the player did not choose it (a ROLL in the script). */
@@ -440,12 +464,12 @@ export type Notice =
   | { readonly kind: 'meter'; readonly id: Id; readonly delta: number }
   | { readonly kind: 'counter'; readonly id: Id; readonly delta: number }
   | { readonly kind: 'item'; readonly id: Id; readonly gained: boolean }
-  | { readonly kind: 'xp'; readonly n: number }
-  /** A new point is ready to be spent on a voice. */
+  /** A new point is ready to be placed on a voice. */
   | { readonly kind: 'point' }
   | { readonly kind: 'idea'; readonly id: Id; readonly what: 'offered' | 'matured' }
   | { readonly kind: 'task'; readonly id: Id; readonly what: 'opened' | 'done' }
-  | { readonly kind: 'voice'; readonly id: Id; readonly delta: number };
+  /** A voice's base rating changed. `habit` is true when it grew from use. */
+  | { readonly kind: 'voice'; readonly id: Id; readonly delta: number; readonly habit: boolean };
 
 /** Everything that can appear on the record. Engine calls return these in the order they happened. */
 export type GameEvent =
@@ -453,6 +477,8 @@ export type GameEvent =
   /** The option the player picked, entered on the record as K.'s own words or deed. */
   | { readonly t: 'echo'; readonly text: string; readonly action: boolean }
   | { readonly t: 'check'; readonly result: CheckResult }
+  /** The dice matched and the Court's world intruded for a sentence. */
+  | { readonly t: 'coincidence'; readonly text: string }
   | { readonly t: 'notice'; readonly notice: Notice }
   | { readonly t: 'chapter'; readonly id: Id }
   /** K. is now somewhere else. */
@@ -493,15 +519,17 @@ export interface GameState {
   flags: Record<Id, true>;
   items: Record<Id, number>;
   ideas: Record<Id, IdeaState>;
-  /** Extra room for ideas bought with points. */
-  extraSlots: number;
+  /** Checks attempted with each voice since it last grew from habit. */
+  attempts: Record<Id, number>;
+  /** Coincidences already used, by key: each happens once in a game. */
+  coincidences: Record<string, true>;
   tasks: Record<Id, 'open' | 'done'>;
   /** Nodes entered at least once. */
   seen: Record<Id, true>;
   /** Option keys picked at least once. */
   chosen: Record<string, true>;
   checks: Record<string, CheckMemory>;
-  /** ENTER lines that have fired and ONCE spots that have been used, by key. */
+  /** ENTER lines that have fired and spots that have been used (every spot, not only ONCE ones), by key. */
   fired: Record<string, true>;
   /** Meters whose ZERO node is running; stops it interrupting itself. */
   collapsing: Record<Id, true>;
@@ -510,13 +538,10 @@ export interface GameState {
   /** "Not now" options that have been offered, and those that were taken, by option key. */
   doorsSeen: Record<string, true>;
   doorsTried: Record<string, true>;
-  xp: number;
-  /** Points waiting to be spent. */
+  /** Points waiting to be placed. */
   points: number;
   chapter: Id | null;
   location: Id | null;
-  /** Seconds after midnight. */
-  clock: number;
   /** Where the story is waiting. Null while K. is free to look around. */
   at: Position | null;
   /** What to resume after an interrupt. */
@@ -606,20 +631,11 @@ export interface RatingPart {
  * `before_<ending id>` reads as set, so the script can remember (a second
  * arrest, for instance).
  */
-export interface NewGameBase {
+export interface NewGame {
+  readonly build: Id;
   readonly seed: number;
   readonly before: readonly Id[];
 }
-
-/** The character is a ready-made build, or points shared out by hand. */
-export type NewGame =
-  | (NewGameBase & { readonly build: Id })
-  /**
-   * `groups` gives a rating to each group that can be chosen (every voice in
-   * it starts there; groups whose voices are all locked are left out and start
-   * at zero); `signature` is one voice that starts one higher.
-   */
-  | (NewGameBase & { readonly groups: Readonly<Record<Id, number>>; readonly signature: Id });
 
 export interface Engine {
   readonly story: Story;
@@ -646,13 +662,15 @@ export interface Engine {
   /** Spends a point on a voice. Returns false when there is no point or the voice is at its ceiling. */
   spendPoint(voice: Id): boolean;
 
-  ideaSlots(): { readonly used: number; readonly total: number };
-  /** Starts turning an offered idea over. False when there is no room. */
+  /** The stage of the proceedings, 1 to 5. */
+  stage(): number;
+
+  /** Paragraphs in pencil, and how many may be at once. */
+  pencilSlots(): { readonly used: number; readonly total: number };
+  /** Takes an offered idea up in pencil. False when there is no room or it is not on offer. */
   takeUpIdea(idea: Id): boolean;
-  /** Lets go of an idea. Dropping a matured one costs Rules.dropCost points; false when that cannot be paid. */
+  /** Rubs out a paragraph that is in pencil: it goes back to being on offer. Inked paragraphs cannot be withdrawn (false). */
   dropIdea(idea: Id): boolean;
-  /** Buys room for one more idea with a point. */
-  buyIdeaSlot(): boolean;
 
   /** Uses an item that has a use. Only while exploring or at a choice. */
   useItem(item: Id): GameEvent[];
@@ -677,9 +695,17 @@ export interface Anchor {
 
 export interface FigureOnStage {
   readonly anchor: string;
+  /** Character id: the same person is always drawn the same. */
+  readonly character: Id;
   readonly look: Look;
-  /** Stable seed so the same person always looks the same. */
-  readonly seed: number;
+}
+
+/** How a plate is to be drawn this time. */
+export interface SceneMood {
+  /** True when this place is to be drawn the Court's way (the page scribbled dark) although its plate is an ordinary one. */
+  readonly inverted: boolean;
+  /** 0 to 1: how short of breath K. is. In Court plates the hatching thickens and the ceiling comes down. */
+  readonly closeness: number;
 }
 
 /**
@@ -688,14 +714,24 @@ export interface FigureOnStage {
  * this module under Node to check anchors and looks.
  */
 export interface Art {
-  /** Every picture id with the names of its anchors. */
+  /** Every plate id with its anchors. */
   sceneAnchors(): Readonly<Record<Id, Readonly<Record<string, Anchor>>>>;
-  /** A complete <svg> element, viewBox 0 0 1000 600, for a place with the given people standing in it. */
-  scene(id: Id, figures: readonly FigureOnStage[]): string;
-  /** A complete square <svg> portrait (viewBox 0 0 200 200) for a character. */
-  portrait(look: Look, seed: number): string;
-  /** A small square <svg> emblem (viewBox 0 0 100 100) for a voice, a group or K. himself. */
-  emblem(id: Id): string;
+  /** True for the plates that are the Court's own places (always drawn dark). */
+  isCourt(id: Id): boolean;
+  /** A complete <svg> element, viewBox 0 0 1000 600, for a plate with the given people standing in it. */
+  scene(id: Id, figures: readonly FigureOnStage[], mood: SceneMood): string;
+  /**
+   * A complete <svg> element, viewBox 0 0 300 400, for a character's portrait
+   * card: the owner's drawing when one exists for this id, otherwise a head
+   * drawn by code from the look.
+   */
+  portrait(character: Id, look: Look): string;
+  /** True when portrait() has anything better than a blank card to show for this character. */
+  hasPortrait(character: Id, look: Look): boolean;
+  /** A small square <svg> mark (viewBox 0 0 100 100) for a group of voices. */
+  emblem(group: Id): string;
+  /** The cover figure, a complete <svg> element, viewBox 0 0 480 880. */
+  cover(): string;
   /** The keys and values a Look may use, for the validator. */
   lookVocabulary(): Readonly<Record<string, readonly string[]>>;
 }

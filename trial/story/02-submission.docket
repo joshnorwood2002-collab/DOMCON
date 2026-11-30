@@ -1,0 +1,99 @@
+// The Submission: K.'s account of himself, which he means to write out and
+// hand in. Each idea he takes up is one of its paragraphs: first in pencil
+// (PROMPT, and WHILE applies), then, after an evening at the desk, in ink
+// (RESULT, AFTER applies for good, and the file notes ENTRY).
+//
+// The paragraphs are in K.'s own written voice: the first person, formal,
+// justifying himself. It is the only place in the game where he says "I"
+// outside a choice.
+//
+// The flags set by AFTER (joke_inked and the rest) are for the chapters to
+// read: see docs/NARRATIVE.md.
+
+IDEA joke_for_birthday "It Is a Joke for My Birthday"
+  PROMPT: It will turn out that the gentlemen of the bank arranged it. It is my thirtieth birthday. One plays along with a joke; one does not ask a joke for its warrant.
+  WHILE: ledger -1
+  RESULT: I acknowledge that a joke ends, and that this has not ended. I let the sentence stand, since on the morning in question it was my opinion, and my opinion on that morning is part of the matter.
+  AFTER: nightshirt +1, set joke_inked
+  ENTRY: The accused submitted that his arrest had been arranged by colleagues as a joke.
+
+IDEA done_nothing_wrong "I Have Done Nothing Wrong"
+  PROMPT: I have done nothing wrong. I put this first because it is the whole of what I have to say, and the rest is only here because one page looks like too little.
+  WHILE: accused -1
+  RESULT: I have done nothing wrong. I have been advised that this is what the guilty say. I say it anyway, as an innocent man must, in the same words.
+  AFTER: plea +1, set innocence_inked
+  ENTRY: The accused submitted that he had done nothing wrong. The submission was placed with the others to that effect.
+
+IDEA trial_if_recognised "It Is a Trial Only If I Recognise It"
+  PROMPT: These are proceedings only if I recognise them as such. For the present I do, out of something like pity.
+  WHILE: standing -1
+  RESULT: I recognise the proceedings to the extent of this submission and no further. Where I have attended, I attended as a visitor.
+  AFTER: plea +1, set recognises_nothing
+  ENTRY: The accused submitted that he did not recognise the proceedings. The submission was received in the proceedings.
+
+IDEA great_organisation "The Great Organisation"
+  PROMPT: Behind the warders, the Inspector and the magistrate there stands a great organisation, with judges of high and highest rank and their train of clerks, ushers and police. Its purpose remains to be stated.
+  WHILE: breath -1
+  RESULT: Its purpose is to arrest innocent persons and to bring against them proceedings that are pointless and, as in my case, without result. I have counted its officials as I met them. The list is attached. It is not complete.
+  AFTER: plea +1, ledger +1, set organisation_inked
+  ENTRY: The accused submitted a description of the organisation of the Court. It was found to be accurate as far as it went.
+
+IDEA help_through_women "Help Comes Through Women"
+  PROMPT: Women have great influence here. If I could bring the few I know to work for me together, I should get through.
+  WHILE: doorkeeper -1
+  RESULT: I list here the women who have offered me their help, with what each can do and with whom. Reading it over, I find that I have put down nothing else about any of them.
+  AFTER: intercessor +1, set help_inked
+  ENTRY: The accused submitted a list of women.
+
+IDEA whippers_arithmetic "The Whipper's Arithmetic"
+  PROMPT: Every complaint is paid for by somebody, and it is not the person complained of. It ought to be possible to work out beforehand who.
+  WHILE: procurist -1
+  RESULT: I have worked it out. A complaint travels downward until it reaches somebody who cannot pass it on. I withdraw nothing that I said. I note only that I now know the price of saying it.
+  AFTER: ledger +1, set arithmetic_inked
+  ENTRY: The accused submitted a calculation.
+
+IDEA seasickness_on_land "Like Seasickness on Land"
+  PROMPT: It is no weakness of mine. It is the air in those rooms. I am an official myself and used to the air of offices.
+  WHILE: stair -1
+  RESULT: I describe the condition exactly: as on a ship in a heavy sea, the corridor pitching, the benches rising and falling on either side. I am told that one grows used to it by the second or third visit. I submit that this is the most alarming thing I have been told.
+  AFTER: stair +2, set seasick_inked
+  ENTRY: The accused submitted an account of the air.
+
+IDEA same_landscape "The Same Landscape"
+  PROMPT: Two frail trees, far apart, in dark grass, and a sunset. Then its companion piece. Then a third. I bought all three.
+  WHILE: breath -1
+  RESULT: They are the same picture. I have hung none of them. I submit them as an exhibit: this is what one is offered, and then offered again, and this is what one says each time.
+  AFTER: window +1, ledger +1, set landscape_inked
+  ENTRY: The accused submitted three heath landscapes. They were entered as one.
+
+IDEA old_acquittals "The Old Acquittals"
+  PROMPT: There are said to have been acquittals. They survive only as legends, which the painter calls very beautiful, and which cannot be proved.
+  RESULT: I set the legends down as they were told to me, one after another. No two agree. I submit that a thing told so often and so differently must once have happened to somebody.
+  AFTER: plea +1, set legends_inked
+  ENTRY: The accused submitted certain legends. They were returned as incapable of proof, and a copy was kept.
+
+IDEA dogs_patience "A Dog's Patience"
+  PROMPT: He reads the same page all day and follows the lines with his finger. He has kept his case alive five years. I ought to despise it. I find that I am taking notes.
+  WHILE: procurist -2
+  RESULT: I have understood how it is done. One waits where one is told to, reads what one is given, and is grateful for the bed. I set it out here as a method. It is one.
+  AFTER: breakfast +1, set patience_inked
+  ENTRY: The accused submitted that he had learned to wait.
+
+IDEA only_necessary "It Need Not Be True, Only Necessary"
+  PROMPT: One need not hold everything to be true. One need only hold it to be necessary.
+  WHILE: ledger -1
+  RESULT: I called it a bleak opinion, one that makes the lie into the order of the world. I copy it out here all the same. I can no longer say which of my own paragraphs I hold to be true and which only necessary.
+  AFTER: doorkeeper +1, set necessary_inked
+  ENTRY: The accused submitted that the proceedings were necessary.
+
+IDEA door_only_for_me "The Door Was Meant Only for Me"
+  PROMPT: Nobody else could have been let in there, because the door was meant only for him. Then he might have gone in. Then every "not now" was only somebody saying it.
+  WHILE: doorkeeper +1
+  RESULT: I have counted the doors at which I was told "not now", and those I tried. I submit both numbers and draw no conclusion from them, except that the door of my own room is one, and that I am at present sitting in front of it.
+  AFTER: doorkeeper -2, set door_inked
+  ENTRY: The accused submitted a reading of a story. The story is no part of the Law, only of the writings that introduce it.
+
+IDEA account_of_my_life "An Account of My Whole Life"
+  PROMPT: A short account of my whole life, giving for every event of any importance the reasons for which I acted as I did, and whether I now approve of them. Since the charge is not known, nothing can be left out.
+  ENDLESS: yes
+  WHILE: plea +1, standing -1

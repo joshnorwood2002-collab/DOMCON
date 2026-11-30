@@ -85,6 +85,7 @@ function walkStory(story: Story, visitor: Visitor): void {
     for (const m of idea.during) visitor.modifier?.(m, where.at(`idea:${idea.id}.while`, declared));
     for (const m of idea.after) visitor.modifier?.(m, where.at(`idea:${idea.id}.after`, declared));
   }
+  for (const coincidence of story.coincidences) if (coincidence.cond) visitor.cond?.(coincidence.cond, where.at(coincidence.key));
 }
 
 function flagsIn(e: Expr, found: (id: Id) => void): void {
@@ -115,7 +116,7 @@ export interface FlagUse {
   readonly reads: SourceRef[];
 }
 
-/** Every flag the script mentions (those in nodes first, then in places, items and ideas), with every place it is set, unset and read. */
+/** Every flag the script mentions (those in nodes first, then in places, items, ideas and coincidences), with every place it is set, unset and read. */
 export function flagUses(story: Story): Map<Id, FlagUse> {
   const flags = new Map<Id, FlagUse>();
   const use = (id: Id): FlagUse => {
@@ -259,7 +260,7 @@ export function validateStory(story: Story, env: ValidateEnv = {}, options: { st
     if (firstRead && !firstSet) {
       let hint = didYouMean(flag.id, everSet);
       if (story.items[flag.id]) hint = ` "${flag.id}" is an item: to test whether it is carried write has(${flag.id}).`;
-      else if (story.ideas[flag.id]) hint = ` "${flag.id}" is an idea: to test whether it is held write idea(${flag.id}), or mulling(${flag.id}) while it is turned over.`;
+      else if (story.ideas[flag.id]) hint = ` "${flag.id}" is an idea: to test whether it has been fair-copied write idea(${flag.id}), or mulling(${flag.id}) while it is in pencil.`;
       else if (story.tasks[flag.id]) hint = ` "${flag.id}" is a task: to test it write task(${flag.id}) while it is open or done(${flag.id}) once it is completed.`;
       const more = flag.reads.length > 1 ? ` (It is read in ${flag.reads.length - 1} other place${flag.reads.length === 2 ? '' : 's'} too.)` : '';
       error(firstRead, `The flag "${flag.id}" is read here, but nothing ever sets it, so it can never be true.${hint}${more}`);
@@ -466,16 +467,6 @@ export function validateStory(story: Story, env: ValidateEnv = {}, options: { st
     if (!Object.values(story.voices).some((voice) => voice.group === group.id)) {
       warning(where.at(`group:${group.id}`), `The group "${group.id}" has no voices in it.`);
     }
-  }
-
-  // ---------------------------------------------------------------- making a character by hand
-  const open = Object.values(story.groups).filter((group) => Object.values(story.voices).some((voice) => voice.group === group.id && !voice.locked)).length;
-  const { customPoints, customMin, customMax } = story.rules;
-  if (open > 0 && (customPoints < open * customMin || customPoints > open * customMax)) {
-    warning(
-      where.at('rules'),
-      `A character made by hand shares CUSTOM_POINTS (${customPoints}) among ${open} group${open === 1 ? '' : 's'}, each given from ${customMin} to ${customMax}: that allows ${open * customMin} to ${open * customMax} points in all, so ${customPoints} cannot be shared out exactly. Change CUSTOM_POINTS, CUSTOM_MIN or CUSTOM_MAX in RULES.`,
-    );
   }
 
   return out.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line));

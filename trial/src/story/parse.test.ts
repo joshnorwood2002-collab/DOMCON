@@ -50,22 +50,22 @@ function option(options: readonly OptionDef[], index: number): OptionDef {
 
 const WORLD = `
 RULES
-  CUSTOM_POINTS: 3
+  PENCIL_SLOTS: 3
 GROUP head "The Head"
 VOICE reason "Reason" IN head
 METER nerve "Nerve" BASE 3
 COUNTER defiance "Defiance" CONDUCT
+COUNTER rank "Rank" HABIT
 ITEM apple "An apple"
 IDEA joke "A Joke"
   PROMPT: Suppose it is a joke.
-  MINUTES: 10
   RESULT: It is not.
 CHARACTER clerk "The Clerk"
 TASK find "Find the office"
 ENDING out "Out"
 CHAPTER one "One"
   NUMBER: 1
-  WEEK: 1
+  MONTH: 1
 BUILD plain "Plain"
   RATINGS: reason 2
 LOCATION a.room "Room"
@@ -136,7 +136,7 @@ test('fixture: tables keep the order of declaration', () => {
   assert.deepEqual(Object.keys(story.groups), ['head', 'body', 'attic']);
   assert.deepEqual(Object.keys(story.voices), ['reason', 'pride', 'lungs', 'accused', 'doorkeeper']);
   assert.deepEqual(Object.keys(story.meters), ['breath', 'nerve']);
-  assert.deepEqual(Object.keys(story.counters), ['defiance', 'money', 'visits', 'rank']);
+  assert.deepEqual(Object.keys(story.counters), ['defiance', 'money', 'visits', 'rank', 'use']);
   assert.deepEqual(Object.keys(story.items), ['apple', 'badge']);
   assert.deepEqual(Object.keys(story.ideas), ['all_a_joke', 'whole_life']);
   assert.deepEqual(Object.keys(story.characters), ['clerk', 'usher']);
@@ -144,43 +144,45 @@ test('fixture: tables keep the order of declaration', () => {
   assert.deepEqual(Object.keys(story.endings), ['walked_out', 'carried_out']);
   assert.deepEqual(Object.keys(story.chapters), ['one', 'two']);
   assert.deepEqual(Object.keys(story.builds), ['thinker', 'walker']);
+  assert.deepEqual(story.coincidences.map((coincidence) => coincidence.key), ['coincidence#1', 'coincidence#2', 'coincidence#3']);
   assert.deepEqual(Object.keys(story.locations), ['test.corridor', 'test.office']);
   assert.deepEqual(Object.keys(story.nodes), ['test.begin', 'test.clerk', 'test.badge', 'test.breathe', 'test.faint', 'test.usher_calls', 'test.office_arrive', 'test.desk']);
 });
 
 test('fixture: every declaration compiles to its definition', () => {
   const story = fixture();
-  assert.deepEqual(story.rules, {
-    xpPerPoint: 50,
-    xpPerCheck: 5,
-    xpPerChapter: 10,
-    xpPerIdea: 15,
-    maxRating: 8,
-    ideaSlots: 2,
-    maxIdeaSlots: 4,
-    dropCost: 1,
-    secondsPerLine: 20,
-    customPoints: 6,
-    customMin: 1,
-    customMax: 5,
-  });
+  assert.deepEqual(story.rules, { maxRating: 6, attemptsPerPoint: 2, pointsPerChapter: 1, pencilSlots: 2, leavesPerStage: 2 });
   assert.deepEqual(story.groups['attic'], { id: 'attic', name: 'The Attic', about: 'What the proceedings grow in you.' });
-  assert.deepEqual(story.voices['reason'], { id: 'reason', name: 'Reason', group: 'head', about: 'Adds things up.', locked: false });
+  assert.deepEqual(story.voices['reason'], { id: 'reason', name: 'Reason', group: 'head', about: 'Adds things up.', locked: false, unrolled: false });
+  // CAPPED names the meter the voice can never be rated above.
+  assert.deepEqual(story.voices['pride'], { id: 'pride', name: 'Pride', group: 'head', about: 'Knows your rank.', locked: false, unrolled: false, cap: 'nerve' });
   assert.deepEqual(story.voices['accused'], {
     id: 'accused',
     name: 'The Accused',
     group: 'attic',
     about: 'Knows how things are done up here. Nobody taught it.',
     locked: true,
+    unrolled: false,
     grows: { kind: 'special', id: 'leaves', per: 2 },
   });
-  assert.deepEqual(story.voices['doorkeeper']?.grows, { kind: 'special', id: 'doors_untried', per: 1 });
+  assert.deepEqual(story.voices['doorkeeper'], {
+    id: 'doorkeeper',
+    name: 'The Doorkeeper',
+    group: 'attic',
+    about: 'Never says no. Says not now.',
+    locked: true,
+    unrolled: true,
+    grows: { kind: 'special', id: 'doors_untried', per: 1 },
+  });
   assert.deepEqual(story.meters['breath'], { id: 'breath', name: 'Breath', about: 'How much air you have left.', base: 1, voice: 'lungs', zero: 'test.faint' });
   assert.deepEqual(story.meters['nerve'], { id: 'nerve', name: 'Nerve', about: 'How much more of this you can take.', base: 3 });
   assert.equal(story.counters['defiance']?.kind, 'conduct');
   assert.equal(story.counters['money']?.kind, 'purse');
   assert.equal(story.counters['money']?.name, 'Kronen');
-  // A counter written without a name is private bookkeeping; it is still given one to show should it ever be a TAG.
+  // A habit is entered in an account of conduct by FEEDS; a counter that feeds nothing has no `feeds` key at all.
+  assert.deepEqual(story.counters['rank'], { id: 'rank', name: 'Rank', about: 'Times you have reminded somebody who you are.', kind: 'habit', feeds: 'use' });
+  assert.deepEqual(story.counters['use'], { id: 'use', name: 'Use', about: 'People treated as staff.', kind: 'conduct' });
+  // A counter written without a name is private bookkeeping; it is still given one, made from its id.
   assert.deepEqual(story.counters['visits'], { id: 'visits', name: 'Visits', about: 'Times you have stopped to breathe. Bookkeeping only.', kind: 'hidden' });
   assert.deepEqual(story.items['apple'], { id: 'apple', name: 'An apple', about: 'Bought yesterday. Yesterday was a different kind of day.', bonus: [], use: [{ fx: 'heal', meter: 'breath', n: 1 }] });
   assert.deepEqual(story.items['badge'], {
@@ -196,7 +198,6 @@ test('fixture: every declaration compiles to its definition', () => {
     id: 'all_a_joke',
     name: 'It Is All a Joke',
     prompt: 'Suppose the whole thing is a joke your colleagues are playing.',
-    minutes: 10,
     endless: false,
     during: [{ m: 'voice', id: 'reason', n: -1 }],
     result: 'It is not a joke. Jokes end.',
@@ -205,12 +206,13 @@ test('fixture: every declaration compiles to its definition', () => {
       { m: 'meter', id: 'nerve', n: 1 },
       { m: 'flag', id: 'knows_no_joke' },
     ],
+    entry: 'The accused submitted that the matter was a joke.',
   });
+  // An endless idea is never fair-copied: no result, nothing after, and no `entry` key.
   assert.deepEqual(story.ideas['whole_life'], {
     id: 'whole_life',
     name: 'An Account of My Whole Life',
     prompt: 'Write everything down, from the beginning, and hand it in.',
-    minutes: 0,
     endless: true,
     during: [
       { m: 'voice', id: 'reason', n: 1 },
@@ -222,7 +224,12 @@ test('fixture: every declaration compiles to its definition', () => {
   assert.deepEqual(story.characters['clerk'], { id: 'clerk', name: 'The Clerk', role: 'Information', look: { build: 'slight', head: 'bare', dress: 'suit' } });
   assert.deepEqual(story.tasks['find_office'], { id: 'find_office', name: 'Find the office', about: 'Somebody must know where it is.' });
   assert.deepEqual(story.endings['carried_out'], { id: 'carried_out', name: 'Carried Out', about: 'You left, but not on your own feet.' });
-  assert.deepEqual(story.chapters['two'], { id: 'two', name: 'The Office', number: 2, date: 'The same Sunday, later', week: 3 });
+  assert.deepEqual(story.chapters['two'], { id: 'two', name: 'The Office', number: 2, date: 'The same Sunday, later', month: 2 });
+  assert.deepEqual(story.coincidences, [
+    { key: 'coincidence#1', text: 'Somebody carried a lamp past the far end of the corridor and did not stop.', cond: { k: 'flag', id: 'dark' } },
+    { key: 'coincidence#2', text: 'A door opened, a clerk looked out, and the door closed again.' },
+    { key: 'coincidence#3', text: 'Below in the yard a child began to count aloud and lost its place.' },
+  ]);
   assert.deepEqual(story.builds['walker'], { id: 'walker', name: 'The Walker', about: 'More body than head.', ratings: { reason: 2, pride: 2, lungs: 5, accused: 0, doorkeeper: 0 } });
 });
 
@@ -240,7 +247,7 @@ test('fixture: a location compiles with keyed ART, ENTER, SPOT and WAY lines', (
       { key: 'test.corridor#s3', anchor: 'self', label: 'Stand and breathe', node: 'test.breathe', once: false },
     ],
     ways: [{ key: 'test.corridor#w1', anchor: 'door', label: 'The office door', to: 'test.office', cond: { k: 'flag', id: 'door_open' } }],
-    source: { file: 'sample.docket', line: 120 },
+    source: { file: 'sample.docket', line: 127 },
   });
   assert.deepEqual(story.locations['test.office']?.enter, [{ key: 'test.office#e1', node: 'test.office_arrive' }]);
   assert.deepEqual(story.locations['test.office']?.ways, [{ key: 'test.office#w1', anchor: 'door', label: 'Back to the corridor', to: 'test.corridor' }]);
@@ -248,16 +255,15 @@ test('fixture: a location compiles with keyed ART, ENTER, SPOT and WAY lines', (
 
 test('fixture: test.begin is effects, lines, an IF and gated voice lines', () => {
   const { ops, source } = node(fixture(), 'test.begin');
-  assert.deepEqual(source, { file: 'sample.docket', line: 137 });
+  assert.deepEqual(source, { file: 'sample.docket', line: 144 });
   assert.deepEqual(ops, [
     { op: 'fx', fx: { fx: 'chapter', chapter: 'one' } },
     { op: 'fx', fx: { fx: 'move', location: 'test.corridor' } },
-    { op: 'fx', fx: { fx: 'clock', minutes: 540 } },
     { op: 'fx', fx: { fx: 'add', counter: 'money', n: 5 } },
     { op: 'fx', fx: { fx: 'give', item: 'apple' } },
     { op: 'fx', fx: { fx: 'task', task: 'find_office' } },
     { op: 'line', who: { kind: 'narrator' }, text: 'You have been told to come, and not told where.' },
-    { op: 'jf', cond: { k: 'flag', id: 'before_walked_out' }, to: 9 },
+    { op: 'jf', cond: { k: 'flag', id: 'before_walked_out' }, to: 8 },
     { op: 'line', who: { kind: 'narrator' }, text: 'You have been here before. The benches have not.' },
     { op: 'line', who: { kind: 'voice', id: 'reason' }, text: 'Then the first question is where. Ask somebody who is sitting down.', gate: { voice: 'reason', threshold: 3, below: false } },
     { op: 'line', who: { kind: 'voice', id: 'lungs' }, text: 'Five flights. You counted them with your chest.', gate: { voice: 'lungs', threshold: 3, below: true } },
@@ -267,7 +273,7 @@ test('fixture: test.begin is effects, lines, an IF and gated voice lines', () =>
 
 test('fixture: test.clerk is an IF, a line and one choice of seven options', () => {
   const { ops } = node(fixture(), 'test.clerk');
-  assert.equal(ops.length, 43);
+  assert.equal(ops.length, 42);
   // IF seen(test.usher_calls): the jf skips the branch, which ends in EXIT and so needs no jump out.
   assert.deepEqual(opAt(ops, 0), { op: 'jf', cond: { k: 'call', fn: 'seen', arg: 'test.usher_calls' }, to: 3 });
   assert.deepEqual(opAt(ops, 2), { op: 'exit' });
@@ -295,7 +301,7 @@ test('fixture: test.clerk is an IF, a line and one choice of seven options', () 
   assert.deepEqual(choice.options.map((o) => o.once), [true, true, false, false, true, true, false]);
   assert.deepEqual(choice.options.map((o) => o.door), [false, false, false, false, true, false, false]);
   assert.deepEqual(choice.options.map((o) => o.tag), [undefined, undefined, 'rank', undefined, undefined, undefined, undefined]);
-  assert.deepEqual(choice.options.map((o) => o.to), [5, 11, undefined, undefined, 30, 36, 39]);
+  assert.deepEqual(choice.options.map((o) => o.to), [5, 11, undefined, undefined, 29, 35, 38]);
   assert.deepEqual(choice.options.map((o) => o.final), [undefined, undefined, false, true, undefined, undefined, undefined]);
   assert.deepEqual(option(choice.options, 1).cond, {
     k: 'and',
@@ -306,15 +312,18 @@ test('fixture: test.clerk is an IF, a line and one choice of seven options', () 
   // An option with no condition has no `cond` key at all, and a plain option no check keys.
   assert.deepEqual(option(choice.options, 0), { key: 'test.clerk#o1', label: 'Where is the office?', action: false, once: true, door: false, to: 5 });
 
+  // Option 1 gives the player a point to place.
+  assert.deepEqual(opAt(ops, 9), { op: 'fx', fx: { fx: 'point', n: 1 } });
+
   // Options 1, 2 and 6 end in LOOP: a jump back to the choice op.
-  for (const pc of [10, 13, 38]) assert.deepEqual(opAt(ops, pc), { op: 'jmp', to: 4 }, `LOOP at ${pc}`);
+  for (const pc of [10, 13, 37]) assert.deepEqual(opAt(ops, pc), { op: 'jmp', to: 4 }, `LOOP at ${pc}`);
 
   // Option 3 is a check whose outcomes both LOOP, so there is no tail and nothing between them.
   const pride = option(choice.options, 2);
   assert.deepEqual(pride.check, {
     key: 'test.clerk#c1',
     voice: 'pride',
-    difficulty: 9,
+    difficulty: 3,
     title: 'I am not accustomed to waiting in corridors.',
     mods: [
       { n: 1, cond: { k: 'flag', id: 'wearing_badge' }, reason: 'You are wearing a badge' },
@@ -332,29 +341,30 @@ test('fixture: test.clerk is an IF, a line and one choice of seven options', () 
   // Option 4 is a FINAL check whose outcomes both carry on: each jumps to the
   // tail (the line after PASS and FAIL), and the tail ends in LOOP.
   const reason = option(choice.options, 3);
-  assert.deepEqual(reason.check, { key: 'test.clerk#c2', voice: 'reason', difficulty: 12, title: 'Read the notice on the wall behind him.', mods: [] });
+  assert.deepEqual(reason.check, { key: 'test.clerk#c2', voice: 'reason', difficulty: 6, title: 'Read the notice on the wall behind him.', mods: [] });
   assert.equal(reason.pass, 22);
-  assert.equal(reason.fail, 26);
-  assert.deepEqual(opAt(ops, 24), { op: 'fx', fx: { fx: 'raise', voice: 'reason', n: 1 } });
-  assert.deepEqual(opAt(ops, 25), { op: 'jmp', to: 28 });
-  assert.deepEqual(opAt(ops, 26), { op: 'line', who: { kind: 'narrator' }, text: 'The print swims. You are sure it said something.' });
-  assert.deepEqual(opAt(ops, 27), { op: 'jmp', to: 28 });
-  assert.deepEqual(opAt(ops, 28), { op: 'line', who: { kind: 'character', id: 'clerk' }, text: 'Was there anything else?' });
-  assert.deepEqual(opAt(ops, 29), { op: 'jmp', to: 4 });
+  assert.equal(reason.fail, 25);
+  assert.deepEqual(opAt(ops, 23), { op: 'fx', fx: { fx: 'raise', voice: 'reason', n: 1 } });
+  assert.deepEqual(opAt(ops, 24), { op: 'jmp', to: 27 });
+  assert.deepEqual(opAt(ops, 25), { op: 'line', who: { kind: 'narrator' }, text: 'The print swims. You are sure it said something.' });
+  assert.deepEqual(opAt(ops, 26), { op: 'jmp', to: 27 });
+  assert.deepEqual(opAt(ops, 27), { op: 'line', who: { kind: 'character', id: 'clerk' }, text: 'Was there anything else?' });
+  assert.deepEqual(opAt(ops, 28), { op: 'jmp', to: 4 });
 
   // Option 5, the door, moves K. and leaves.
-  assert.deepEqual(opAt(ops, 31), { op: 'line', who: { kind: 'voice', id: 'accused' }, text: 'You see. One simply goes in. The others are still sitting.', gate: { voice: 'accused', threshold: 1, below: false } });
-  assert.deepEqual(opAt(ops, 34), { op: 'fx', fx: { fx: 'move', location: 'test.office' } });
-  assert.deepEqual(opAt(ops, 35), { op: 'exit' });
+  assert.deepEqual(opAt(ops, 30), { op: 'line', who: { kind: 'voice', id: 'accused' }, text: 'You see. One simply goes in. The others are still sitting.', gate: { voice: 'accused', threshold: 1, below: false } });
+  assert.deepEqual(opAt(ops, 33), { op: 'fx', fx: { fx: 'move', location: 'test.office' } });
+  assert.deepEqual(opAt(ops, 34), { op: 'exit' });
 
   // Option 7: an IF with no ELSE inside an option, then EXIT.
-  assert.deepEqual(opAt(ops, 39), { op: 'jf', cond: { k: 'cmp', op: '>=', a: { k: 'var', kind: 'special', id: 'doors_untried' }, b: { k: 'num', v: 1 } }, to: 41 });
-  assert.deepEqual(opAt(ops, 41), { op: 'exit' });
+  assert.deepEqual(opAt(ops, 38), { op: 'jf', cond: { k: 'cmp', op: '>=', a: { k: 'var', kind: 'special', id: 'doors_untried' }, b: { k: 'num', v: 1 } }, to: 40 });
+  assert.deepEqual(opAt(ops, 39), { op: 'line', who: { kind: 'voice', id: 'doorkeeper' }, text: 'You did not try the door. I only mention it.', gate: { voice: 'doorkeeper', threshold: 1, below: false } });
+  assert.deepEqual(opAt(ops, 40), { op: 'exit' });
 
   // The last option is always available and no option carries on, so the menu
   // can never be passed: `next` points at the guard placed after the block.
-  assert.equal(choice.next, 42);
-  assert.deepEqual(opAt(ops, 42), { op: 'return' });
+  assert.equal(choice.next, 41);
+  assert.deepEqual(opAt(ops, 41), { op: 'return' });
 });
 
 test('fixture: test.breathe is a roll, then the IF that follows either outcome', () => {
@@ -366,7 +376,7 @@ test('fixture: test.breathe is a roll, then the IF that follows either outcome',
       check: {
         key: 'test.breathe#c1',
         voice: 'lungs',
-        difficulty: 8,
+        difficulty: 2,
         title: 'Get your breath back',
         mods: [{ n: -2, cond: { k: 'flag', id: 'dark' }, reason: 'The lamps have been turned down' }],
       },
@@ -391,39 +401,49 @@ test('fixture: test.breathe is a roll, then the IF that follows either outcome',
   ]);
 });
 
-test('fixture: test.desk has IF / ELIF / ELSE inside an option', () => {
+test('fixture: test.desk has a faircopy, IF / ELIF / ELSE inside an option, and the engine\'s numbers in a condition', () => {
   const { ops } = node(fixture(), 'test.desk');
   const choice = choiceAt(ops, 1);
   assert.deepEqual(choice.options.map((o) => [o.key, o.to]), [
     ['test.desk#o1', 2],
-    ['test.desk#o2', 10],
-    ['test.desk#o3', 14],
-    ['test.desk#o4', 18],
+    ['test.desk#o2', 5],
+    ['test.desk#o3', 13],
+    ['test.desk#o4', 17],
+    ['test.desk#o5', 21],
   ]);
-  assert.deepEqual(option(choice.options, 1).cond, { k: 'call', fn: 'has', arg: 'apple' });
-  assert.deepEqual(ops.slice(2, 10), [
+  assert.deepEqual(option(choice.options, 0).cond, { k: 'call', fn: 'mulling', arg: 'all_a_joke' });
+  assert.deepEqual(option(choice.options, 2).cond, { k: 'call', fn: 'has', arg: 'apple' });
+  // The evening at the desk: "> faircopy" names nothing, so the effect carries nothing.
+  assert.deepEqual(ops.slice(2, 5), [
+    { op: 'fx', fx: { fx: 'faircopy' } },
+    { op: 'line', who: { kind: 'narrator' }, text: 'It takes a page. It reads worse in ink.' },
+    { op: 'jmp', to: 1 },
+  ]);
+  assert.deepEqual(ops.slice(5, 13), [
     // IF reason >= 4: its branch ends by jumping over the others
-    { op: 'jf', cond: { k: 'cmp', op: '>=', a: { k: 'var', kind: 'voice', id: 'reason' }, b: { k: 'num', v: 4 } }, to: 5 },
+    { op: 'jf', cond: { k: 'cmp', op: '>=', a: { k: 'var', kind: 'voice', id: 'reason' }, b: { k: 'num', v: 4 } }, to: 8 },
     { op: 'line', who: { kind: 'narrator' }, text: 'You read it. It describes this moment, including the reading.' },
-    { op: 'jmp', to: 9 },
+    { op: 'jmp', to: 12 },
     // ELIF knows_no_joke
-    { op: 'jf', cond: { k: 'flag', id: 'knows_no_joke' }, to: 8 },
+    { op: 'jf', cond: { k: 'flag', id: 'knows_no_joke' }, to: 11 },
     { op: 'line', who: { kind: 'narrator' }, text: 'You read what you can. It is not a joke.' },
-    { op: 'jmp', to: 9 },
+    { op: 'jmp', to: 12 },
     // ELSE: no test, and it runs straight on into what follows the block
     { op: 'line', who: { kind: 'narrator' }, text: 'The handwriting defeats you.' },
     // LOOP
     { op: 'jmp', to: 1 },
   ]);
-  assert.deepEqual(ops.slice(14, 20), [
+  const special = (id: string, v: number) => ({ k: 'cmp', op: '>=', a: { k: 'var', kind: 'special', id }, b: { k: 'num', v } });
+  assert.deepEqual(ops.slice(17, 23), [
     { op: 'line', who: { kind: 'narrator' }, text: 'Nobody stops you. Nobody was ever going to.' },
-    { op: 'jf', cond: { k: 'cmp', op: '>=', a: { k: 'var', kind: 'special', id: 'leaves' }, b: { k: 'num', v: 1 } }, to: 17 },
+    { op: 'jf', cond: { k: 'and', a: { k: 'and', a: special('stage', 2), b: special('month', 2) }, b: special('inked', 0) }, to: 20 },
     { op: 'line', who: { kind: 'file' }, text: 'The accused left of his own accord.' },
     { op: 'end', ending: 'walked_out' },
     { op: 'exit' },
     { op: 'return' },
   ]);
-  assert.equal(choice.next, 19);
+  assert.equal(choice.next, 22);
+  assert.equal(ops.length, 23);
 });
 
 test('fixture: test.badge options that do not finish carry on after the CHOICE', () => {
@@ -460,14 +480,18 @@ test('fixture: the parser remembers where every op and every keyed line was writ
   const origins = originsOf(story);
   assert.ok(origins);
   for (const def of Object.values(story.nodes)) assert.equal(origins.ops[def.id]?.length, def.ops.length, def.id);
-  assert.deepEqual(origins.ops['test.breathe'], [217, 218, 221, 222, 220, 224, 225, 223, 226, 227, 228, 229, 230]);
-  assert.deepEqual(origins.at['test.clerk#o3'], { file: 'sample.docket', line: 168 });
-  assert.deepEqual(origins.at['test.clerk#c1'], { file: 'sample.docket', line: 168 });
-  assert.deepEqual(origins.at['test.clerk#c1#m2'], { file: 'sample.docket', line: 170 });
-  assert.deepEqual(origins.at['test.corridor#s2'], { file: 'sample.docket', line: 126 });
-  assert.deepEqual(origins.at['test.corridor#a1'], { file: 'sample.docket', line: 121 });
-  assert.deepEqual(origins.at['item:badge.bonus'], { file: 'sample.docket', line: 69 });
-  assert.deepEqual(origins.at['voice:pride'], { file: 'sample.docket', line: 30 });
+  assert.deepEqual(origins.ops['test.breathe'], [222, 223, 226, 227, 225, 229, 230, 228, 231, 232, 233, 234, 235]);
+  assert.deepEqual(origins.at['test.clerk#o3'], { file: 'sample.docket', line: 174 });
+  assert.deepEqual(origins.at['test.clerk#c1'], { file: 'sample.docket', line: 174 });
+  assert.deepEqual(origins.at['test.clerk#c1#m2'], { file: 'sample.docket', line: 176 });
+  assert.deepEqual(origins.at['test.corridor#s2'], { file: 'sample.docket', line: 133 });
+  assert.deepEqual(origins.at['test.corridor#a1'], { file: 'sample.docket', line: 128 });
+  assert.deepEqual(origins.at['item:badge.bonus'], { file: 'sample.docket', line: 67 });
+  assert.deepEqual(origins.at['voice:pride'], { file: 'sample.docket', line: 23 });
+  assert.deepEqual(origins.at['idea:all_a_joke.entry'], { file: 'sample.docket', line: 74 });
+  // Coincidences have no ids, so they are found by their keys.
+  assert.deepEqual(origins.at['coincidence#1'], { file: 'sample.docket', line: 108 });
+  assert.deepEqual(origins.at['coincidence#3'], { file: 'sample.docket', line: 114 });
   // A story that did not come from the parser has no notes.
   assert.equal(originsOf(JSON.parse(JSON.stringify(story)) as Story), undefined);
 });
@@ -613,7 +637,7 @@ test('compile: checks are numbered together, CHECK options and ROLLs, in the ord
       '        PASS',
       '        FAIL',
       '    FAIL',
-      '  * CHECK reason 12 [Fourth] FINAL DOOR TAG defiance IF defiance < 3',
+      '  * CHECK reason 0 [Fourth] FINAL DOOR TAG rank IF defiance < 3',
       '    PASS',
       '    FAIL',
       '  * "Leave"',
@@ -636,7 +660,8 @@ test('compile: checks are numbered together, CHECK options and ROLLs, in the ord
   assert.equal(fourth.final, true);
   assert.equal(fourth.door, true);
   assert.equal(fourth.once, false);
-  assert.equal(fourth.tag, 'defiance');
+  assert.equal(fourth.tag, 'rank');
+  assert.equal(fourth.check?.difficulty, 0);
   assert.deepEqual(fourth.cond, { k: 'cmp', op: '<', a: { k: 'var', kind: 'counter', id: 'defiance' }, b: { k: 'num', v: 3 } });
   assertStoryClosed(story);
 });
@@ -725,7 +750,7 @@ test('conditions: precedence, brackets, every comparison and every test', () => 
       '  NARRATOR: One.',
       'IF (a_flag or b_flag) and !(a_flag and b_flag)',
       '  NARRATOR: Two.',
-      'IF reason < 3 or nerve <= 1 or defiance > 2 or xp >= 100 or leaves == 0 or week != 30 or doors_tried > doors_untried',
+      'IF reason < 3 or nerve <= 1 or defiance > 2 or stage >= 3 or leaves == 0 or month != 12 or inked < 2 or doors_tried > doors_untried',
       '  NARRATOR: Three.',
       'IF seen(a.desk) and has(apple) and idea(joke) and mulling(joke) and task(find) and done(find)',
       '  NARRATOR: Four.',
@@ -747,13 +772,18 @@ test('conditions: precedence, brackets, every comparison and every test', () => 
   assert.deepEqual(conds[1], { k: 'and', a: { k: 'or', a: flag('a_flag'), b: flag('b_flag') }, b: { k: 'not', e: { k: 'and', a: flag('a_flag'), b: flag('b_flag') } } });
   const cmp = (op: string, a: unknown, b: unknown) => ({ k: 'cmp', op, a, b });
   const or = (a: unknown, b: unknown) => ({ k: 'or', a, b });
-  assert.deepEqual(
-    conds[2],
-    or(
-      or(or(or(or(or(cmp('<', v('voice', 'reason'), num(3)), cmp('<=', v('meter', 'nerve'), num(1))), cmp('>', v('counter', 'defiance'), num(2))), cmp('>=', v('special', 'xp'), num(100))), cmp('==', v('special', 'leaves'), num(0))), cmp('!=', v('special', 'week'), num(30))),
-      cmp('>', v('special', 'doors_tried'), v('special', 'doors_untried')),
-    ),
-  );
+  // A voice, a meter, a counter and each of the engine's six numbers; "or" groups from the left.
+  const terms: unknown[] = [
+    cmp('<', v('voice', 'reason'), num(3)),
+    cmp('<=', v('meter', 'nerve'), num(1)),
+    cmp('>', v('counter', 'defiance'), num(2)),
+    cmp('>=', v('special', 'stage'), num(3)),
+    cmp('==', v('special', 'leaves'), num(0)),
+    cmp('!=', v('special', 'month'), num(12)),
+    cmp('<', v('special', 'inked'), num(2)),
+    cmp('>', v('special', 'doors_tried'), v('special', 'doors_untried')),
+  ];
+  assert.deepEqual(conds[2], terms.reduce((a, b) => or(a, b)));
   const call = (fn: string, arg: string) => ({ k: 'call', fn, arg });
   const and = (a: unknown, b: unknown) => ({ k: 'and', a, b });
   assert.deepEqual(conds[3], and(and(and(and(and(call('seen', 'a.desk'), call('has', 'apple')), call('idea', 'joke')), call('mulling', 'joke')), call('task', 'find')), call('done', 'find')));
@@ -765,6 +795,9 @@ test('conditions: precedence, brackets, every comparison and every test', () => 
 });
 
 const BAD_CONDITIONS: readonly (readonly [condition: string, message: RegExp])[] = [
+  // The engine's numbers of the first draft are numbers no longer.
+  ['xp >= 100', /"xp" is a flag, not a number, so it cannot be compared with >=\. Only numbers can be compared: a number, a voice, a meter, a counter, or one of leaves, stage, doors_tried, doors_untried, month and inked\./],
+  ['week != 30', /"week" is a flag, not a number/],
   ['defiance = 2', /write ==/],
   ['(defiance > 1', /bracket is opened .* never closed/],
   ['defiance > 1)', /bracket is closed .* never opened/],
@@ -927,14 +960,22 @@ test('flow: a CHOICE that can never be left', () => {
 
 test('names: reserved ids cannot be declared', () => {
   for (const id of ['narrator', 'k', 'file']) onlyError(`COUNTER ${id}`, 1, new RegExp(`"${id}" cannot be used as an id`));
-  for (const id of ['loop', 'if', 'node', 'choice', 'once', 'pass', 'end', 'and', 'seen', 'set', 'xp', 'leaves', 'week']) {
+  for (const id of ['loop', 'if', 'node', 'choice', 'once', 'pass', 'end', 'and', 'seen', 'set', 'coincidence', 'habit', 'unrolled']) {
     onlyError(`ITEM ${id} "A thing"`, 1, new RegExp(`"${id}" cannot be used as an id`));
   }
+  // The engine's own numbers.
+  for (const id of ['leaves', 'stage', 'doors_tried', 'doors_untried', 'month', 'inked']) {
+    onlyError(`ITEM ${id} "A thing"`, 1, new RegExp(`"${id}" cannot be used as an id`));
+    onlyError(`COUNTER ${id}`, 1, new RegExp(`"${id}" cannot be used as an id`));
+  }
   onlyError('CHARACTER exit "The Way Out"', 1, /"exit" cannot be used as an id/);
+  // The numbers of the first draft are the engine's no longer, and are free again.
+  const story = compiled('COUNTER xp\nCOUNTER week\nCOUNTER clock');
+  assert.deepEqual(Object.keys(story.counters), ['xp', 'week', 'clock', 'defiance', 'rank']);
 });
 
 test('names: an id declared twice, in the same file or another', () => {
-  onlyError('ITEM apple "Another apple"', 9, /The item "apple" is declared twice: it is already declared at test\.docket:1/);
+  onlyError('ITEM apple "Another apple"', 10, /The item "apple" is declared twice: it is already declared at test\.docket:1/);
   onlyError('NODE a.desk\n  EXIT', 31, /The node "a\.desk" is declared twice/);
   const twoFiles = parseStory([
     { name: 'one.docket', text: world('ENDING out "Out again"') },
@@ -954,7 +995,7 @@ test('names: voices, groups, meters, counters and characters share one set of na
   onlyError('COUNTER nerve', 7, /"nerve" is already the id of a counter/);
   onlyError('METER head "Head" BASE 1', 5, /"head" is already the id of a meter/);
   // Other kinds may reuse an id: a chapter and the person it is named for, say.
-  const story = compiled(['CHAPTER clerk "The Clerk"', '  NUMBER: 2', '  WEEK: 2', 'ITEM find "A finding"', 'ENDING apple "Apple"'].join('\n'));
+  const story = compiled(['CHAPTER clerk "The Clerk"', '  NUMBER: 2', '  MONTH: 2', 'ITEM find "A finding"', 'ENDING apple "Apple"'].join('\n'));
   assert.ok(story.chapters['clerk'] && story.characters['clerk']);
 });
 
@@ -992,22 +1033,35 @@ test('names: gates are for voices only, from 1 to 12', () => {
   assert.deepEqual(node(story, 'a.begin').ops.map((op) => (op.op === 'line' ? op.gate : null)), [{ voice: 'reason', threshold: 1, below: false }, { voice: 'reason', threshold: 12, below: true }, null]);
 });
 
-test('names: a check difficulty must be 3 to 30, and is questioned outside 5 to 18', () => {
+test('names: a check difficulty is a whole number from 0 to 99, and is questioned when no voice could reach it', () => {
   const roll = (difficulty: string): string => inNode(`ROLL reason ${difficulty} "Try"`, '  PASS', '  FAIL', 'EXIT');
   const chosen = (difficulty: string): string => inNode('CHOICE', `  * CHECK reason ${difficulty} "Try"`, '    PASS', '    FAIL', 'EXIT');
-  onlyError(roll('2'), 2, /A difficulty must be from 3 to 30; 2 is outside that/);
-  onlyError(roll('31'), 2, /from 3 to 30; 31 is outside that/);
-  onlyError(chosen('0'), 3, /from 3 to 30; 0 is outside that/);
-  onlyError(chosen('99'), 3, /from 3 to 30/);
-  onlyError(roll('hard'), 2, /"hard" is not a whole number/);
-  only(roll('3'), 'warning', 2, /A difficulty of 3 is far outside the usual range of 5 to 18: almost nobody can fail it/);
-  only(roll('4'), 'warning', 2, /usual range of 5 to 18/);
-  only(roll('19'), 'warning', 2, /A difficulty of 19 is far outside the usual range of 5 to 18: almost nobody can pass it/);
-  only(chosen('30'), 'warning', 3, /usual range of 5 to 18/);
-  for (const fine of ['5', '9', '18']) {
-    compiled(roll(fine));
+  onlyError(roll('100'), 2, /A difficulty must be from 0 to 99; 100 is outside that/);
+  onlyError(chosen('250'), 3, /from 0 to 99; 250 is outside that/);
+  onlyError(roll('hard'), 2, /A ROLL needs a difficulty after the voice, and "hard" is not a whole number/);
+  onlyError(chosen('-1'), 3, /A CHECK needs a difficulty after the voice, and "-1" is not a whole number/);
+  onlyError(roll('3.5'), 2, /"3\.5" is not a whole number/);
+  // With MAX_RATING 6 the best a voice can bring unaided is 6 and a six: 12, against the difficulty and at least a one.
+  only(roll('12'), 'warning', 2, /A difficulty of 12 is far outside the usual range of 1 to 9: even a voice rated 6 cannot pass it unless something adds 1 or more/);
+  only(chosen('99'), 'warning', 3, /A difficulty of 99 is far outside the usual range.*unless something adds 88 or more/);
+  for (const fine of ['0', '1', '5', '9', '11']) {
+    assert.equal(node(compiled(roll(fine)), 'a.begin').ops.flatMap((op) => (op.op === 'roll' ? [op.check.difficulty] : []))[0], Number(fine));
     compiled(chosen(fine));
   }
+  // The line that is questioned moves with MAX_RATING.
+  const raised = parseStory([{ name: 'test.docket', text: world(roll('13')).replace('PENCIL_SLOTS: 3', 'MAX_RATING: 8') }]);
+  assert.deepEqual(raised.diagnostics, []);
+});
+
+test('names: no CHECK and no ROLL may use an UNROLLED voice, though it speaks like any other', () => {
+  const window = 'VOICE window "The Window" IN head UNROLLED';
+  onlyError([inNode('ROLL window 3 "Look out"', '  PASS', '  FAIL', 'EXIT'), window].join('\n'), 2, /The voice "window" is UNROLLED: it only ever speaks, and no ROLL may use it\. The voices that can be rolled are reason\./);
+  onlyError([inNode('CHOICE', '  * CHECK window 3 "Look out"', '    PASS', '    FAIL', 'EXIT'), window].join('\n'), 3, /The voice "window" is UNROLLED: it only ever speaks, and no CHECK may use it/);
+  // The same when the voice is declared before the node, and when it is also LOCKED.
+  onlyError(['VOICE doorkeeper "The Doorkeeper" IN head LOCKED UNROLLED', inNode('ROLL doorkeeper 3 "Wait"', '  PASS', '  FAIL', 'EXIT')].join('\n'), 3, /The voice "doorkeeper" is UNROLLED/);
+  const story = compiled([inNode('WINDOW: Somebody is watching.', 'WINDOW [3]: Two of them now.', 'IF window >= 2', '  NARRATOR: x', '> raise window 1', 'EXIT'), window, 'METER glass "Glass" BASE 1 VOICE window'].join('\n'));
+  assert.deepEqual(story.voices['window'], { id: 'window', name: 'The Window', group: 'head', about: '', locked: false, unrolled: true });
+  assert.equal(story.voices['reason']?.unrolled, false);
 });
 
 const UNKNOWN: readonly (readonly [name: string, script: string, line: number, message: RegExp])[] = [
@@ -1032,6 +1086,12 @@ const UNKNOWN: readonly (readonly [name: string, script: string, line: number, m
   ['ROLL voice', inNode('ROLL resaon 9 "Try"', '  PASS', '  FAIL', 'EXIT'), 2, /There is no voice called "resaon"\. Did you mean "reason"\?/],
   ['CHECK voice', inNode('CHOICE', '  * CHECK clerk 9 "Try"', '    PASS', '    FAIL', 'EXIT'), 3, /There is no voice called "clerk"\. "clerk" is a character\./],
   ['TAG counter', inNode('CHOICE', '  * "A" TAG nerve', '    EXIT'), 3, /There is no counter called "nerve"\. "nerve" is a meter\./],
+  ['TAG misspelled', inNode('CHOICE', '  * "A" TAG rnak', '    EXIT'), 3, /There is no counter called "rnak"\. Did you mean "rank"\?/],
+  ['CAPPED meter', 'VOICE pride "Pride" IN head\n  CAPPED: nerv', 2, /There is no meter called "nerv"\. Did you mean "nerve"\?/],
+  ['CAPPED by a counter', 'VOICE pride "Pride" IN head\n  CAPPED: defiance', 2, /There is no meter called "defiance"\. "defiance" is a counter\./],
+  ['FEEDS counter', 'COUNTER visits\n  FEEDS: defience', 2, /There is no counter called "defience"\. Did you mean "defiance"\?/],
+  ['FEEDS a meter', 'COUNTER visits\n  FEEDS: nerve', 2, /There is no counter called "nerve"\. "nerve" is a meter\./],
+  ['COINCIDENCE IF', 'COINCIDENCE IF has(pear)\n  TEXT: A door opened.', 1, /There is no item called "pear"/],
   ['VOICE IN group', 'VOICE pride "Pride" IN haed', 1, /There is no group called "haed"\. Did you mean "head"\?/],
   ['METER VOICE', 'METER breath "Breath" BASE 1 VOICE lungs', 1, /There is no voice called "lungs"/],
   ['METER ZERO', 'METER breath "Breath" BASE 1\n  ZERO -> a.faint', 2, /There is no node called "a\.faint"/],
@@ -1066,40 +1126,48 @@ test('references: START must name a node that exists', () => {
 test('references: a build must rate every voice, each from 0 to MAX_RATING', () => {
   onlyError('VOICE pride "Pride" IN head\nBUILD other "Other"\n  RATINGS: reason 1', 3, /The build "other" must give a rating to every voice, and it leaves out pride/);
   onlyError('VOICE pride "Pride" IN head\nVOICE lungs "Lungs" IN head\nBUILD other "Other"\n  RATINGS: lungs 1', 4, /it leaves out pride and reason/);
-  onlyError('BUILD strong "Strong"\n  RATINGS: reason 9', 2, /The rating 9 for "reason" is above MAX_RATING \(8\)\. A build's ratings run from 0 to 8/);
+  onlyError('BUILD strong "Strong"\n  RATINGS: reason 9', 2, /The rating 9 for "reason" is above MAX_RATING \(6\)\. A build's ratings run from 0 to 6/);
   onlyError('BUILD odd "Odd"\n  RATINGS: reason -1', 2, /"reason -1" cannot be read/);
   onlyError('BUILD odd "Odd"\n  RATINGS: reason 1, reason 2', 2, /rates the voice "reason" twice/);
   onlyError('BUILD odd "Odd"\n  RATINGS: reason', 2, /"reason" cannot be read\. RATINGS is a list separated by commas/);
   onlyError('BUILD odd "Odd"\n  ABOUT: Nothing else.', 1, /The build "odd" has no RATINGS line/);
   // MAX_RATING is read from RULES wherever RULES is written.
-  const story = compiled('BUILD weak "Weak"\n  RATINGS: reason 0\nBUILD strong "Strong"\n  RATINGS: reason 8');
+  const story = compiled('BUILD weak "Weak"\n  RATINGS: reason 0\nBUILD strong "Strong"\n  RATINGS: reason 6');
   assert.deepEqual(story.builds['weak']?.ratings, { reason: 0 });
-  const lowered = parseStory([{ name: 'test.docket', text: world('BUILD strong "Strong"\n  RATINGS: reason 5').replace('CUSTOM_POINTS: 3', 'CUSTOM_POINTS: 3\n  MAX_RATING: 4') }]);
+  assert.deepEqual(story.builds['strong']?.ratings, { reason: 6 });
+  const lowered = parseStory([{ name: 'test.docket', text: world('BUILD strong "Strong"\n  RATINGS: reason 5').replace('PENCIL_SLOTS: 3', 'PENCIL_SLOTS: 3\n  MAX_RATING: 4') }]);
   assert.deepEqual(lowered.diagnostics.map((d) => [d.line, /above MAX_RATING \(4\)/.test(d.message)]), [[2, true]]);
 });
 
-test('references: a chapter needs NUMBER and WEEK', () => {
-  onlyError('CHAPTER two "Two"\n  NUMBER: 2', 1, /The chapter "two" has no WEEK/);
-  onlyError('CHAPTER two "Two"\n  WEEK: 2', 1, /The chapter "two" has no NUMBER/);
-  onlyError('CHAPTER two "Two"\n  NUMBER: 2\n  WEEK: 53', 3, /WEEK is the week of the year-long trial the chapter falls in, from 1 to 52; "53" will not do/);
-  onlyError('CHAPTER two "Two"\n  NUMBER: 0\n  WEEK: 2', 2, /NUMBER is the position of the chapter in the story/);
-  onlyError('CHAPTER two "Two"\n  NUMBER: second\n  WEEK: 2', 2, /"second" will not do/);
+test('references: a chapter needs NUMBER and MONTH, and WEEK is gone', () => {
+  onlyError('CHAPTER two "Two"\n  NUMBER: 2', 1, /The chapter "two" has no MONTH: the month of the year-long trial the chapter falls in, from 1 to 12/);
+  onlyError('CHAPTER two "Two"\n  MONTH: 2', 1, /The chapter "two" has no NUMBER/);
+  onlyError('CHAPTER two "Two"\n  NUMBER: 2\n  MONTH: 13', 3, /MONTH is the month of the year-long trial the chapter falls in, from 1 to 12; "13" will not do/);
+  onlyError('CHAPTER two "Two"\n  NUMBER: 2\n  MONTH: 0', 3, /from 1 to 12; "0" will not do/);
+  onlyError('CHAPTER two "Two"\n  NUMBER: 2\n  MONTH: May', 3, /"May" will not do/);
+  onlyError('CHAPTER two "Two"\n  NUMBER: 0\n  MONTH: 2', 2, /NUMBER is the position of the chapter in the story/);
+  onlyError('CHAPTER two "Two"\n  NUMBER: second\n  MONTH: 2', 2, /"second" will not do/);
+  // One message for a chapter still written the old way, and it says what to write instead.
+  onlyError('CHAPTER two "Two"\n  NUMBER: 2\n  WEEK: 30', 3, /WEEK no longer exists: the trial is counted in months\. Write MONTH/);
+  onlyError('CHAPTER two "Two"\n  NUMBER: 2\n  WEEK: 30\n  MONTH: 7', 3, /WEEK no longer exists/);
   // Reported at the later of the two.
-  onlyError('CHAPTER two "Two"\n  NUMBER: 1\n  WEEK: 2', 19, /The chapters "two" and "one" both have NUMBER 1/);
-  const story = compiled('CHAPTER two "Two"\n  NUMBER: 2\n  WEEK: 52');
-  assert.deepEqual(story.chapters['two'], { id: 'two', name: 'Two', number: 2, date: '', week: 52 });
+  onlyError('CHAPTER two "Two"\n  NUMBER: 1\n  MONTH: 2', 19, /The chapters "two" and "one" both have NUMBER 1/);
+  const story = compiled('CHAPTER two "Two"\n  NUMBER: 2\n  MONTH: 12\nCHAPTER three "Three"\n  NUMBER: 3\n  MONTH: 12\n  DATE: The eve of "it"');
+  assert.deepEqual(story.chapters['two'], { id: 'two', name: 'Two', number: 2, date: '', month: 12 });
+  // Two chapters may fall in the same month.
+  assert.deepEqual(story.chapters['three'], { id: 'three', name: 'Three', number: 3, date: 'The eve of \u201Cit\u201D', month: 12 });
 });
 
 test('flags: a flag cannot share a name with a voice, a meter, a counter, one of the game\'s numbers or a built-in', () => {
   onlyError(inNode('> set reason', 'EXIT'), 2, /"reason" is a voice, not a flag.*> raise reason 1/);
   onlyError(inNode('> set nerve', 'EXIT'), 2, /"nerve" is a meter, not a flag.*> hurt nerve 1 or > heal nerve 1/);
   onlyError(inNode('> unset defiance', 'EXIT'), 2, /"defiance" is a counter, not a flag.*> add defiance 1/);
-  for (const special of ['xp', 'leaves', 'doors_tried', 'doors_untried', 'week']) {
+  for (const special of ['leaves', 'stage', 'doors_tried', 'doors_untried', 'month', 'inked']) {
     onlyError(inNode(`> set ${special}`, 'EXIT'), 2, new RegExp(`"${special}" is one of the game's own numbers`));
   }
   for (const builtIn of ['narrator', 'k', 'file']) onlyError(inNode(`> set ${builtIn}`, 'EXIT'), 2, new RegExp(`"${builtIn}" is built into the game and cannot be a flag`));
   onlyError('ITEM badge "A badge"\n  BONUS: set reason', 2, /"reason" is a voice, not a flag/);
-  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  MINUTES: 5\n  RESULT: r\n  AFTER: set leaves', 5, /"leaves" is one of the game's own numbers/);
+  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  RESULT: r\n  AFTER: set inked', 4, /"inked" is one of the game's own numbers/);
   onlyError(inNode('> set Talked', 'EXIT'), 2, /"Talked" is not a flag name/);
   for (const word of ['and', 'or', 'not', 'seen', 'has', 'idea', 'mulling', 'task', 'done']) {
     onlyError(inNode(`> set ${word}`, 'EXIT'), 2, new RegExp(`"${word}" is a word that conditions use for themselves`));
@@ -1128,7 +1196,8 @@ test('effects: every kind compiles', () => {
       '> add defiance +3',
       '> hurt nerve 1',
       '> heal nerve 2',
-      '> xp 20',
+      '> point 1',
+      '> point 3',
       '> give apple',
       '> take apple',
       '> offer joke',
@@ -1138,9 +1207,8 @@ test('effects: every kind compiles', () => {
       '> raise reason -2',
       '> move a.room',
       '> chapter one',
-      '> clock 09:30',
-      '> clock 0:05',
-      '> clock 23:59',
+      '> faircopy',
+      '>faircopy',
       '>sound door_slam',
       'IF told',
       '  NARRATOR: x',
@@ -1157,7 +1225,8 @@ test('effects: every kind compiles', () => {
       { fx: 'add', counter: 'defiance', n: 3 },
       { fx: 'hurt', meter: 'nerve', n: 1 },
       { fx: 'heal', meter: 'nerve', n: 2 },
-      { fx: 'xp', n: 20 },
+      { fx: 'point', n: 1 },
+      { fx: 'point', n: 3 },
       { fx: 'give', item: 'apple' },
       { fx: 'take', item: 'apple' },
       { fx: 'offer', idea: 'joke' },
@@ -1167,9 +1236,8 @@ test('effects: every kind compiles', () => {
       { fx: 'raise', voice: 'reason', n: -2 },
       { fx: 'move', location: 'a.room' },
       { fx: 'chapter', chapter: 'one' },
-      { fx: 'clock', minutes: 570 },
-      { fx: 'clock', minutes: 5 },
-      { fx: 'clock', minutes: 1439 },
+      { fx: 'faircopy' },
+      { fx: 'faircopy' },
       { fx: 'sound', cue: 'door_slam' },
     ],
   );
@@ -1185,34 +1253,59 @@ const BAD_EFFECTS: readonly (readonly [effect: string, message: RegExp])[] = [
   ['> hurt nerve 0', /"0" is not a whole number above zero \(to give some back, use heal\)/],
   ['> hurt nerve -1', /to give some back, use heal/],
   ['> heal nerve', /"heal" is missing something\. Write it like this: "> heal meter 1"/],
-  ['> xp 0', /"0" is not a whole number above zero/],
-  ['> xp', /"xp" is missing something/],
+  ['> point 0', /"0" is not a whole number above zero: "point" says how many points the player is given to place\. Write it like this: "> point 1"/],
+  ['> point', /"point" is missing something\. Write it like this: "> point 1"/],
+  ['> point -1', /"-1" is not a whole number above zero/],
+  ['> point reason', /"reason" is not a whole number above zero/],
+  ['> point 1 reason', /too much on this line after "point"/],
+  ['> faircopy joke', /"faircopy" takes nothing after it \(it fair-copies every paragraph that is in pencil\), and "joke" follows it\. Write it like this: "> faircopy"/],
+  ['> Faircopy', /Write it in lowercase: "faircopy"/],
+  ['> fair_copy', /"fair_copy" is not something that can happen\. Did you mean "faircopy"\?/],
+  // What the first draft had and the game no longer has: said so, with what to write now.
+  ['> xp 20', /"xp" no longer exists: the game has no experience points\. To give the player a point to place on a voice write "> point 1"/],
+  ['> xp', /"xp" no longer exists/],
+  ['> clock 09:30', /"clock" no longer exists: no clock runs inside a scene\..*MONTH.*"> faircopy"/],
+  // A word every object inherits is not something that can happen either.
+  ['> constructor x', /"constructor" is not something that can happen/],
   ['> raise reason 0', /not a whole number other than zero/],
   ['> give', /"give" is missing something/],
-  ['> clock 25:00', /"25:00" is not a time of day between 00:00 and 23:59/],
-  ['> clock 9.30', /is not a time of day/],
-  ['> clock noon', /is not a time of day/],
   ['> sound Door-Slam', /is not the name of a sound/],
   ['> set told again', /too much on this line after "set"/],
 ];
 
 test('effects: each kind of mistake is explained, on its line', () => {
   for (const [effect, message] of BAD_EFFECTS) onlyError(inNode('NARRATOR: Before.', effect, 'EXIT'), 3, message);
+  // The list of what can happen is the new one.
+  const { diagnostics } = check(inNode('> sett told', 'EXIT'));
+  assert.match(diagnostics[0]?.message ?? '', /The effects are set, unset, add, hurt, heal, point, give, take, offer, faircopy, task, done, raise, move, chapter and sound\.$/);
 });
 
-test('declarations: RULES defaults apply to every key that is missing', () => {
-  const defaults = { xpPerPoint: 100, xpPerCheck: 5, xpPerChapter: 20, xpPerIdea: 15, maxRating: 8, ideaSlots: 3, maxIdeaSlots: 6, dropCost: 1, secondsPerLine: 20, customPoints: 12, customMin: 1, customMax: 5 };
-  const none = parseStory([{ name: 'test.docket', text: world('').replace('RULES\n  CUSTOM_POINTS: 3\n', '') }]);
+test('effects: an item\'s USE list takes the same words, the new ones and the removed ones alike', () => {
+  const story = compiled('ITEM pen "A pen"\n  USE: faircopy, point 2');
+  assert.deepEqual(story.items['pen']?.use, [{ fx: 'faircopy' }, { fx: 'point', n: 2 }]);
+  onlyError('ITEM watch "A watch"\n  USE: clock 09:30', 2, /"clock" no longer exists.*fair-copied by "faircopy"/);
+  onlyError('ITEM primer "A primer"\n  USE: xp 5', 2, /"xp" no longer exists.*write "point 1"/);
+  onlyError('ITEM pen "A pen"\n  USE: faircopy joke', 2, /"faircopy" takes nothing after it.*Write it like this: "faircopy"/);
+});
+
+test('declarations: RULES has five keys, and the defaults apply to every one that is missing', () => {
+  const defaults = { maxRating: 6, attemptsPerPoint: 4, pointsPerChapter: 1, pencilSlots: 3, leavesPerStage: 12 };
+  const none = parseStory([{ name: 'test.docket', text: world('').replace('RULES\n  PENCIL_SLOTS: 3\n', '') }]);
   assert.deepEqual(none.diagnostics, []);
   assert.deepEqual(none.story?.rules, defaults);
-  const empty = parseStory([{ name: 'test.docket', text: world('').replace('RULES\n  CUSTOM_POINTS: 3\n', 'RULES\n') }]);
+  const empty = parseStory([{ name: 'test.docket', text: world('').replace('RULES\n  PENCIL_SLOTS: 3\n', 'RULES\n') }]);
+  assert.deepEqual(empty.diagnostics, []);
   assert.deepEqual(empty.story?.rules, defaults);
-  const some = parseStory([{ name: 'test.docket', text: world('').replace('  CUSTOM_POINTS: 3\n', '  XP_PER_POINT: 60\n  DROP_COST: 0\n  SECONDS_PER_LINE: 45\n') }]);
-  assert.deepEqual(some.story?.rules, { ...defaults, xpPerPoint: 60, dropCost: 0, secondsPerLine: 45 });
+  const some = parseStory([{ name: 'test.docket', text: world('').replace('  PENCIL_SLOTS: 3\n', '  ATTEMPTS_PER_POINT: 0\n  LEAVES_PER_STAGE: 20\n') }]);
+  assert.deepEqual(some.diagnostics, []);
+  assert.deepEqual(some.story?.rules, { ...defaults, attemptsPerPoint: 0, leavesPerStage: 20 });
+  const every = parseStory([{ name: 'test.docket', text: world('').replace('  PENCIL_SLOTS: 3\n', '  MAX_RATING: 5\n  ATTEMPTS_PER_POINT: 3\n  POINTS_PER_CHAPTER: 0\n  PENCIL_SLOTS: 1\n  LEAVES_PER_STAGE: 1\n') }]);
+  assert.deepEqual(every.diagnostics, []);
+  assert.deepEqual(every.story?.rules, { maxRating: 5, attemptsPerPoint: 3, pointsPerChapter: 0, pencilSlots: 1, leavesPerStage: 1 });
 });
 
 test('declarations: mistakes in RULES', () => {
-  const rules = (...lines: string[]): string => world('').replace('  CUSTOM_POINTS: 3\n', lines.map((line) => `  ${line}\n`).join(''));
+  const rules = (...lines: string[]): string => world('').replace('  PENCIL_SLOTS: 3\n', lines.map((line) => `  ${line}\n`).join(''));
   const problems = (...lines: string[]): [number, string][] => parseStory([{ name: 'test.docket', text: rules(...lines) }]).diagnostics.map((d) => [d.line, d.message]);
   const one = (line: string, message: RegExp): void => {
     const found = problems(line);
@@ -1220,16 +1313,32 @@ test('declarations: mistakes in RULES', () => {
     assert.equal(found[0]?.[0], 4);
     assert.match(found[0]?.[1] ?? '', message);
   };
-  one('MAX_RATINGS: 8', /There is no rule called MAX_RATINGS\. Did you mean "MAX_RATING"\?/);
-  one('max_rating: 8', /Write it in capitals: MAX_RATING/);
-  one('MAX_RATING: eight', /MAX_RATING needs a whole number, and nothing else on the line/);
-  one('MAX_RATING: 8 the ceiling', /needs a whole number, and nothing else on the line/);
-  one('MAX_RATING 8', /A rule is a key, a colon and a number/);
-  one('XP_PER_POINT: 0', /XP_PER_POINT must be at least 1/);
-  one('MAX_IDEA_SLOTS: 2', /MAX_IDEA_SLOTS \(2\) is less than IDEA_SLOTS \(3\)/);
-  one('CUSTOM_MAX: 0', /CUSTOM_MAX \(0\) is less than CUSTOM_MIN \(1\)/);
-  assert.match(problems('DROP_COST: 1', 'DROP_COST: 2')[0]?.[1] ?? '', /DROP_COST is given twice/);
-  onlyError('RULES\n  DROP_COST: 2', 4, /RULES may appear only once, and it is already at test\.docket:1/);
+  one('MAX_RATINGS: 6', /There is no rule called MAX_RATINGS\. Did you mean "MAX_RATING"\? The rules are MAX_RATING, ATTEMPTS_PER_POINT, POINTS_PER_CHAPTER, PENCIL_SLOTS and LEAVES_PER_STAGE\.$/);
+  one('max_rating: 6', /Write it in capitals: MAX_RATING/);
+  one('MAX_RATING: six', /MAX_RATING needs a whole number, and nothing else on the line/);
+  one('MAX_RATING: 6 the ceiling', /needs a whole number, and nothing else on the line/);
+  one('MAX_RATING 6', /A rule is a key, a colon and a number/);
+  one('MAX_RATING: 0', /MAX_RATING must be at least 1/);
+  one('PENCIL_SLOTS: 0', /PENCIL_SLOTS must be at least 1/);
+  one('LEAVES_PER_STAGE: 0', /LEAVES_PER_STAGE must be at least 1/);
+  one('LEAVES_PER_STAGE: -12', /LEAVES_PER_STAGE needs a whole number/);
+  one('constructor: 1', /There is no rule called constructor/);
+  assert.match(problems('PENCIL_SLOTS: 1', 'PENCIL_SLOTS: 2')[0]?.[1] ?? '', /PENCIL_SLOTS is given twice/);
+  onlyError('RULES\n  PENCIL_SLOTS: 2', 4, /RULES may appear only once, and it is already at test\.docket:1/);
+});
+
+test('declarations: a rule of the first draft is reported as removed, not as a misspelling', () => {
+  const removed = ['XP_PER_POINT', 'XP_PER_CHECK', 'XP_PER_CHAPTER', 'XP_PER_IDEA', 'IDEA_SLOTS', 'MAX_IDEA_SLOTS', 'DROP_COST', 'SECONDS_PER_LINE', 'CUSTOM_POINTS', 'CUSTOM_MIN', 'CUSTOM_MAX'];
+  for (const key of removed) {
+    const { story, diagnostics } = parseStory([{ name: 'test.docket', text: world('').replace('  PENCIL_SLOTS: 3\n', `  ${key}: 3\n`) }]);
+    assert.equal(story, null, key);
+    assert.deepEqual(diagnostics.map((d) => [d.severity, d.line]), [['error', 4]], key);
+    assert.match(diagnostics[0]?.message ?? '', new RegExp(`^The rule ${key} has been removed\\. .* The rules are now MAX_RATING, ATTEMPTS_PER_POINT, POINTS_PER_CHAPTER, PENCIL_SLOTS and LEAVES_PER_STAGE\\.$`), key);
+    assert.doesNotMatch(diagnostics[0]?.message ?? '', /Did you mean/, key);
+  }
+  // The one whose work another key now does says which.
+  const slots = parseStory([{ name: 'test.docket', text: world('').replace('  PENCIL_SLOTS: 3\n', '  IDEA_SLOTS: 2\n') }]);
+  assert.match(slots.diagnostics[0]?.message ?? '', /is now PENCIL_SLOTS/);
 });
 
 test('declarations: the first line of each kind', () => {
@@ -1246,14 +1355,151 @@ test('declarations: the first line of each kind', () => {
   onlyError('NODE', 1, /NODE needs an id: NODE arrest\.wake/);
   onlyError('NODE a.x "A name"\n  EXIT', 1, /Nothing follows the id of a NODE/);
   onlyError('VOICE pride "Pride"', 1, /A voice says which group it is in: VOICE procedure "Procedure" IN bureau/);
-  onlyError('VOICE pride "Pride" IN head OPEN', 1, /OPEN is not expected on this line/);
+  onlyError('VOICE pride "Pride" IN head OPEN', 1, /OPEN is not expected on this line\. A voice is declared like this: VOICE procedure "Procedure" IN bureau, and after the group may come LOCKED, then UNROLLED/);
+  onlyError('VOICE pride "Pride" IN head LOCKED UNROLLED OPEN', 1, /OPEN is not expected on this line/);
+  onlyError('VOICE pride "Pride" IN head LOCKED LOCKED', 1, /LOCKED is not expected on this line/);
+  onlyError('VOICE pride "Pride" IN head UNROLLED LOCKED', 1, /When a voice is both, LOCKED comes before UNROLLED/);
+  onlyError('VOICE pride "Pride" IN head unrolled', 1, /unrolled is not expected on this line/);
   onlyError('METER breath "Breath"', 1, /A meter says what its maximum starts from: METER breath "Breath" BASE 2 VOICE lungs/);
   onlyError('METER breath "Breath" BASE two', 1, /A meter says what its maximum starts from/);
   onlyError('METER breath "Breath" BASE 2 OF reason', 1, /OF is not expected on this line/);
-  onlyError('COUNTER rank "Rank" PUBLIC', 1, /PUBLIC is not expected here\. After a counter's name comes CONDUCT.*PURSE.*or nothing/);
-  onlyError('COUNTER rank CONDUCT', 1, /A CONDUCT counter is shown to the player, so it needs a name/);
+  onlyError('COUNTER haste "Haste" PUBLIC', 1, /PUBLIC is not expected here\. After a counter's name comes CONDUCT.*HABIT.*PURSE.*or nothing/);
+  onlyError('COUNTER haste CONDUCT', 1, /A CONDUCT counter is shown to the player, so it needs a name/);
+  // Only a bookkeeping counter may go without a name.
+  onlyError('COUNTER haste HABIT', 1, /A HABIT counter is shown to the player, so it needs a name/);
+  onlyError('COUNTER haste PURSE', 1, /A PURSE counter is shown to the player, so it needs a name/);
+  onlyError('COUNTER haste "Haste" HABIT CONDUCT', 1, /CONDUCT is not expected on this line/);
   onlyError('START a.begin', 1, /The start of the game is written START -> and the id of a node/);
   onlyError('START -> a.begin', 25, /START may appear only once, and it is already at test\.docket:1/);
+});
+
+test('declarations: a voice may be LOCKED, UNROLLED, both or neither, and may be CAPPED by a meter', () => {
+  const story = compiled(
+    [
+      'VOICE plain "Plain" IN head',
+      'VOICE shut "Shut" IN head LOCKED',
+      'VOICE mute "Mute" IN head UNROLLED',
+      'VOICE both "Both" IN head LOCKED UNROLLED',
+      '  ABOUT: Never says no.',
+      '  GROWS: doors_untried / 2',
+      'VOICE proud "Proud" IN head',
+      '  CAPPED: nerve',
+      '  GROWS: rank / 3',
+    ].join('\n'),
+  );
+  assert.deepEqual(
+    Object.values(story.voices).map((voice) => [voice.id, voice.locked, voice.unrolled]),
+    [['plain', false, false], ['shut', true, false], ['mute', false, true], ['both', true, true], ['proud', false, false], ['reason', false, false]],
+  );
+  assert.deepEqual(story.voices['both'], { id: 'both', name: 'Both', group: 'head', about: 'Never says no.', locked: true, unrolled: true, grows: { kind: 'special', id: 'doors_untried', per: 2 } });
+  assert.deepEqual(story.voices['proud'], { id: 'proud', name: 'Proud', group: 'head', about: '', locked: false, unrolled: false, cap: 'nerve', grows: { kind: 'counter', id: 'rank', per: 3 } });
+  // A voice with no cap has no `cap` key at all.
+  assert.equal('cap' in (story.voices['plain'] ?? {}), false);
+  onlyError('VOICE proud "Proud" IN head\n  CAPPED: nerve and more', 2, /CAPPED names one meter, the one this voice can never be rated above: CAPPED: standing/);
+  onlyError('VOICE proud "Proud" IN head\n  CAPPED: nerve\n  CAPPED: nerve', 3, /CAPPED is given twice/);
+  onlyError('VOICE proud "Proud" IN head\n  CAPPED:', 2, /CAPPED: has nothing after the colon/);
+});
+
+test('declarations: a voice can grow with a counter or with any of the engine\'s numbers', () => {
+  for (const special of ['leaves', 'stage', 'doors_tried', 'doors_untried', 'month', 'inked']) {
+    const story = compiled(`VOICE accused "The Accused" IN head LOCKED\n  GROWS: ${special} / 1`);
+    assert.deepEqual(story.voices['accused']?.grows, { kind: 'special', id: special, per: 1 });
+  }
+  for (const gone of ['xp', 'week']) {
+    onlyError(`VOICE accused "The Accused" IN head LOCKED\n  GROWS: ${gone} / 1`, 2, /A voice can grow with a counter or with one of the game's own numbers \(leaves, stage, doors_tried, doors_untried, month and inked\), and "\w+" is neither/);
+  }
+});
+
+test('declarations: a COUNTER is CONDUCT, HABIT, PURSE or bookkeeping, and may feed another', () => {
+  const story = compiled(
+    [
+      'COUNTER use "Use" CONDUCT',
+      '  ABOUT: People treated as a means.',
+      'COUNTER helper "Helper" HABIT',
+      '  ABOUT: Times he found somebody to do it for him.',
+      '  FEEDS: use',
+      'COUNTER debts',
+      '  FEEDS: helper',
+      'COUNTER money "Kronen" PURSE',
+    ].join('\n'),
+  );
+  assert.deepEqual(story.counters['use'], { id: 'use', name: 'Use', about: 'People treated as a means.', kind: 'conduct' });
+  assert.deepEqual(story.counters['helper'], { id: 'helper', name: 'Helper', about: 'Times he found somebody to do it for him.', kind: 'habit', feeds: 'use' });
+  // Feeding may go on down a line (debts to helper to use), so long as it comes to an end.
+  assert.deepEqual(story.counters['debts'], { id: 'debts', name: 'Debts', about: '', kind: 'hidden', feeds: 'helper' });
+  assert.deepEqual(story.counters['money'], { id: 'money', name: 'Kronen', about: '', kind: 'purse' });
+  // The counter fed may be declared after the one that feeds it, or in another file.
+  const later = parseStory([
+    { name: 'one.docket', text: world('COUNTER haste "Haste" HABIT\n  FEEDS: protest') },
+    { name: 'two.docket', text: 'COUNTER protest "Protest" CONDUCT\n' },
+  ]);
+  assert.deepEqual(later.diagnostics, []);
+  assert.equal(later.story?.counters['haste']?.feeds, 'protest');
+});
+
+test('declarations: a counter may not feed itself, and feeding may not go round in a circle', () => {
+  onlyError('COUNTER haste "Haste" HABIT\n  FEEDS: haste', 2, /The counter "haste" cannot feed itself\. FEEDS names another counter/);
+  onlyError('COUNTER haste "Haste" HABIT\n  FEEDS: use and protest', 2, /FEEDS names one other counter, which gains whatever this one gains: FEEDS: use/);
+  onlyError('COUNTER haste "Haste" HABIT\n  FEEDS: defiance\n  FEEDS: rank', 3, /FEEDS is given twice/);
+  // A circle is one mistake: reported once, at the FEEDS line of its first counter.
+  onlyError('COUNTER one_way\n  FEEDS: other_way\nCOUNTER other_way\n  FEEDS: one_way', 2, /Feeding goes round in a circle: one_way feeds other_way, which feeds one_way\. One "> add" would never come to an end/);
+  onlyError(
+    'COUNTER first\n  FEEDS: second\nCOUNTER second\n  FEEDS: third\nCOUNTER third\n  FEEDS: first',
+    2,
+    /Feeding goes round in a circle: first feeds second, which feeds third, which feeds first\./,
+  );
+  // A counter that only leads into a circle is not itself reported: the circle is, where it begins.
+  onlyError('COUNTER outside\n  FEEDS: second\nCOUNTER second\n  FEEDS: third\nCOUNTER third\n  FEEDS: second', 4, /Feeding goes round in a circle: second feeds third, which feeds second\./);
+});
+
+test('declarations: a COINCIDENCE is one TEXT line, with an optional IF on its first line', () => {
+  const story = compiled(
+    [
+      inNode('> set in_court', 'EXIT'),
+      'COINCIDENCE IF in_court and stage >= 2',
+      '  TEXT: A washerwoman crossed the room with a tub -- and did not look at "anybody"...',
+      'COINCIDENCE',
+      '  TEXT: Somewhere below, a gramophone began the same record again.',
+    ].join('\n'),
+  );
+  assert.deepEqual(story.coincidences, [
+    {
+      key: 'coincidence#1',
+      // Its text is typeset like every other the player reads.
+      text: 'A washerwoman crossed the room with a tub \u2014 and did not look at \u201Canybody\u201D\u2026',
+      cond: { k: 'and', a: { k: 'flag', id: 'in_court' }, b: { k: 'cmp', op: '>=', a: { k: 'var', kind: 'special', id: 'stage' }, b: { k: 'num', v: 2 } } },
+    },
+    { key: 'coincidence#2', text: 'Somewhere below, a gramophone began the same record again.' },
+  ]);
+  // A script with none has an empty list, not a missing one.
+  assert.deepEqual(compiled('').coincidences, []);
+});
+
+test('declarations: coincidences are numbered in order of declaration across all the files', () => {
+  const { story, diagnostics } = parseStory([
+    { name: 'one.docket', text: 'COINCIDENCE\n  TEXT: First.\n' },
+    { name: 'two.docket', text: world('COINCIDENCE\n  TEXT: Second.\nNODE a.between\n  EXIT\nCOINCIDENCE IF seen(a.between)\n  TEXT: Third.') },
+    { name: 'three.docket', text: 'COINCIDENCE\n  TEXT: Fourth.\n' },
+  ]);
+  assert.deepEqual(diagnostics, []);
+  assert.deepEqual(story?.coincidences.map((coincidence) => [coincidence.key, coincidence.text]), [['coincidence#1', 'First.'], ['coincidence#2', 'Second.'], ['coincidence#3', 'Third.'], ['coincidence#4', 'Fourth.']]);
+  assert.deepEqual(originsOf(story as Story)?.at['coincidence#3'], { file: 'two.docket', line: 5 });
+});
+
+test('declarations: mistakes in a COINCIDENCE', () => {
+  onlyError('COINCIDENCE', 1, /This COINCIDENCE has no TEXT line\. Its one sentence goes beneath it, indented two spaces: TEXT:/);
+  onlyError('COINCIDENCE\n  TEXT: One.\n  TEXT: Two.', 3, /TEXT is given twice for this COINCIDENCE/);
+  onlyError('COINCIDENCE\n  TEXT:', 2, /TEXT: has nothing after the colon/);
+  onlyError('COINCIDENCE\n  ABOUT: A door opened.', 2, /This line does not belong to a COINCIDENCE\. Beneath a COINCIDENCE there can be TEXT:\./);
+  onlyError('COINCIDENCE\n  text: A door opened.', 2, /TEXT is written in capitals/);
+  onlyError('COINCIDENCE door "A door"\n  TEXT: A door opened.', 1, /door is not expected on this line\. A coincidence is the word COINCIDENCE alone, or COINCIDENCE IF and a condition/);
+  onlyError('COINCIDENCE IF\n  TEXT: A door opened.', 1, /IF needs a condition after it/);
+  onlyError('COINCIDENCE IF defiance >\n  TEXT: A door opened.', 1, /In the condition "defiance >": The condition stops short/);
+  onlyError('COINCIDENCE IF defiance > 1 ONCE\n  TEXT: A door opened.', 1, /IF and its condition always come last on a line: move ONCE in front of the IF/);
+  onlyError('  COINCIDENCE\n  TEXT: A door opened.', 1, /This line is indented, but there is nothing above it/);
+  onlyError('coincidence\n  TEXT: A door opened.', 1, /COINCIDENCE is written in capitals/);
+  // Indented, the word is a declaration that has slipped, as any other would be.
+  onlyError(['COINCIDENCE', '  TEXT: One.', '  COINCIDENCE IF defiance > 1', '  TEXT: Two.', inNode('EXIT')].join('\n'), 3, /COINCIDENCE starts a declaration, and a declaration starts at the left margin/);
 });
 
 test('declarations: the detail lines beneath each kind', () => {
@@ -1264,7 +1510,7 @@ test('declarations: the detail lines beneath each kind', () => {
   onlyError('GROUP bureau "The Bureau"\n  ABOUT: Desks.\n  ABOUT: More desks.', 3, /ABOUT is given twice/);
   onlyError('GROUP bureau "The Bureau"\n  ABOUT: Desks.\n    And more desks.', 3, /indented beneath a line that cannot have anything under it/);
   onlyError('TASK wait "Wait"\n  ROLE: Waiting', 2, /does not belong to a TASK/);
-  onlyError('COUNTER visits\nVOICE accused "The Accused" IN head LOCKED\n  GROWS: visits per 2', 3, /GROWS is written as a number, a slash and how many of it make one rating: GROWS: leaves \/ 12/);
+  onlyError('COUNTER visits\nVOICE accused "The Accused" IN head LOCKED\n  GROWS: visits per 2', 3, /GROWS is written as a number, a slash and how many of it make one rating \(at least 1\): GROWS: leaves \/ 12/);
   onlyError('COUNTER visits\nVOICE accused "The Accused" IN head LOCKED\n  GROWS: visits / 0', 3, /GROWS is written as/);
   onlyError('METER breath "Breath" BASE 1\n  ZERO a.desk', 2, /ZERO is written with an arrow and the node/);
   onlyError('METER breath "Breath" BASE 1\n  ZERO -> a.desk\n  ZERO -> a.begin', 3, /ZERO is given twice/);
@@ -1274,12 +1520,20 @@ test('declarations: the detail lines beneath each kind', () => {
   onlyError('ITEM badge "A badge"\n  BONUS: reason', 2, /"reason" cannot be read\. BONUS is a list separated by commas, each entry "voice \+1", "meter -1" or "set flag_name"/);
   onlyError('ITEM badge "A badge"\n  BONUS: reason one', 2, /"one" should be a whole number with a sign/);
   onlyError('ITEM badge "A badge"\n  BONUS: reason +1,, nerve +1', 2, /empty entry in this list/);
-  onlyError('IDEA plan "A Plan"\n  MINUTES: 5\n  RESULT: r', 1, /The idea "plan" has no PROMPT/);
-  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  RESULT: r', 1, /The idea "plan" has no MINUTES\..*ENDLESS: yes/);
-  onlyError('IDEA plan "A Plan"', 1, /The idea "plan" has no PROMPT, MINUTES and RESULT\./);
-  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  MINUTES: 5', 1, /The idea "plan" has no RESULT/);
-  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  MINUTES: soon\n  RESULT: r', 3, /MINUTES is a whole number of minutes/);
+  onlyError('IDEA plan "A Plan"\n  RESULT: r', 1, /The idea "plan" has no PROMPT\./);
+  onlyError('IDEA plan "A Plan"', 1, /The idea "plan" has no PROMPT and RESULT\..*ENDLESS: yes/);
+  onlyError('IDEA plan "A Plan"\n  PROMPT: p', 1, /The idea "plan" has no RESULT\. An idea needs a PROMPT .* and a RESULT \(what it turns out to mean, shown when it is fair-copied\)/);
+  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  ENDLESS: no', 1, /The idea "plan" has no RESULT/);
   onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  ENDLESS: maybe', 3, /ENDLESS is yes or no/);
+  // Ideas no longer mature with time: a MINUTES line is one error, which says what fair-copies them now.
+  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  MINUTES: 5\n  RESULT: r', 3, /MINUTES no longer exists: ideas do not mature with time\. They are now fair-copied by "> faircopy" \(an evening at the desk\), every paragraph that is in pencil at once\. Remove this line\./);
+  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  ENDLESS: yes\n  MINUTES: soon', 4, /MINUTES no longer exists/);
+  // An endless idea is never fair-copied, so what belongs to the fair copy can never be shown: a warning, once for the idea.
+  only('IDEA plan "A Plan"\n  PROMPT: p\n  ENDLESS: yes\n  AFTER: reason +1', 'warning', 4, /The idea "plan" is ENDLESS: it stays in pencil and is never fair-copied, so its AFTER can never be shown or applied\. Remove this line, or remove ENDLESS: yes\./);
+  only('IDEA plan "A Plan"\n  PROMPT: p\n  WHILE: reason -1\n  ENTRY: e\n  RESULT: r\n  ENDLESS: yes', 'warning', 5, /so its RESULT and ENTRY can never be shown or applied\. Remove these lines/);
+  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  RESULT: r\n  ENTRY:', 4, /ENTRY: has nothing after the colon/);
+  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  RESULT: r\n  ENTRY: One.\n  ENTRY: Two.', 5, /ENTRY is given twice/);
+  onlyError('IDEA plan "A Plan"\n  PROMPT: p\n  RESULT: r\n  ENTREE: One.', 4, /This line does not belong to an IDEA\. Did you mean "ENTRY"\? Beneath an IDEA there can be PROMPT:, WHILE:, RESULT:, AFTER:, ENTRY: and ENDLESS:\./);
   onlyError('CHARACTER usher "The Usher"\n  LOOK: build = stout', 2, /"build" cannot be read\. A LOOK is pairs of key=value separated by spaces/);
   onlyError('CHARACTER usher "The Usher"\n  LOOK: build=stout build=slight', 2, /gives "build" twice/);
 });
@@ -1296,8 +1550,11 @@ test('declarations: items, ideas and counters in all their forms', () => {
       'IDEA plan "A Plan"',
       '  PROMPT: Make one.',
       '  ENDLESS: no',
-      '  MINUTES: 90',
       '  RESULT: It was not a plan.',
+      '  ENTRY: The accused submitted a "plan" -- of sorts...',
+      'IDEA scheme "A Scheme"',
+      '  PROMPT: Make another.',
+      '  RESULT: Nor was that.',
       'IDEA life "My Whole Life"',
       '  PROMPT: Write it all down.',
       '  ENDLESS: yes',
@@ -1320,9 +1577,19 @@ test('declarations: items, ideas and counters in all their forms', () => {
       { fx: 'set', flag: 'swallowed' },
     ],
   });
-  assert.equal(story.ideas['plan']?.endless, false);
-  assert.equal(story.ideas['plan']?.minutes, 90);
-  assert.deepEqual(story.ideas['life'], { id: 'life', name: 'My Whole Life', prompt: 'Write it all down.', minutes: 0, endless: true, during: [], result: '', after: [] });
+  // ENTRY is what the file notes when the paragraph is fair-copied, typeset like every other text; without one there is no `entry` key.
+  assert.deepEqual(story.ideas['plan'], {
+    id: 'plan',
+    name: 'A Plan',
+    prompt: 'Make one.',
+    endless: false,
+    during: [],
+    result: 'It was not a plan.',
+    after: [],
+    entry: 'The accused submitted a \u201Cplan\u201D \u2014 of sorts\u2026',
+  });
+  assert.deepEqual(story.ideas['scheme'], { id: 'scheme', name: 'A Scheme', prompt: 'Make another.', endless: false, during: [], result: 'Nor was that.', after: [] });
+  assert.deepEqual(story.ideas['life'], { id: 'life', name: 'My Whole Life', prompt: 'Write it all down.', endless: true, during: [], result: '', after: [] });
 });
 
 test('declarations: the lines of a location', () => {
@@ -1353,11 +1620,12 @@ test('declarations: the lines of a location', () => {
 test('options: the words after a label, and their order', () => {
   // The option's body carries on, so the node is sound whether or not the option under test is always available.
   const opt = (line: string, ...body: string[]): string => inNode('CHOICE', `  ${line}`, ...(body.length > 0 ? body : ['    NARRATOR: Picked.']), 'EXIT');
-  onlyError(opt('* "A" DOOR ONCE'), 3, /ONCE is out of place or repeated\. After the label of an option these may follow, in this order: ONCE, DOOR, TAG counter, IF condition/);
+  onlyError(opt('* "A" DOOR ONCE'), 3, /ONCE is out of place or repeated\. After the label of an option these may follow, in this order: ONCE, DOOR, TAG habit, IF condition/);
   onlyError(opt('* "A" ONCE ONCE'), 3, /ONCE is out of place or repeated/);
-  onlyError(opt('* "A" TAG defiance DOOR'), 3, /DOOR is out of place or repeated/);
+  onlyError(opt('* "A" TAG rank DOOR'), 3, /DOOR is out of place or repeated/);
   onlyError(opt('* "A" FINAL'), 3, /FINAL belongs to a CHECK option/);
-  onlyError(opt('* "A" TAG'), 3, /TAG needs the id of a counter after it/);
+  onlyError(opt('* "A" TAG'), 3, /TAG needs the id of a HABIT counter after it: TAG rank/);
+  onlyError(opt('* "A" TAG IF defiance > 1'), 3, /TAG needs the id of a HABIT counter after it/);
   onlyError(opt('* "A" SOMETIMES'), 3, /SOMETIMES does not belong here\. After the label of an option these may follow/);
   onlyError(opt('* "He said "no" to me"'), 3, /Leave a space after the label\. \(If the label itself contains a quotation mark, write it as \\"\.\)/);
   onlyError(opt('* unlabelled'), 3, /An option needs a label: "in quotation marks" when K\. says it, \[in square brackets\] when he does it\. "unlabelled" is neither/);
@@ -1367,13 +1635,32 @@ test('options: the words after a label, and their order', () => {
   onlyError(opt('* [Unclosed'), 3, /This label opens with \[ and is never closed with \]/);
   onlyError(opt('* "A" IF defiance > 1 ONCE'), 3, /IF and its condition always come last on a line: move ONCE in front of the IF/);
   onlyError(opt('* CHECK reason 9 "A" ONCE', '    PASS', '    FAIL'), 3, /ONCE cannot be used on a CHECK.*use FINAL/);
-  onlyError(opt('* CHECK reason 9 "A" DOOR FINAL', '    PASS', '    FAIL'), 3, /FINAL is out of place or repeated\. After the label of a CHECK these may follow, in this order: FINAL, DOOR, TAG counter, IF condition/);
+  onlyError(opt('* CHECK reason 9 "A" DOOR FINAL', '    PASS', '    FAIL'), 3, /FINAL is out of place or repeated\. After the label of a CHECK these may follow, in this order: FINAL, DOOR, TAG habit, IF condition/);
   onlyError(opt('* CHECK reason "A"', '    PASS', '    FAIL'), 3, /A check is written \* CHECK voice difficulty "label"/);
   onlyError(opt('* CHECK "A"', '    PASS', '    FAIL'), 3, /A check is written/);
   onlyError(inNode('* "A"', '  EXIT', 'EXIT'), 2, /An option \(a line starting with \*\) must be inside a CHOICE block/);
   onlyError(inNode('CHOICE', '  NARRATOR: Loose.', '  * "A"', '    EXIT', 'EXIT'), 3, /Directly inside a CHOICE every line is an option, and an option starts with \*/);
   onlyError(inNode('CHOICE now', '  * "A"', '    EXIT'), 2, /CHOICE stands alone on its line, and "now" follows it/);
   onlyError(inNode('CHECK reason 9 "Try"', 'EXIT'), 2, /A CHECK is an option of a CHOICE.*use ROLL/);
+});
+
+test('options: a TAG must name a HABIT counter', () => {
+  const opt = (line: string, ...body: string[]): string => inNode('CHOICE', `  ${line}`, ...(body.length > 0 ? body : ['    NARRATOR: Picked.']), 'EXIT');
+  const tagOf = (story: Story): string | undefined => choiceAt(node(story, 'a.begin').ops, 0).options[0]?.tag;
+  assert.equal(tagOf(compiled(opt('* "I am the senior clerk of a bank." TAG rank'))), 'rank');
+  assert.equal(tagOf(compiled(opt('* CHECK reason 3 [Stand on it.] FINAL DOOR TAG rank IF defiance < 3', '    PASS', '    FAIL'))), 'rank');
+  assert.equal(tagOf(compiled(opt('* "Plainly."'))), undefined);
+  // A habit declared after the node that uses it, as the format allows.
+  assert.equal(tagOf(compiled([opt('* "At once." ONCE DOOR TAG haste'), 'COUNTER haste "Haste" HABIT', '  FEEDS: defiance'].join('\n'))), 'haste');
+  // Every other kind of counter is refused, and the message names the habits there are.
+  onlyError(opt('* "No." TAG defiance'), 3, /TAG marks an option as one of K\.'s habits, and the counter "defiance" is not a HABIT\. The habits are rank\. \(To count something else when the option is picked, write "> add defiance 1" beneath it\.\)/);
+  onlyError([opt('* "Pay." TAG money'), 'COUNTER money "Kronen" PURSE'].join('\n'), 3, /the counter "money" is not a HABIT/);
+  onlyError([opt('* "Again." TAG visits'), 'COUNTER visits'].join('\n'), 3, /the counter "visits" is not a HABIT/);
+  onlyError(opt('* CHECK reason 3 "No." TAG defiance', '    PASS', '    FAIL'), 3, /the counter "defiance" is not a HABIT/);
+  // With no habit declared at all, the message shows how one is.
+  const { diagnostics } = parseStory([{ name: 'test.docket', text: world(opt('* "No." TAG defiance')).replace('COUNTER rank "Rank" HABIT\n', '') }]);
+  assert.deepEqual(diagnostics.map((d) => d.line), [3]);
+  assert.match(diagnostics[0]?.message ?? '', /No counter is declared as one yet: COUNTER rank "Rank" HABIT\./);
 });
 
 test('statements: IF, ELIF, ELSE and ROLL written wrongly', () => {
@@ -1452,7 +1739,7 @@ test('whole story: every problem is reported in one run, in file and line order'
           '  > give pear', // 3 unknown item
           '  IF defiance = 2', // 4 bad condition
           '    NARRATOR: x', // 5
-          '  ROLL reason 40 "Try"', // 6 difficulty
+          '  ROLL reason 100 "Try"', // 6 difficulty
           '    PASS', // 7
           '    FAIL', // 8
           '  NARRATOR: End.', // 9 falls off the end
@@ -1502,7 +1789,7 @@ test('whole story: one mistake is one message, wherever that can be managed', ()
   // A declaration that has been indented is still read as a declaration.
   onlyError(['ITEM pear "A pear"', '  ABOUT: Green.', '  ITEM plum "A plum"', '  ABOUT: Purple.', inNode('> give pear', '> give plum', 'EXIT')].join('\n'), 3, /ITEM starts a declaration, and a declaration starts at the left margin/);
   // The first line of a declaration has gone: the lines that were beneath it are counted, not listed.
-  onlyError(['ITEM pear "A pear"', '  PROMPT: p', '  MINUTES: 5', '  RESULT: r'].join('\n'), 2, /This line does not belong to an ITEM\. Beneath an ITEM there can be ABOUT:, BONUS: and USE:\. \(Nor do 2 more lines beneath it\. Is the first line of another declaration missing\?\)/);
+  onlyError(['ITEM pear "A pear"', '  PROMPT: p', '  RESULT: r', '  ENTRY: e'].join('\n'), 2, /This line does not belong to an ITEM\. Beneath an ITEM there can be ABOUT:, BONUS: and USE:\. \(Nor do 2 more lines beneath it\. Is the first line of another declaration missing\?\)/);
   // A CHOICE line has gone: its options are reported once.
   onlyError(inNode('NARRATOR: Well?', '* "Yes."', '  EXIT', '* "No."', '  EXIT', '* "Perhaps."', '  EXIT'), 3, /An option \(a line starting with \*\) must be inside a CHOICE block/);
   onlyError(inNode('NARRATOR: Well?', '  * "Yes."', '    EXIT', '  * "No."', '    EXIT'), 3, /An option \(a line starting with \*\) must be inside a CHOICE block/);
@@ -1544,9 +1831,22 @@ test('version: an 8-digit FNV-1a hash that follows the script and ignores commen
   const reworded = parse(FIXTURE.replace('CLERK: Yes?', 'CLERK: Well?'));
   assert.notEqual(reworded.version, base.version);
   // One number, one flag name, one option word.
-  assert.notEqual(parse(FIXTURE.replace('ROLL lungs 8', 'ROLL lungs 9')).version, base.version);
-  assert.notEqual(parse(FIXTURE.replace('* "Where is the office?" ONCE', '* "Where is the office?"')).version, base.version);
-  assert.notEqual(parse(FIXTURE.replace('XP_PER_POINT: 50', 'XP_PER_POINT: 51')).version, base.version);
+  const changed = (from: string, to: string): void => {
+    assert.ok(FIXTURE.includes(from), `the fixture no longer contains "${from}"`);
+    assert.notEqual(parse(FIXTURE.replace(from, to)).version, base.version, `${from} -> ${to}`);
+  };
+  changed('ROLL lungs 2', 'ROLL lungs 3');
+  changed('* "Where is the office?" ONCE', '* "Where is the office?"');
+  changed('PENCIL_SLOTS: 2', 'PENCIL_SLOTS: 3');
+  // Everything the final rules added is part of what is played, and so of the hash.
+  changed('> point 1', '> point 2');
+  changed('IN attic LOCKED UNROLLED', 'IN attic LOCKED');
+  changed('  CAPPED: nerve\n', '');
+  changed('  FEEDS: use\n', '');
+  changed('MONTH: 2', 'MONTH: 3');
+  changed('ENTRY: The accused submitted that the matter was a joke.', 'ENTRY: The accused submitted that the matter was no joke.');
+  changed('TEXT: A door opened, a clerk looked out, and the door closed again.', 'TEXT: A door opened.');
+  changed('COINCIDENCE IF dark', 'COINCIDENCE');
 
   // Comments and blank lines, anywhere, change every line number and nothing else.
   const padded = parse(`// a new comment at the top\n\n\n${FIXTURE.replace(/\nNODE /g, '\n\n// about to begin a node\n\nNODE ').replace('  CLERK: Yes?', '  // he looks up\n\n  CLERK: Yes?')}`);
@@ -1556,6 +1856,15 @@ test('version: an 8-digit FNV-1a hash that follows the script and ignores commen
   // Nor does the name of the file.
   const renamed = parseStory([{ name: 'other.docket', text: FIXTURE }]);
   assert.equal(renamed.story?.version, base.version);
+});
+
+test('version: only where things were written is left out, not things that happen to be called "source"', () => {
+  const versionOf = (script: string): string => compiled(script).version;
+  // An item whose id is "source" is part of the story like any other.
+  assert.notEqual(versionOf('ITEM source "A source"\n  ABOUT: One.'), versionOf('ITEM source "A source"\n  ABOUT: Two.'));
+  assert.notEqual(versionOf('CHARACTER usher "The Usher"\n  LOOK: source=pencil'), versionOf('CHARACTER usher "The Usher"\n  LOOK: source=ink'));
+  // While the line a node is written on still changes nothing.
+  assert.equal(versionOf(inNode('NARRATOR: One.', 'EXIT')), versionOf(`// a comment\n${inNode('NARRATOR: One.', 'EXIT')}`));
 });
 
 // ================================================================ the parser never gives up

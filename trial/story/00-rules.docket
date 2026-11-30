@@ -1,0 +1,145 @@
+// The frame of the game: the rules' numbers, the twelve voices in their three
+// groups, the two reserves, the accounts the Court keeps of K.'s conduct, and
+// the K. every game begins with. See docs/DESIGN.md.
+
+RULES
+  MAX_RATING: 6
+  ATTEMPTS_PER_POINT: 4
+  POINTS_PER_CHAPTER: 1
+  PENCIL_SLOTS: 3
+  LEAVES_PER_STAGE: 12
+
+// ---------------------------------------------------------------- the voices
+
+GROUP bank "The Bank"
+  ABOUT: The mind he took to the office each morning: rank, reckoning, the hour, the speech.
+
+GROUP lodging "The Lodging"
+  ABOUT: The mind he kept at home: who saw, who might help, breakfast, and what his hands had already done.
+
+GROUP attic "The Attic"
+  ABOUT: What the proceedings grew in him.
+
+VOICE procurist "The Procurist" IN bank
+  ABOUT: Knows his rank and everybody else's. Commands, refuses, dismisses. It believes that rank earned at the bank is legal tender in an attic, and it is never louder than his standing allows.
+  CAPPED: standing
+
+VOICE ledger "The Ledger" IN bank
+  ABOUT: Counts, compares, carries forward. It is exact and it is sure, and it believes that somewhere the books balance and a charge exists.
+
+VOICE appointment "The Appointment" IN bank
+  ABOUT: Knows the hour and what else he should be doing with it. It thinks a matter left early is a matter settled.
+
+VOICE plea "The Plea" IN bank
+  ABOUT: Argues, distinguishes, addresses a room. It hears applause as agreement and believes that what is submitted is read.
+
+VOICE nightshirt "The Nightshirt" IN lodging
+  ABOUT: Knows who saw, and what he was wearing at the time. It would rather be presentable than free, and it is the only one of them that forgets nothing.
+
+VOICE intercessor "The Intercessor" IN lodging
+  ABOUT: Sees who knows whom. To it every person is a corridor leading to another person.
+
+VOICE breakfast "The Breakfast" IN lodging
+  ABOUT: Meals, sleep, chairs, the usual hour for things. It believes that a situation in which one can still eat is not without resources.
+
+VOICE twenty_hands "Twenty Hands" IN lodging
+  ABOUT: Seizes, interrupts, pushes past, and reports afterwards. It takes haste for decision.
+
+VOICE stair "The Stair" IN attic
+  ABOUT: Flights, landings, doors, and the air on each floor. It finds the room nobody names and keeps him on his feet in it. It has only ever led upward.
+
+VOICE window "The Window" IN attic UNROLLED
+  ABOUT: Says who is watching, from where, and since when. It cannot tell a watcher from a witness, or either from help.
+
+VOICE accused "The Accused" IN attic LOCKED
+  ABOUT: Knows how things are done up there, though nobody told it, and gives its sources. It cannot be taught: it grows as the file grows. To it everything is a sign.
+  GROWS: stage / 1
+
+VOICE doorkeeper "The Doorkeeper" IN attic LOCKED UNROLLED
+  ABOUT: Never says no. Says not now. It grows each time it is obeyed, and it has never seen anyone refused, only people who did not try.
+  GROWS: doors_untried / 2
+
+// ---------------------------------------------------------------- the reserves
+
+METER breath "Breath" BASE 6
+  ABOUT: What the air of the Court's rooms takes from him. With little left, the thing that matters cannot be done, only the room left; with none, he is carried out.
+  ZERO -> common.faint
+
+METER standing "Standing" BASE 6
+  ABOUT: His position at the bank and in the house. When it is gone, the Deputy Director relieves him of something he will not get back.
+  ZERO -> common.standing_lost
+
+// ---------------------------------------------------------------- the accounts of conduct
+
+COUNTER protest "Protest" CONDUCT
+  ABOUT: Times he told the Court what he thought of it.
+
+COUNTER deference "Deference" CONDUCT
+  ABOUT: Times he did what was required.
+
+COUNTER the_case "The Case" CONDUCT
+  ABOUT: Evenings given to the proceedings.
+
+COUNTER the_life "The Life" CONDUCT
+  ABOUT: Evenings given to everything else.
+
+COUNTER use "Use" CONDUCT
+  ABOUT: People treated as a means.
+
+COUNTER regard "Regard" CONDUCT
+  ABOUT: People attended to for their own sake.
+
+// ---------------------------------------------------------------- his habits
+
+COUNTER rank "Rank" HABIT
+  ABOUT: Times he reminded somebody who he was.
+  FEEDS: use
+
+COUNTER helper "Helper" HABIT
+  ABOUT: Times he found somebody to do it for him.
+  FEEDS: use
+
+COUNTER haste "Haste" HABIT
+  ABOUT: Rooms he left early.
+
+COUNTER oration "Oration" HABIT
+  ABOUT: Speeches.
+  FEEDS: protest
+
+COUNTER as_required "As required" HABIT
+  ABOUT: Times he simply complied.
+  FEEDS: deference
+
+// ---------------------------------------------------------------- bookkeeping
+
+COUNTER debts
+  ABOUT: Favours owed. Each one outstanding claims an Evening at the next Interim.
+
+COUNTER evenings
+  ABOUT: Evenings left to spend in the present Interim.
+
+COUNTER nudges
+  ABOUT: How many of the six early raises have been given (chapter 1).
+
+COUNTER privileges_lost
+  ABOUT: How many of his three privileges at the bank the Deputy Director has taken.
+
+COUNTER rounds
+  ABOUT: Evenings spent with the painter on his round of the judges.
+
+COUNTER attended
+  ABOUT: Interims at which he reported to the magistrate.
+
+COUNTER uninvited
+  ABOUT: Visits to the attics that nobody asked for.
+
+COUNTER legends
+  ABOUT: Legends of old acquittals he has been told.
+
+// ---------------------------------------------------------------- the man
+
+BUILD josef_k "Josef K."
+  ABOUT: Thirty. Senior clerk of a large bank. Lodges in one room at Frau Grubach's.
+  RATINGS: procurist 3, ledger 2, appointment 2, plea 3, nightshirt 2, intercessor 2, breakfast 2, twenty_hands 2, stair 2, window 2, accused 0, doorkeeper 1
+
+START -> arrest.begin

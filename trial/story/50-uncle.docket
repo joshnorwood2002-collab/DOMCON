@@ -1,0 +1,54 @@
+// STAND-IN for the chapter "uncle". The real chapter replaces this whole file.
+
+LOCATION uncle.standin "A place still to be written"
+  ART office
+  ABOUT: Nothing is here yet.
+  SPOT desk "Nothing yet" -> uncle.standin_look
+
+NODE uncle.begin
+  > chapter uncle
+  > move uncle.standin
+  > set court_scene
+  NARRATOR: (The chapter "uncle" is still to be written.)
+  IF clause_inspector
+    NARRATOR: (stand-in: clause_inspector is set)
+  IF took_notebook
+    NARRATOR: (stand-in: took_notebook is set)
+  IF renounced_hearings
+    NARRATOR: (stand-in: renounced_hearings is set)
+  IF struck_student
+    NARRATOR: (stand-in: struck_student is set)
+  CHOICE
+    * [stand-in: stayed_in_sickroom] ONCE
+      > set stayed_in_sickroom
+      LOOP
+    * [stand-in: went_to_leni] ONCE
+      > set went_to_leni
+      LOOP
+    * [stand-in: chief_clerk_offended] ONCE
+      > set chief_clerk_offended
+      LOOP
+    * [stand-in: asked_leni_about_her] ONCE
+      > set asked_leni_about_her
+      LOOP
+    * [stand-in: noticed_albert] ONCE
+      > set noticed_albert
+      LOOP
+    * [stand-in: give house_key] ONCE
+      > give house_key
+      LOOP
+    * [stand-in: add use 1] ONCE
+      > add use 1
+      LOOP
+    * [stand-in: go on]
+      > unset court_scene
+      -> interim.five
+
+NODE uncle.standin_look
+  NARRATOR: (Nothing yet.)
+  EXIT
+
+NODE uncle.after_faint
+  > unset court_scene
+  NARRATOR: (He was carried out of "uncle".)
+  -> interim.five

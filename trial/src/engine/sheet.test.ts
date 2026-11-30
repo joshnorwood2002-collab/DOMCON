@@ -1,6 +1,6 @@
-// What the player does from the character sheet rather than in the story:
-// spending points on voices, taking ideas up and letting them go, buying room
-// for them, and using items.
+// What the player does from the sheet rather than in the story: placing
+// points on voices, taking paragraphs of the Submission up in pencil and
+// rubbing them out again, and using items.
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -27,12 +27,12 @@ function declines(engine: Engine, call: () => boolean): void {
 
 const school = (spec: Partial<StorySpec> = {}): Story =>
   makeStory({
-    rules: { xpPerPoint: 50, maxRating: 4 },
+    rules: { maxRating: 4 },
     voices: { reason: { group: 'head' }, lungs: { group: 'body' }, accused: { group: 'attic', locked: true } },
     meters: { breath: { base: 1, voice: 'lungs' } },
     locations: { 'a.hall': { spots: ['a.learn'] } },
     ...spec,
-    nodes: { 'a.begin': [fx('move a.hall'), exit()], 'a.learn': [fx('xp 50'), exit()], ...spec.nodes },
+    nodes: { 'a.begin': [fx('move a.hall'), exit()], 'a.learn': [fx('point 1'), exit()], ...spec.nodes },
   });
 
 test('a point raises a voice by one; no point, a locked voice, an unknown voice and the ceiling all say no', () => {
@@ -72,7 +72,7 @@ test('a door that comes on offer because of a point spent counts as seen from th
   assert.deepEqual(engine.state.doorsSeen, {});
   assert.equal(engine.spendPoint('reason'), true);
   assert.deepEqual(labels(engine), ['The door', 'Leave']);
-  assert.deepEqual(engine.state.doorsSeen, { 'a.hub#0': true });
+  assert.deepEqual(engine.state.doorsSeen, { 'a.hub#o1': true });
 });
 
 test('a sheet change that would leave the choice in progress with nothing to pick is refused', () => {
@@ -89,115 +89,133 @@ test('a sheet change that would leave the choice in progress with nothing to pic
   assert.equal(engine.spendPoint('lungs'), true);
 });
 
-// ================================================================ ideas
+test('a point placed on a capped voice raises its base, and the cap still has the last word', () => {
+  const story = school({
+    rules: { maxRating: 6 },
+    voices: { reason: { group: 'head' }, lungs: { group: 'body' }, pride: { group: 'head', cap: 'nerve' } },
+    meters: { nerve: { base: 3 } },
+    builds: { plain: { reason: 3, lungs: 3, pride: 3 } },
+  });
+  const engine = begin(story);
+  use(engine, 'a.learn');
+  assert.equal(engine.spendPoint('pride'), true);
+  assert.equal(engine.state.ratings['pride'], 4);
+  assert.equal(engine.rating('pride'), 3);
+});
+
+// ================================================================ the Submission
 
 const thinking = (spec: Partial<StorySpec> = {}): Story =>
   makeStory({
-    rules: { ideaSlots: 2, maxIdeaSlots: 3, dropCost: 1, xpPerIdea: 15, xpPerPoint: 50, xpPerChapter: 0, secondsPerLine: 20 },
+    rules: { pencilSlots: 2 },
     meters: { nerve: { base: 3 } },
     ideas: {
-      joke: { minutes: 1, during: 'reason -1', after: 'reason +1' },
+      joke: { during: 'reason -1', after: 'reason +1', entry: 'The accused submitted that it was a joke.' },
       account: { endless: true, during: 'reason +1, nerve -1' },
-      third: { minutes: 10 },
-      fourth: { minutes: 10 },
+      third: {},
+      fourth: {},
     },
-    chapters: { one: 1 },
-    locations: { 'a.hall': { spots: ['a.talk', 'a.learn', 'a.turn'] } },
+    chapters: { one: 1, two: 2 },
+    locations: { 'a.hall': { spots: ['a.talk', 'a.turn', 'a.desk'] } },
     ...spec,
     nodes: {
-      'a.begin': [fx('move a.hall'), fx('offer joke'), fx('offer account'), fx('offer third'), exit()],
+      'a.begin': [fx('chapter one'), fx('move a.hall'), fx('offer joke'), fx('offer account'), fx('offer third'), exit()],
       'a.talk': [say('one'), say('two'), say('three'), say('four'), exit()],
-      'a.learn': [fx('xp 50'), exit()],
-      'a.turn': [fx('chapter one'), exit()],
+      'a.turn': [fx('chapter two'), exit()],
+      'a.desk': [fx('faircopy'), exit()],
       ...spec.nodes,
     },
   });
 
-test('an idea taken up is turned over for its minutes of game time, then matures and is held', () => {
+test('a paragraph taken up is in pencil, and stays there until an evening at the desk: neither talk nor a new chapter inks it', () => {
   const engine = begin(thinking());
-  assert.deepEqual(engine.ideaSlots(), { used: 0, total: 2 });
+  assert.deepEqual(engine.pencilSlots(), { used: 0, total: 2 });
   assert.equal(engine.takeUpIdea('joke'), true);
-  assert.deepEqual(engine.state.ideas['joke'], { status: 'mulling', left: 60 });
-  assert.deepEqual(engine.ideaSlots(), { used: 1, total: 2 });
-  assert.equal(engine.rating('reason'), 2); // while it is turned over
-  // Three lines at twenty seconds are the minute it needs.
-  assert.deepEqual(brief(use(engine, 'a.talk')), ['line one', 'line two', 'line three', 'idea joke matured', 'xp 15', 'line four']);
-  assert.deepEqual(engine.state.ideas['joke'], { status: 'held', left: 0 });
-  assert.equal(engine.rating('reason'), 4); // from the moment it matures
-  assert.deepEqual(engine.ideaSlots(), { used: 1, total: 2 });
+  assert.deepEqual(engine.state.ideas['joke'], { status: 'mulling' });
+  assert.deepEqual(engine.pencilSlots(), { used: 1, total: 2 });
+  assert.equal(engine.rating('reason'), 2); // while it is in pencil
+  for (let i = 0; i < 50; i++) use(engine, 'a.talk');
+  assert.deepEqual(brief(use(engine, 'a.turn')), ['chapter two', 'point']);
+  assert.deepEqual(engine.state.ideas['joke'], { status: 'mulling' });
+
+  assert.deepEqual(brief(use(engine, 'a.desk')), ['idea joke matured', 'line The accused submitted that it was a joke.']);
+  assert.deepEqual(engine.state.ideas['joke'], { status: 'held' });
+  assert.equal(engine.rating('reason'), 4); // from the moment it is in ink
   assert.deepEqual(engine.ratingParts('reason'), [
     { reason: 'Base', n: 3 },
     { reason: 'joke', n: 1 },
   ]);
+  assert.deepEqual(engine.state.file, [{ text: 'The accused submitted that it was a joke.', chapter: 'two' }]);
 });
 
-test('only an idea that has been offered can be taken up, and only once', () => {
+test('only a paragraph that has been offered can be taken up, and only once', () => {
   const engine = begin(thinking());
   declines(engine, () => engine.takeUpIdea('fourth')); // exists, never offered
   declines(engine, () => engine.takeUpIdea('nonsense'));
+  declines(engine, () => engine.takeUpIdea('constructor'));
   assert.equal(engine.takeUpIdea('joke'), true);
   declines(engine, () => engine.takeUpIdea('joke'));
+  use(engine, 'a.desk');
+  declines(engine, () => engine.takeUpIdea('joke')); // in ink: there is nothing to take up
 });
 
-test('an endless idea is turned over for ever: neither time nor a new chapter matures it', () => {
+test('an endless paragraph stays in pencil for ever: an evening at the desk does not ink it', () => {
   const engine = begin(thinking());
   assert.equal(engine.takeUpIdea('account'), true);
-  for (let i = 0; i < 20; i++) use(engine, 'a.talk');
-  assert.deepEqual(brief(use(engine, 'a.turn')), ['chapter one']);
-  assert.deepEqual(engine.state.ideas['account'], { status: 'mulling', left: 0 });
+  assert.deepEqual(brief(use(engine, 'a.desk')), []);
+  assert.deepEqual(engine.state.ideas['account'], { status: 'mulling' });
   assert.equal(engine.rating('reason'), 4);
+  assert.deepEqual(engine.state.file, []);
 });
 
-test('there is only so much room: ideas turned over and held both take it, and a point buys more up to the limit', () => {
+test('only so many paragraphs can be in pencil at once: endless ones count, inked ones do not, and there is no buying room', () => {
   const engine = begin(thinking());
   assert.equal(engine.takeUpIdea('joke'), true);
-  use(engine, 'a.talk'); // joke is now held, and still takes room
   assert.equal(engine.takeUpIdea('account'), true);
-  assert.deepEqual(engine.ideaSlots(), { used: 2, total: 2 });
+  assert.deepEqual(engine.pencilSlots(), { used: 2, total: 2 });
   declines(engine, () => engine.takeUpIdea('third'));
-  declines(engine, () => engine.buyIdeaSlot()); // no point to pay with
-  use(engine, 'a.learn');
+  use(engine, 'a.turn');
   assert.equal(engine.state.points, 1);
-  assert.equal(engine.buyIdeaSlot(), true);
-  assert.equal(engine.state.points, 0);
-  assert.equal(engine.state.extraSlots, 1);
-  assert.deepEqual(engine.ideaSlots(), { used: 2, total: 3 });
+  declines(engine, () => engine.takeUpIdea('third')); // a point buys nothing here
+  // Fair-copying the joke frees its place; the endless account goes on taking one.
+  use(engine, 'a.desk');
+  assert.deepEqual(engine.pencilSlots(), { used: 1, total: 2 });
   assert.equal(engine.takeUpIdea('third'), true);
-  use(engine, 'a.learn');
-  declines(engine, () => engine.buyIdeaSlot()); // three is the most this story allows
+  assert.deepEqual(engine.pencilSlots(), { used: 2, total: 2 });
   assert.equal(engine.state.points, 1);
 });
 
-test('an idea being turned over can be put down for nothing and taken up again from the start', () => {
+test('a paragraph in pencil can be rubbed out for nothing and taken up again; one in ink cannot be withdrawn', () => {
   const engine = begin(thinking());
   engine.takeUpIdea('third');
-  use(engine, 'a.talk');
-  assert.deepEqual(engine.state.ideas['third'], { status: 'mulling', left: 600 - 80 });
-  assert.equal(engine.dropIdea('third'), true);
-  assert.deepEqual(engine.state.ideas['third'], { status: 'offered', left: 0 });
-  assert.equal(engine.state.points, 0);
-  assert.equal(engine.takeUpIdea('third'), true);
-  assert.deepEqual(engine.state.ideas['third'], { status: 'mulling', left: 600 });
-});
-
-test('letting go of a matured idea costs points, is refused without them, and removes it and what it gave', () => {
-  const engine = begin(thinking());
   engine.takeUpIdea('joke');
-  use(engine, 'a.talk');
-  assert.equal(engine.rating('reason'), 4);
-  declines(engine, () => engine.dropIdea('joke')); // nothing to pay with
-  use(engine, 'a.learn');
-  assert.equal(engine.dropIdea('joke'), true);
+  assert.equal(engine.dropIdea('third'), true);
+  assert.deepEqual(engine.state.ideas['third'], { status: 'offered' });
   assert.equal(engine.state.points, 0);
-  assert.equal(engine.state.ideas['joke'], undefined);
-  assert.equal(engine.rating('reason'), 3);
-  assert.deepEqual(engine.ideaSlots(), { used: 0, total: 2 });
-  declines(engine, () => engine.dropIdea('joke')); // already gone
-  declines(engine, () => engine.dropIdea('third')); // merely offered: there is nothing to let go of
+  assert.deepEqual(engine.pencilSlots(), { used: 1, total: 2 });
+  assert.equal(engine.takeUpIdea('third'), true);
+
+  use(engine, 'a.desk');
+  assert.equal(engine.rating('reason'), 4);
+  use(engine, 'a.turn'); // even with a point in hand
+  declines(engine, () => engine.dropIdea('joke'));
+  declines(engine, () => engine.dropIdea('third')); // inked the same evening
+  assert.equal(engine.state.ideas['joke']?.status, 'held');
+  declines(engine, () => engine.dropIdea('account')); // merely offered: there is nothing to rub out
+  declines(engine, () => engine.dropIdea('fourth')); // never offered
   declines(engine, () => engine.dropIdea('nonsense'));
 });
 
-test('an idea that lowers what a meter can hold takes the excess with it; letting go gives the room back, not the contents', () => {
+test('an endless paragraph can be rubbed out like any other in pencil, and what it did goes with it', () => {
+  const engine = begin(thinking());
+  engine.takeUpIdea('account');
+  assert.equal(engine.rating('reason'), 4);
+  assert.equal(engine.dropIdea('account'), true);
+  assert.equal(engine.rating('reason'), 3);
+  assert.deepEqual(engine.pencilSlots(), { used: 0, total: 2 });
+});
+
+test('a paragraph that lowers what a meter can hold takes the excess with it; rubbing it out gives the room back, not the contents', () => {
   const engine = begin(thinking());
   assert.equal(engine.state.meters['nerve'], 3);
   engine.takeUpIdea('account');
@@ -208,7 +226,7 @@ test('an idea that lowers what a meter can hold takes the excess with it; lettin
   assert.equal(engine.state.meters['nerve'], 2);
 });
 
-test('ideas can be managed while a choice is waiting, and conditions on them see the change at once', () => {
+test('paragraphs can be managed while a choice is waiting, and conditions on them see the change at once', () => {
   const story = thinking({
     locations: { 'a.hall': { spots: ['a.hub'] } },
     nodes: { 'a.hub': [choice(opt('Is it a joke?', [loop()], { if: 'mulling(joke)' }), opt('Leave', [exit()]))] },
@@ -218,6 +236,31 @@ test('ideas can be managed while a choice is waiting, and conditions on them see
   assert.deepEqual(labels(engine), ['Leave']);
   assert.equal(engine.takeUpIdea('joke'), true);
   assert.deepEqual(labels(engine), ['Is it a joke?', 'Leave']);
+  assert.equal(engine.dropIdea('joke'), true);
+  assert.deepEqual(labels(engine), ['Leave']);
+});
+
+test('taking a paragraph up or rubbing it out is refused when it would leave the choice in progress with nothing to pick', () => {
+  const story = thinking({
+    locations: { 'a.hall': { spots: ['a.unsure', 'a.sure'] } },
+    nodes: {
+      // The only option goes away once the joke is in pencil...
+      'a.unsure': [choice(opt('Say you have no theory', [exit()], { if: '!mulling(joke)' })), say('too late'), exit()],
+      // ...and this one is there only while the account is.
+      'a.sure': [choice(opt('Read from your account', [exit()], { if: 'mulling(account)' })), say('too late'), exit()],
+    },
+  });
+  const engine = begin(story);
+  use(engine, 'a.unsure');
+  declines(engine, () => engine.takeUpIdea('joke'));
+  assert.deepEqual(labels(engine), ['Say you have no theory']);
+  assert.equal(engine.takeUpIdea('account'), true); // one that strands nobody is still allowed
+  pick(engine, 'Say you have no theory');
+
+  use(engine, 'a.sure');
+  declines(engine, () => engine.dropIdea('account'));
+  assert.deepEqual(labels(engine), ['Read from your account']);
+  assert.equal(engine.state.ideas['account']?.status, 'mulling');
 });
 
 // ================================================================ items

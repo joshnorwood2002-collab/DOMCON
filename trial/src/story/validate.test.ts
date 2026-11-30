@@ -28,7 +28,7 @@ const FIXTURE_ENV: ValidateEnv = {
 // declares is used, and everything in it can be reached.
 const WORLD = `
 RULES
-  CUSTOM_POINTS: 3
+  PENCIL_SLOTS: 3
 GROUP head "The Head"
 VOICE reason "Reason" IN head
 METER nerve "Nerve" BASE 3
@@ -36,15 +36,15 @@ COUNTER defiance "Defiance" CONDUCT
 ITEM apple "An apple"
 IDEA joke "A Joke"
   PROMPT: Suppose it is a joke.
-  MINUTES: 10
   RESULT: It is not.
+  ENTRY: The accused submitted that it was a joke.
 CHARACTER clerk "The Clerk"
   LOOK: build=slight
 TASK find "Find the office"
 ENDING out "Out"
 CHAPTER one "One"
   NUMBER: 1
-  WEEK: 1
+  MONTH: 1
 BUILD plain "Plain"
   RATINGS: reason 2
 LOCATION a.room "Room"
@@ -217,7 +217,7 @@ test('flags: the message counts the other places and suggests a flag that is set
 
 test('flags: a flag named like an item, an idea or a task gets the test it wanted', () => {
   only(lint(inNode('IF apple', '  NARRATOR: x', 'EXIT')), 'error', 2, /"apple" is an item: to test whether it is carried write has\(apple\)/);
-  only(lint(inNode('IF joke', '  NARRATOR: x', 'EXIT')), 'error', 2, /"joke" is an idea: to test whether it is held write idea\(joke\), or mulling\(joke\)/);
+  only(lint(inNode('IF joke', '  NARRATOR: x', 'EXIT')), 'error', 2, /"joke" is an idea: to test whether it has been fair-copied write idea\(joke\), or mulling\(joke\) while it is in pencil/);
   only(lint(inNode('IF find', '  NARRATOR: x', 'EXIT')), 'error', 2, /"find" is a task: to test it write task\(find\) while it is open or done\(find\)/);
 });
 
@@ -235,10 +235,10 @@ test('flags: every way of setting counts, and "before_" flags are the game\'s ow
     '  USE: set used_badge',
     'IDEA plan "A Plan"',
     '  PROMPT: p',
-    '  MINUTES: 5',
     '  WHILE: set planning',
     '  RESULT: r',
     '  AFTER: set planned',
+    '  ENTRY: The accused made a plan.',
     inNode('> give badge', '> offer plan', '> set told', 'IF wearing_badge and used_badge and planning and planned and told and before_out', '  NARRATOR: x', 'EXIT'),
   ].join('\n');
   assert.deepEqual(lint(script), []);
@@ -248,8 +248,23 @@ test('flags: every way of setting counts, and "before_" flags are the game\'s ow
   assert.deepEqual(flags.get('told')?.sets, [{ file: 'test.docket', line: 13 }]);
   assert.deepEqual(flags.get('told')?.reads, [{ file: 'test.docket', line: 14 }]);
   assert.deepEqual(flags.get('wearing_badge')?.sets, [{ file: 'test.docket', line: 2 }]);
-  assert.deepEqual(flags.get('planned')?.sets, [{ file: 'test.docket', line: 9 }]);
+  assert.deepEqual(flags.get('planned')?.sets, [{ file: 'test.docket', line: 8 }]);
   assert.deepEqual(flags.get('before_out'), { id: 'before_out', sets: [], unsets: [], reads: [{ file: 'test.docket', line: 14 }] });
+});
+
+test('flags: the IF of a COINCIDENCE reads its flags like any other condition', () => {
+  const coincidence = (condition: string): string => [`COINCIDENCE IF ${condition}`, '  TEXT: A washerwoman crossed the room with a tub.'].join('\n');
+  // Read there and set nowhere: the usual error, on the COINCIDENCE line.
+  only(lint([inNode('> set in_court', 'IF in_court', '  NARRATOR: x', 'EXIT'), coincidence('in_cuort')].join('\n')), 'error', 6, /The flag "in_cuort" is read here, but nothing ever sets it, so it can never be true\. Did you mean "in_court"\?/);
+  // Set in a node and read only there: that is a read, so nothing is said.
+  const script = [inNode('> set in_court', 'EXIT'), coincidence('in_court and !before_out and stage >= 2')].join('\n');
+  assert.deepEqual(lint(script), []);
+  const flags = flagUses(compile(script));
+  assert.deepEqual(flags.get('in_court'), { id: 'in_court', sets: [{ file: 'test.docket', line: 2 }], unsets: [], reads: [{ file: 'test.docket', line: 4 }] });
+  // Without the coincidence the same flag is set and never read.
+  only(lint(inNode('> set in_court', 'EXIT')), 'warning', 2, /The flag "in_court" is set here, but nothing ever reads it/);
+  // A coincidence with no IF reads nothing.
+  assert.deepEqual(lint('COINCIDENCE\n  TEXT: Somewhere below, a gramophone began the same record again.'), []);
 });
 
 // ================================================================ places
@@ -378,7 +393,7 @@ test('originality: no voice may take a name or an id from the list', () => {
 });
 
 test('originality: nor may a group, an idea, a meter or a counter, by name or by id', () => {
-  const idea = (id: string, name: string): string => [`IDEA ${id} "${name}"`, '  PROMPT: p', '  MINUTES: 5', '  RESULT: r', inNode(`> offer ${id}`, 'EXIT')].join('\n');
+  const idea = (id: string, name: string): string => [`IDEA ${id} "${name}"`, '  PROMPT: p', '  RESULT: r', inNode(`> offer ${id}`, 'EXIT')].join('\n');
   only(lint('GROUP mind "INTELLECT"\nVOICE wit "Wit" IN mind'), 'error', 1, /The group with the name "INTELLECT" takes "Intellect" from another game/);
   only(lint('GROUP psyche "The Attic"\nVOICE wit "Wit" IN psyche'), 'error', 1, /The group with the id "psyche" takes "Psyche"/);
   only(lint(idea('cabinet', 'Thought-Cabinet')), 'error', 1, /The idea with the name "Thought-Cabinet" takes "Thought Cabinet"/);
@@ -388,7 +403,7 @@ test('originality: nor may a group, an idea, a meter or a counter, by name or by
   only(lint('COUNTER standing "Authority" CONDUCT'), 'error', 1, /The counter with the name "Authority" takes "Authority"/);
   only(lint('COUNTER drama'), 'error', 1, /The counter with the id "drama" takes "Drama"/);
   // The guard is about the game's systems. A person, a thing or a chapter may be called what the story needs.
-  assert.deepEqual(lint(['CHARACTER usher "The Authority"', 'ITEM book "Encyclopedia"', 'CHAPTER drama "Drama"', '  NUMBER: 2', '  WEEK: 2', inNode('> chapter drama', '> give book', 'USHER: Yes.', 'EXIT')].join('\n')), []);
+  assert.deepEqual(lint(['CHARACTER usher "The Authority"', 'ITEM book "Encyclopedia"', 'CHAPTER drama "Drama"', '  NUMBER: 2', '  MONTH: 2', inNode('> chapter drama', '> give book', 'USHER: Yes.', 'EXIT')].join('\n')), []);
 });
 
 // ================================================================ interruptions
@@ -408,29 +423,12 @@ test('interruptions: RETURN belongs to nodes a ZERO line leads to, and EXIT does
 
 test('unused: things declared and never brought into the story are warnings', () => {
   only(lint('ENDING like_a_dog "Like a Dog"'), 'warning', 1, /The ending "like_a_dog" is declared, but no node ever finishes with END and its id/);
-  only(lint('IDEA plan "A Plan"\n  PROMPT: p\n  MINUTES: 5\n  RESULT: r'), 'warning', 1, /The idea "plan" is declared, but nothing ever offers it/);
+  only(lint('IDEA plan "A Plan"\n  PROMPT: p\n  RESULT: r'), 'warning', 1, /The idea "plan" is declared, but nothing ever offers it/);
   only(lint('ITEM pear "A pear"'), 'warning', 1, /The item "pear" is declared, but nothing ever gives it to K\./);
   only(lint('TASK wait "Wait"'), 'warning', 1, /The task "wait" is declared, but nothing ever opens it/);
-  only(lint('CHAPTER two "Two"\n  NUMBER: 2\n  WEEK: 2'), 'warning', 1, /The chapter "two" is declared, but nothing ever begins it/);
+  only(lint('CHAPTER two "Two"\n  NUMBER: 2\n  MONTH: 2'), 'warning', 1, /The chapter "two" is declared, but nothing ever begins it/);
   only(lint('CHARACTER usher "The Usher"'), 'warning', 1, /The character "usher" is declared, but never speaks a line and never stands at a SPOT/);
   only(lint('GROUP attic "The Attic"'), 'warning', 1, /The group "attic" has no voices in it/);
-});
-
-test('rules: the points for a hand-made character must be shareable among the groups that can be chosen', () => {
-  const rules = (points: number, extra = ''): Diagnostic[] => {
-    const { story, diagnostics } = parseStory([{ name: 'test.docket', text: world(extra).replace('CUSTOM_POINTS: 3', `CUSTOM_POINTS: ${points}`) }]);
-    assert.deepEqual(diagnostics, []);
-    assert.ok(story);
-    return validateStory(story, ENV);
-  };
-  // One group that can be chosen, each given 1 to 5.
-  assert.deepEqual(rules(1), []);
-  assert.deepEqual(rules(5), []);
-  only(rules(6), 'warning', 2, /CUSTOM_POINTS \(6\) among 1 group, each given from 1 to 5: that allows 1 to 5 points in all/);
-  only(rules(0), 'warning', 2, /CUSTOM_POINTS \(0\)/);
-  // A group whose voices are all locked is not chosen, so it does not count; a second open group does.
-  only(rules(6, 'GROUP attic "The Attic"\nVOICE accused "The Accused" IN attic LOCKED\n'), 'warning', 4, /among 1 group/);
-  assert.deepEqual(rules(6, 'GROUP body "The Body"\nVOICE lungs "Lungs" IN body\n'), []);
 });
 
 // ================================================================ a story from elsewhere

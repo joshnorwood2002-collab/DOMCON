@@ -2,18 +2,11 @@
 // format once or more, and it can be played to either of its two endings.
 
 RULES
-  XP_PER_POINT: 50
-  MAX_RATING: 8
-  IDEA_SLOTS: 2
-  MAX_IDEA_SLOTS: 4
-  DROP_COST: 1
-  SECONDS_PER_LINE: 20
-  XP_PER_CHECK: 5
-  XP_PER_CHAPTER: 10
-  XP_PER_IDEA: 15
-  CUSTOM_POINTS: 6
-  CUSTOM_MIN: 1
-  CUSTOM_MAX: 5
+  MAX_RATING: 6
+  ATTEMPTS_PER_POINT: 2
+  POINTS_PER_CHAPTER: 1
+  PENCIL_SLOTS: 2
+  LEAVES_PER_STAGE: 2
 
 GROUP head "The Head"
   ABOUT: What thinks.
@@ -29,6 +22,7 @@ VOICE reason "Reason" IN head
 
 VOICE pride "Pride" IN head
   ABOUT: Knows your rank.
+  CAPPED: nerve
 
 VOICE lungs "Lungs" IN body
   ABOUT: Breathes for you.
@@ -37,7 +31,7 @@ VOICE accused "The Accused" IN attic LOCKED
   ABOUT: Knows how things are done up here. Nobody taught it.
   GROWS: leaves / 2
 
-VOICE doorkeeper "The Doorkeeper" IN attic LOCKED
+VOICE doorkeeper "The Doorkeeper" IN attic LOCKED UNROLLED
   ABOUT: Never says no. Says not now.
   GROWS: doors_untried / 1
 
@@ -57,8 +51,12 @@ COUNTER money "Kronen" PURSE
 COUNTER visits
   ABOUT: Times you have stopped to breathe. Bookkeeping only.
 
-COUNTER rank "Rank" CONDUCT
+COUNTER rank "Rank" HABIT
   ABOUT: Times you have reminded somebody who you are.
+  FEEDS: use
+
+COUNTER use "Use" CONDUCT
+  ABOUT: People treated as staff.
 
 ITEM apple "An apple"
   ABOUT: Bought yesterday. Yesterday was a different kind of day.
@@ -70,10 +68,10 @@ ITEM badge "A clerk's badge"
 
 IDEA all_a_joke "It Is All a Joke"
   PROMPT: Suppose the whole thing is a joke your colleagues are playing.
-  MINUTES: 10
   WHILE: reason -1
   RESULT: It is not a joke. Jokes end.
   AFTER: pride +1, nerve +1, set knows_no_joke
+  ENTRY: The accused submitted that the matter was a joke.
 
 CHARACTER clerk "The Clerk"
   ROLE: Information
@@ -99,13 +97,22 @@ ENDING carried_out "Carried Out"
 
 CHAPTER one "The Corridor"
   NUMBER: 1
-  WEEK: 2
+  MONTH: 1
   DATE: A Sunday morning
 
 CHAPTER two "The Office"
   NUMBER: 2
-  WEEK: 3
+  MONTH: 2
   DATE: The same Sunday, later
+
+COINCIDENCE IF dark
+  TEXT: Somebody carried a lamp past the far end of the corridor and did not stop.
+
+COINCIDENCE
+  TEXT: A door opened, a clerk looked out, and the door closed again.
+
+COINCIDENCE
+  TEXT: Below in the yard a child began to count aloud and lost its place.
 
 BUILD thinker "The Thinker"
   ABOUT: More head than body.
@@ -137,7 +144,6 @@ LOCATION test.office "The office"
 NODE test.begin
   > chapter one
   > move test.corridor
-  > clock 09:00
   > add money 5
   > give apple
   > task find_office
@@ -159,13 +165,13 @@ NODE test.clerk
       K: The one I was summoned to.
       CLERK: Then it is that door. It is *always* that door.
       > set talked_clerk
-      > xp 20
+      > point 1
       LOOP
     * "Is this a joke?" ONCE IF !idea(all_a_joke) and !mulling(all_a_joke)
       CLERK: I am not in a position to say.
       > offer all_a_joke
       LOOP
-    * CHECK pride 9 "I am not accustomed to waiting in corridors." TAG rank
+    * CHECK pride 3 "I am not accustomed to waiting in corridors." TAG rank
       MOD +1 IF wearing_badge "You are wearing a badge"
       MOD -1 IF breath <= 1 "You are short of breath"
       PASS
@@ -178,10 +184,9 @@ NODE test.clerk
         CLERK: Nobody is.
         > hurt nerve 1
         LOOP
-    * CHECK reason 12 [Read the notice on the wall behind him.] FINAL
+    * CHECK reason 6 [Read the notice on the wall behind him.] FINAL
       PASS
         NARRATOR: It is a list of names. Yours is on it, spelled correctly.
-        > xp 30
         > raise reason 1
       FAIL
         NARRATOR: The print swims. You are sure it said something.
@@ -215,7 +220,7 @@ NODE test.badge
 
 NODE test.breathe
   > add visits 1
-  ROLL lungs 8 "Get your breath back"
+  ROLL lungs 2 "Get your breath back"
     MOD -2 IF dark "The lamps have been turned down"
     PASS
       NARRATOR: The air goes in. It is not good air, but it goes in.
@@ -257,6 +262,10 @@ NODE test.office_arrive
 NODE test.desk
   NARRATOR: A file lies open on the desk. It is yours.
   CHOICE
+    * [Sit down at it and write the joke out in ink.] ONCE IF mulling(all_a_joke)
+      > faircopy
+      NARRATOR: It takes a page. It reads worse in ink.
+      LOOP
     * [Read it.] ONCE
       IF reason >= 4
         NARRATOR: You read it. It describes this moment, including the reading.
@@ -272,7 +281,7 @@ NODE test.desk
       LOOP
     * "I am leaving."
       NARRATOR: Nobody stops you. Nobody was ever going to.
-      IF leaves >= 1
+      IF stage >= 2 and month >= 2 and inked >= 0
         FILE: The accused left of his own accord.
       END walked_out
     * [Step back from the desk.]

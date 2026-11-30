@@ -1,6 +1,7 @@
 // Numbers about a compiled story, for the people writing it: how long each
 // chapter is, how the checks are spread across the voices and how hard they
-// are, how often each voice gets to interject, which flags exist. Nothing here
+// are, how often each voice gets to interject, how often each of K.'s habits
+// is on offer, how much the file notes, which flags exist. Nothing here
 // judges; `npm run lint-story -- --stats` prints it and the writers decide.
 
 import type { Id, Speaker, Story } from '../contracts.ts';
@@ -18,6 +19,15 @@ export interface ChapterStats {
   readonly lines: number;
   readonly options: number;
   readonly checks: number;
+  /** Lines the FILE speaks: the leaves the script itself can add in this chapter. */
+  readonly fileLines: number;
+}
+
+/** One of K.'s habits (a HABIT counter), and how many options carry it as their TAG. */
+export interface HabitStats {
+  readonly id: Id;
+  readonly name: string;
+  readonly options: number;
 }
 
 export interface VoiceStats {
@@ -58,7 +68,7 @@ export interface StoryStats {
     readonly total: number;
     /** Lines, option labels, check titles and modifier reasons. */
     readonly inNodes: number;
-    /** Names, descriptions, ideas, places: everything written outside a node. */
+    /** Names, descriptions, ideas, places, coincidences: everything written outside a node. */
     readonly elsewhere: number;
   };
   /** In chapter order, with "other" last when any node falls outside the chapters. */
@@ -87,9 +97,12 @@ export interface StoryStats {
     readonly items: number;
     readonly tasks: number;
     readonly endings: number;
+    readonly coincidences: number;
   };
   /** In declaration order. */
   readonly voices: readonly VoiceStats[];
+  /** Every HABIT counter, in declaration order, including those no option carries. */
+  readonly habits: readonly HabitStats[];
   /** Those mentioned in nodes first, then in places, items and ideas. */
   readonly flags: readonly FlagStats[];
   /** The ten longest lines, longest first. */
@@ -126,12 +139,13 @@ export function storyStats(story: Story): StoryStats {
     lines: number;
     options: number;
     checks: number;
+    fileLines: number;
   }
   const chapters = new Map<Id, ChapterTally>();
   for (const chapter of Object.values(story.chapters).sort((a, b) => a.number - b.number)) {
-    chapters.set(chapter.id, { id: chapter.id, name: chapter.name, number: chapter.number, nodes: 0, words: 0, lines: 0, options: 0, checks: 0 });
+    chapters.set(chapter.id, { id: chapter.id, name: chapter.name, number: chapter.number, nodes: 0, words: 0, lines: 0, options: 0, checks: 0, fileLines: 0 });
   }
-  const other: ChapterTally = { id: 'other', name: 'Outside the chapters', number: null, nodes: 0, words: 0, lines: 0, options: 0, checks: 0 };
+  const other: ChapterTally = { id: 'other', name: 'Outside the chapters', number: null, nodes: 0, words: 0, lines: 0, options: 0, checks: 0, fileLines: 0 };
 
   interface VoiceTally {
     lines: number;
@@ -143,13 +157,15 @@ export function storyStats(story: Story): StoryStats {
   const voices = new Map<Id, VoiceTally>();
   for (const id of Object.keys(story.voices)) voices.set(id, { lines: 0, gatedLines: 0, chosenChecks: 0, rolls: 0, difficulties: [] });
 
+  const habits = new Map<Id, number>();
+  for (const counter of Object.values(story.counters)) if (counter.kind === 'habit') habits.set(counter.id, 0);
+
   const longest: LongLine[] = [];
   let spots = 0;
   let ways = 0;
   let doors = 0;
   let tagged = 0;
   let gatedLines = 0;
-  let fileLines = 0;
 
   for (const node of Object.values(story.nodes)) {
     const chapter = chapters.get(node.id.split('.')[0] ?? '') ?? other;
@@ -159,7 +175,7 @@ export function storyStats(story: Story): StoryStats {
         chapter.lines++;
         chapter.words += countWords(op.text);
         longest.push({ node: node.id, speaker: speakerName(op.who), length: op.text.length, text: op.text });
-        if (op.who.kind === 'file') fileLines++;
+        if (op.who.kind === 'file') chapter.fileLines++;
         if (op.gate) gatedLines++;
         if (op.who.kind === 'voice') {
           const voice = voices.get(op.who.id);
@@ -174,7 +190,11 @@ export function storyStats(story: Story): StoryStats {
           // A chosen check's title is its label, so the label is counted once.
           chapter.words += countWords(option.label);
           if (option.door) doors++;
-          if (option.tag !== undefined) tagged++;
+          if (option.tag !== undefined) {
+            tagged++;
+            // The parser lets only a habit be a tag; a story from elsewhere is counted as it stands.
+            habits.set(option.tag, (habits.get(option.tag) ?? 0) + 1);
+          }
           if (!option.check) continue;
           chapter.checks++;
           for (const mod of option.check.mods) chapter.words += countWords(mod.reason);
@@ -207,12 +227,13 @@ export function storyStats(story: Story): StoryStats {
   // A hidden counter's name and description are bookkeeping the player never sees.
   for (const d of Object.values(story.counters)) if (d.kind !== 'hidden') read(d.name, d.about);
   for (const d of Object.values(story.items)) read(d.name, d.about);
-  for (const d of Object.values(story.ideas)) read(d.name, d.prompt, d.result);
+  for (const d of Object.values(story.ideas)) read(d.name, d.prompt, d.result, d.entry ?? '');
   for (const d of Object.values(story.characters)) read(d.name, d.role);
   for (const d of Object.values(story.tasks)) read(d.name, d.about);
   for (const d of Object.values(story.endings)) read(d.name, d.about);
   for (const d of Object.values(story.chapters)) read(d.name, d.date);
   for (const d of Object.values(story.builds)) read(d.name, d.about);
+  for (const d of story.coincidences) read(d.text);
   for (const location of Object.values(story.locations)) {
     read(location.name, location.about);
     spots += location.spots.length;
@@ -263,7 +284,7 @@ export function storyStats(story: Story): StoryStats {
       chosenChecks,
       rolls,
       gatedLines,
-      fileLines,
+      fileLines: sum((chapter) => chapter.fileLines),
       flags: flags.length,
       characters: Object.keys(story.characters).length,
       voices: Object.keys(story.voices).length,
@@ -271,8 +292,10 @@ export function storyStats(story: Story): StoryStats {
       items: Object.keys(story.items).length,
       tasks: Object.keys(story.tasks).length,
       endings: Object.keys(story.endings).length,
+      coincidences: story.coincidences.length,
     },
     voices: voiceList,
+    habits: [...habits.entries()].map(([id, options]) => ({ id, name: story.counters[id]?.name ?? id, options })),
     flags,
     longestLines: longest.sort((a, b) => b.length - a.length).slice(0, 10),
   };
@@ -293,7 +316,7 @@ function table(head: readonly string[], rows: readonly (readonly (string | numbe
   return [`  ${headLine}`, `  ${'-'.repeat(headLine.length)}`, ...cells.slice(1).map((row) => `  ${lay(row)}`)];
 }
 
-/** How the difficulties asked of a voice are spread, as a compact line: "7 9x2 11 13". */
+/** How the difficulties asked of a voice are spread, as a compact line: "1 3x2 5 7". */
 function spread(difficulties: readonly number[]): string {
   const counts = new Map<number, number>();
   for (const d of difficulties) counts.set(d, (counts.get(d) ?? 0) + 1);
@@ -305,23 +328,23 @@ export function formatStats(stats: StoryStats): string {
   const out: string[] = [];
   const c = stats.counts;
   out.push('WORDS');
-  out.push(`  ${stats.words.total} in all: ${stats.words.inNodes} in nodes, ${stats.words.elsewhere} in names, descriptions and places`);
+  out.push(`  ${stats.words.total} in all: ${stats.words.inNodes} in nodes, ${stats.words.elsewhere} in names, descriptions, places and coincidences`);
   out.push('');
   out.push('CHAPTERS');
   out.push(
     ...table(
-      ['#', 'chapter', 'name', 'nodes', 'words', 'lines', 'options', 'checks'],
-      stats.chapters.map((ch) => [ch.number ?? '-', ch.id, ch.name, ch.nodes, ch.words, ch.lines, ch.options, ch.checks]),
-      [0, 3, 4, 5, 6, 7],
+      ['#', 'chapter', 'name', 'nodes', 'words', 'lines', 'options', 'checks', 'FILE lines'],
+      stats.chapters.map((ch) => [ch.number ?? '-', ch.id, ch.name, ch.nodes, ch.words, ch.lines, ch.options, ch.checks, ch.fileLines]),
+      [0, 3, 4, 5, 6, 7, 8],
     ),
   );
   out.push('');
   out.push('COUNTS');
   out.push(`  nodes ${c.nodes}   locations ${c.locations}   spots ${c.spots}   ways ${c.ways}`);
   out.push(`  lines ${c.lines}   gated voice lines ${c.gatedLines}   FILE lines ${c.fileLines}`);
-  out.push(`  options ${c.options}   doors ${c.doors}   tagged ${c.tagged}`);
+  out.push(`  options ${c.options}   DOOR options ${c.doors}   tagged with a habit ${c.tagged}`);
   out.push(`  checks ${c.checks}: ${c.chosenChecks} chosen, ${c.rolls} rolled`);
-  out.push(`  characters ${c.characters}   voices ${c.voices}   ideas ${c.ideas}   items ${c.items}   tasks ${c.tasks}   endings ${c.endings}   flags ${c.flags}`);
+  out.push(`  characters ${c.characters}   voices ${c.voices}   ideas ${c.ideas}   items ${c.items}   tasks ${c.tasks}   endings ${c.endings}   coincidences ${c.coincidences}   flags ${c.flags}`);
   out.push('');
   out.push('VOICES');
   out.push(
@@ -331,6 +354,10 @@ export function formatStats(stats: StoryStats): string {
       [1, 2, 3, 4, 5, 6, 7, 8],
     ),
   );
+  out.push('');
+  out.push('HABITS');
+  if (stats.habits.length === 0) out.push('  (none)');
+  else out.push(...table(['habit', 'name', 'options'], stats.habits.map((h) => [h.id, h.name, h.options]), [2]));
   out.push('');
   out.push('FLAGS');
   if (stats.flags.length === 0) out.push('  (none)');

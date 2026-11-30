@@ -1,0 +1,255 @@
+// STAND-IN for the Interims and the scenes that belong to them. The real file replaces this whole file.
+
+LOCATION interim.calendar "The weeks between"
+  ART calendar
+  ABOUT: A leaf of the calendar.
+  SPOT leaf "The calendar" -> interim.standin_look
+
+NODE interim.standin_look
+  NARRATOR: (Nothing yet.)
+  EXIT
+
+NODE interim.one
+  > move interim.calendar
+  NARRATOR: (Interim one is still to be written.)
+  IF telephoned_hasterer
+    NARRATOR: (stand-in: telephoned_hasterer is set)
+  IF defended_burstner
+    NARRATOR: (stand-in: defended_burstner is set)
+  IF asked_burstner_work
+    NARRATOR: (stand-in: asked_burstner_work is set)
+  IF reenacted_arrest
+    NARRATOR: (stand-in: reenacted_arrest is set)
+  IF kissed_burstner
+    NARRATOR: (stand-in: kissed_burstner is set)
+  IF clause_clerks
+    NARRATOR: (stand-in: clause_clerks is set)
+  IF fainted_in_offices
+    NARRATOR: (stand-in: fainted_in_offices is set)
+  IF chose_apparent
+    NARRATOR: (stand-in: chose_apparent is set)
+  IF chose_protraction
+    NARRATOR: (stand-in: chose_protraction is set)
+  IF dismissed_huld
+    NARRATOR: (stand-in: dismissed_huld is set)
+  IF kept_huld
+    NARRATOR: (stand-in: kept_huld is set)
+  CHOICE
+    * [stand-in: an evening at the desk] ONCE
+      > faircopy
+      > add the_case 1
+      LOOP
+    * [stand-in: an evening for himself] ONCE
+      > add the_life 1
+      > heal breath 6
+      LOOP
+    * [stand-in: the rounds] ONCE IF chose_apparent
+      > add rounds 1
+      > add the_case 1
+      LOOP
+    * [stand-in: the magistrate] ONCE IF chose_protraction
+      > add attended 1
+      > add the_case 1
+      LOOP
+    * [stand-in: go on]
+      -> examination.begin
+
+NODE interim.two
+  > move interim.calendar
+  NARRATOR: (Interim two is still to be written.)
+  CHOICE
+    * [stand-in: an evening at the desk] ONCE
+      > faircopy
+      > add the_case 1
+      LOOP
+    * [stand-in: an evening for himself] ONCE
+      > add the_life 1
+      > heal breath 6
+      LOOP
+    * [stand-in: the rounds] ONCE IF chose_apparent
+      > add rounds 1
+      > add the_case 1
+      LOOP
+    * [stand-in: the magistrate] ONCE IF chose_protraction
+      > add attended 1
+      > add the_case 1
+      LOOP
+    * [stand-in: go on]
+      -> offices.begin
+
+NODE interim.three
+  > move interim.calendar
+  NARRATOR: (Interim three is still to be written.)
+  CHOICE
+    * [stand-in: friend_done] ONCE
+      > set friend_done
+      LOOP
+    * [stand-in: opened_burstner_door] ONCE
+      > set opened_burstner_door
+      LOOP
+    * [stand-in: visited_mother] ONCE
+      > set visited_mother
+      LOOP
+    * [stand-in: lost_client_list] ONCE
+      > set lost_client_list
+      LOOP
+    * [stand-in: lost_signature] ONCE
+      > set lost_signature
+      LOOP
+    * [stand-in: lost_private_office] ONCE
+      > set lost_private_office
+      LOOP
+    * [stand-in: an evening at the desk] ONCE
+      > faircopy
+      > add the_case 1
+      LOOP
+    * [stand-in: an evening for himself] ONCE
+      > add the_life 1
+      > heal breath 6
+      LOOP
+    * [stand-in: the rounds] ONCE IF chose_apparent
+      > add rounds 1
+      > add the_case 1
+      LOOP
+    * [stand-in: the magistrate] ONCE IF chose_protraction
+      > add attended 1
+      > add the_case 1
+      LOOP
+    * [stand-in: go on]
+      -> whipper.begin
+
+NODE interim.four
+  > move interim.calendar
+  NARRATOR: (Interim four is still to be written.)
+  CHOICE
+    * [stand-in: an evening at the desk] ONCE
+      > faircopy
+      > add the_case 1
+      LOOP
+    * [stand-in: an evening for himself] ONCE
+      > add the_life 1
+      > heal breath 6
+      LOOP
+    * [stand-in: the rounds] ONCE IF chose_apparent
+      > add rounds 1
+      > add the_case 1
+      LOOP
+    * [stand-in: the magistrate] ONCE IF chose_protraction
+      > add attended 1
+      > add the_case 1
+      LOOP
+    * [stand-in: go on]
+      -> uncle.begin
+
+NODE interim.five
+  > move interim.calendar
+  NARRATOR: (Interim five is still to be written.)
+  CHOICE
+    * [stand-in: an evening at the desk] ONCE
+      > faircopy
+      > add the_case 1
+      LOOP
+    * [stand-in: an evening for himself] ONCE
+      > add the_life 1
+      > heal breath 6
+      LOOP
+    * [stand-in: the rounds] ONCE IF chose_apparent
+      > add rounds 1
+      > add the_case 1
+      LOOP
+    * [stand-in: the magistrate] ONCE IF chose_protraction
+      > add attended 1
+      > add the_case 1
+      LOOP
+    * [stand-in: go on]
+      -> painter.begin
+
+NODE interim.six
+  > move interim.calendar
+  NARRATOR: (Interim six is still to be written.)
+  CHOICE
+    * [stand-in: an evening at the desk] ONCE
+      > faircopy
+      > add the_case 1
+      LOOP
+    * [stand-in: an evening for himself] ONCE
+      > add the_life 1
+      > heal breath 6
+      LOOP
+    * [stand-in: the rounds] ONCE IF chose_apparent
+      > add rounds 1
+      > add the_case 1
+      LOOP
+    * [stand-in: the magistrate] ONCE IF chose_protraction
+      > add attended 1
+      > add the_case 1
+      LOOP
+    * [stand-in: go on]
+      -> block.begin
+
+NODE interim.seven
+  > move interim.calendar
+  NARRATOR: (Interim seven is still to be written.)
+  CHOICE
+    * [stand-in: an evening at the desk] ONCE
+      > faircopy
+      > add the_case 1
+      LOOP
+    * [stand-in: an evening for himself] ONCE
+      > add the_life 1
+      > heal breath 6
+      LOOP
+    * [stand-in: the rounds] ONCE IF chose_apparent
+      > add rounds 1
+      > add the_case 1
+      LOOP
+    * [stand-in: the magistrate] ONCE IF chose_protraction
+      > add attended 1
+      > add the_case 1
+      LOOP
+    * [stand-in: go on]
+      -> cathedral.begin
+
+NODE interim.eight
+  > move interim.calendar
+  NARRATOR: (Interim eight is still to be written.)
+  CHOICE
+    * [stand-in: an evening at the desk] ONCE
+      > faircopy
+      > add the_case 1
+      LOOP
+    * [stand-in: an evening for himself] ONCE
+      > add the_life 1
+      > heal breath 6
+      LOOP
+    * [stand-in: the rounds] ONCE IF chose_apparent
+      > add rounds 1
+      > add the_case 1
+      LOOP
+    * [stand-in: the magistrate] ONCE IF chose_protraction
+      > add attended 1
+      > add the_case 1
+      LOOP
+    * [stand-in: go on]
+      -> the_end.begin
+
+NODE common.faint
+  FILE: The accused was unwell.
+  > heal breath 3
+  IF court_scene and month == 2
+    -> offices.after_faint
+  ELIF court_scene and month == 5
+    -> uncle.after_faint
+  ELIF court_scene and month == 8
+    -> painter.after_faint
+  ELIF court_scene and month == 10
+    -> block.after_faint
+  ELIF court_scene and month == 11
+    -> cathedral.after_faint
+  RETURN
+
+NODE common.standing_lost
+  > add privileges_lost 1
+  > heal standing 3
+  NARRATOR: (The Deputy Director takes something.)
+  RETURN

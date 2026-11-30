@@ -1,0 +1,51 @@
+// STAND-IN for the chapter "whipper". The real chapter replaces this whole file.
+
+LOCATION whipper.standin "A place still to be written"
+  ART corridor
+  ABOUT: Nothing is here yet.
+  SPOT window "Nothing yet" -> whipper.standin_look
+
+NODE whipper.begin
+  > chapter whipper
+  > move whipper.standin
+  NARRATOR: (The chapter "whipper" is still to be written.)
+  IF paid_for_breakfast
+    NARRATOR: (stand-in: paid_for_breakfast is set)
+  IF gave_linen
+    NARRATOR: (stand-in: gave_linen is set)
+  IF clause_warders
+    NARRATOR: (stand-in: clause_warders is set)
+  IF clause_inspector
+    NARRATOR: (stand-in: clause_inspector is set)
+  IF clause_clerks
+    NARRATOR: (stand-in: clause_clerks is set)
+  IF no_complaint
+    NARRATOR: (stand-in: no_complaint is set)
+  CHOICE
+    * [stand-in: offered_bribe_whipper] ONCE
+      > set offered_bribe_whipper
+      LOOP
+    * [stand-in: offered_self] ONCE
+      > set offered_self
+      LOOP
+    * [stand-in: shut_the_door] ONCE
+      > set shut_the_door
+      LOOP
+    * [stand-in: said_only_a_dog] ONCE
+      > set said_only_a_dog
+      LOOP
+    * [stand-in: opened_again] ONCE
+      > set opened_again
+      LOOP
+    * [stand-in: add regard 2] ONCE
+      > add regard 2
+      LOOP
+    * [stand-in: hurt standing 2] ONCE
+      > hurt standing 2
+      LOOP
+    * [stand-in: go on]
+      -> interim.four
+
+NODE whipper.standin_look
+  NARRATOR: (Nothing yet.)
+  EXIT

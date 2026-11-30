@@ -7,17 +7,36 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Engine, GameState, Story } from '../contracts.ts';
 import { createEngine } from './engine.ts';
-import { nextRandom, seedRng } from './rng.ts';
-import { choiceAt, ideaRoom, lookup, meterMax, offeredOptions } from './rules.ts';
+import { nextRandom, rollDie, seedRng } from './rng.ts';
+import { choiceAt, lookup, meterMax, offeredOptions, pencilRoom } from './rules.ts';
 import { RECORD_MAX, SAVE_FORMAT, loadState, serializeState } from './save.ts';
-import { act, choice, corridorStory, exit, fx, go, makeStory, opt, pick, ret, say, use } from './testkit.ts';
+import { act, choice, corridorStory, exit, fx, go, makeStory, opt, pick, ret, roll, say, use } from './testkit.ts';
 
 const story = corridorStory();
+
+/**
+ * A seed whose first roll (the breath) is a matched pair, so that a
+ * coincidence is used, and whose second (the boast, at 4 against 3) fails, so
+ * that a check is left waiting to reopen. The coincidence is drawn with the
+ * same dice, between the two rolls, which is why this is looked for by hand.
+ */
+function midSeed(): number {
+  for (let seed = 1; seed < 100_000; seed++) {
+    const k1 = rollDie(seedRng(seed));
+    const court1 = rollDie(k1.state);
+    if (k1.die !== court1.die) continue;
+    const k2 = rollDie(nextRandom(court1.state).state);
+    const court2 = rollDie(k2.state);
+    if (k2.die - court2.die <= -2) return seed;
+  }
+  throw new Error('no seed rolls a matched pair and then a failure');
+}
+const MID_SEED = midSeed();
 
 /** A game stopped in the middle of the clerk's conversation, with a little of everything in its state. */
 function midGame(): Engine {
   const engine = createEngine(story);
-  engine.start({ seed: 5, before: ['walked_out'], build: 'thinker' });
+  engine.start({ seed: MID_SEED, before: ['walked_out'], build: 'thinker' });
   use(engine, 'Something on the floor');
   pick(engine, 'Pin it to your lapel.');
   use(engine, 'Stand and breathe');
@@ -50,11 +69,18 @@ function assertSane(s: Story, state: GameState): void {
   for (const [id, idea] of Object.entries(state.ideas)) {
     assert.ok(lookup(s.ideas, id), `idea ${id}`);
     assert.ok(['offered', 'mulling', 'held'].includes(idea.status));
-    assert.ok(Number.isFinite(idea.left) && idea.left >= 0);
-    assert.ok(!(idea.status === 'held' && lookup(s.ideas, id)?.endless), 'an endless idea is never held');
+    assert.deepEqual(Object.keys(idea), ['status']);
+    assert.ok(!(idea.status === 'held' && lookup(s.ideas, id)?.endless), 'an endless paragraph is never in ink');
   }
-  const room = ideaRoom(s, state);
-  assert.ok(room.used <= room.total && room.total <= Math.max(s.rules.ideaSlots, s.rules.maxIdeaSlots), 'room for ideas');
+  const room = pencilRoom(s, state);
+  assert.ok(room.used <= room.total && room.total === s.rules.pencilSlots, 'room in pencil');
+  for (const [id, n] of Object.entries(state.attempts)) {
+    assert.ok(lookup(s.voices, id) && Number.isInteger(n) && n > 0, `attempts with ${id}: ${n}`);
+    if (s.rules.attemptsPerPoint > 0) assert.ok(n < s.rules.attemptsPerPoint, `attempts with ${id}: ${n} is a full set`);
+  }
+  for (const [key, value] of Object.entries(state.coincidences)) {
+    assert.ok(s.coincidences.some((c) => c.key === key) && value === true, `coincidence ${key}`);
+  }
   for (const [id, status] of Object.entries(state.tasks)) assert.ok(lookup(s.tasks, id) && (status === 'open' || status === 'done'));
   for (const id of Object.keys(state.seen)) assert.ok(lookup(s.nodes, id), `seen ${id}`);
   for (const id of state.before) assert.ok(lookup(s.endings, id), `before ${id}`);
@@ -65,9 +91,8 @@ function assertSane(s: Story, state: GameState): void {
   assert.ok(state.chapter === null || lookup(s.chapters, state.chapter));
   assert.ok(state.location === null || lookup(s.locations, state.location));
   assert.ok(state.ending === null || lookup(s.endings, state.ending));
-  assert.ok(Number.isInteger(state.xp) && state.xp >= 0);
   assert.ok(Number.isInteger(state.points) && state.points >= 0);
-  assert.ok(Number.isInteger(state.clock) && state.clock >= 0 && state.clock < 86400, `clock ${state.clock}`);
+  for (const gone of ['xp', 'clock', 'extraSlots']) assert.equal(gone in state, false, `${gone} is a thing of the first draft`);
   assert.ok(state.record.length <= RECORD_MAX);
   for (const n of Object.values(state.tally)) assert.ok(Number.isInteger(n) && n >= 0);
   if (state.at !== null) {
@@ -114,6 +139,7 @@ function survives(s: Story, text: string): boolean {
     }
     for (const id of Object.keys(s.voices)) engine.spendPoint(id);
     for (const id of Object.keys(s.ideas)) engine.takeUpIdea(id);
+    if (step % 7 === 3) for (const id of Object.keys(s.ideas)) engine.dropIdea(id);
   }
   return true;
 }
@@ -152,8 +178,17 @@ test('a save is text, and reading it back gives the same state', () => {
   assert.deepEqual(loaded.state, engine.state);
   // The state in hand has all the interesting parts in it, so the comparison above means something.
   const s = engine.state;
-  assert.ok(s.at && s.record.length > 10 && s.file.length + Object.keys(s.checks).length > 0);
+  assert.ok(s.at && s.record.length > 10);
   assert.ok(Object.keys(s.flags).length > 0 && Object.keys(s.ideas).length === 2 && Object.keys(s.items).length === 2);
+  // The new things a state carries are all in it: a count towards habit, a coincidence used,
+  // a point waiting, a check waiting to reopen, and a counter fed by another.
+  assert.deepEqual(s.attempts, { lungs: 1, pride: 1 });
+  assert.equal(Object.keys(s.coincidences).length, 1);
+  assert.equal(s.points, 1);
+  assert.deepEqual(s.checks, { 'test.clerk#c1': { status: 'locked', bonus: 4 } }); // pride 3 and the badge
+  assert.deepEqual([s.counters['rank'], s.counters['use']], [1, 1]);
+  assert.equal(s.record.some((e) => e.t === 'coincidence'), true);
+  assert.deepEqual(s.ideas, { all_a_joke: { status: 'mulling' }, whole_life: { status: 'offered' } });
   assertSane(story, loaded.state);
 });
 
@@ -164,11 +199,13 @@ test('a loaded game goes on exactly as the original would have: same options, sa
   const resumed = createEngine(story);
   resumed.load(loaded.state);
   assert.deepEqual(resumed.view(), original.view());
-  for (const label of ['Leave him to his bench.', 'Stand and breathe', 'Stand and breathe', 'Stand and breathe', 'The office door', 'The desk', 'Read it.']) {
+  for (const label of ['Leave him to his bench.', 'Stand and breathe', 'Stand and breathe', 'Stand and breathe', 'The office door', 'The desk', 'Sit down at it and write the joke out in ink.', 'Read it.']) {
     assert.deepEqual(act(resumed, label), act(original, label), label);
   }
   assert.deepEqual(resumed.state, original.state);
-  assert.ok(original.state.tally.checksPassed + original.state.tally.checksFailed >= 4, 'dice were rolled after the load');
+  assert.ok(original.state.tally.checksPassed + original.state.tally.checksFailed >= 5, 'dice were rolled after the load');
+  assert.equal(original.state.ideas['all_a_joke']?.status, 'held');
+  assert.equal(original.state.ratings['lungs'], 4, 'habit carried on from the count the save held');
 });
 
 test('every stage of a game survives being saved and loaded', () => {
@@ -217,7 +254,6 @@ test('every state reached in a hundred random games is sound and reads back exac
       if (draw(4) === 0) for (const id of Object.keys(story.ideas)) engine.takeUpIdea(id);
       if (draw(4) === 0) engine.spendPoint(Object.keys(story.voices)[draw(3)] ?? '');
       if (draw(10) === 0) engine.dropIdea(Object.keys(story.ideas)[draw(2)] ?? '');
-      if (draw(10) === 0) engine.buyIdeaSlot();
       if (draw(15) === 0 && (engine.state.items['apple'] ?? 0) > 0) engine.useItem('apple');
       const now = engine.view();
       if (now.mode === 'choice') {
@@ -324,17 +360,18 @@ test('anything that is not a save is refused without throwing', () => {
     '[]',
     '[1,2,3]',
     '{}',
-    '{"format":1}',
-    '{"format":1,"state":null}',
-    '{"format":1,"state":[]}',
-    '{"format":1,"state":"x"}',
-    '{"format":1,"state":{}}',
+    `{"format":${SAVE_FORMAT}}`,
+    `{"format":${SAVE_FORMAT},"state":null}`,
+    `{"format":${SAVE_FORMAT},"state":[]}`,
+    `{"format":${SAVE_FORMAT},"state":"x"}`,
+    `{"format":${SAVE_FORMAT},"state":{}}`,
     `{"format":${SAVE_FORMAT + 1},"state":${JSON.stringify(midGame().state)}}`,
-    `{"format":"1","state":${JSON.stringify(midGame().state)}}`,
+    `{"format":${SAVE_FORMAT - 1},"state":${JSON.stringify(midGame().state)}}`,
+    `{"format":"${SAVE_FORMAT}","state":${JSON.stringify(midGame().state)}}`,
     good.slice(0, good.length / 2),
     good + good,
     '[' + '['.repeat(5000) + ']'.repeat(5000) + ']',
-    '{"format":1,"state":' + '{"a":'.repeat(3000) + '1' + '}'.repeat(3000) + '}',
+    `{"format":${SAVE_FORMAT},"state":` + '{"a":'.repeat(3000) + '1' + '}'.repeat(3000) + '}',
     'x'.repeat(5_000_000),
     undefined,
     null,
@@ -349,6 +386,30 @@ test('anything that is not a save is refused without throwing', () => {
 test('a state in which no game has been started is not something to resume', () => {
   const engine = createEngine(story);
   assert.equal(loadState(story, serializeState(engine.state)), null);
+});
+
+test('a save made under the first draft of the rules is refused, not converted', () => {
+  assert.equal(SAVE_FORMAT, 2);
+  // What format 1 looked like: experience, a clock, bought room for ideas, ideas with time left, checks with a `critical`.
+  const old = {
+    format: 1,
+    state: {
+      ...(JSON.parse(serializeState(midGame().state)) as Doc).state,
+      xp: 40,
+      clock: 32460,
+      extraSlots: 1,
+      ideas: { all_a_joke: { status: 'mulling', left: 540 } },
+    },
+  };
+  delete (old.state as Record<string, unknown>)['attempts'];
+  delete (old.state as Record<string, unknown>)['coincidences'];
+  assert.equal(loadState(story, JSON.stringify(old)), null);
+  // The very same contents under the present format number would be read (and the old fields ignored): it is the number that refuses it.
+  const relabelled = loadState(story, JSON.stringify({ ...old, format: SAVE_FORMAT }));
+  assert.ok(relabelled);
+  assert.deepEqual([relabelled.state.attempts, relabelled.state.coincidences], [{}, {}]);
+  assert.deepEqual(relabelled.state.ideas, { all_a_joke: { status: 'mulling' } });
+  assertSane(story, relabelled.state);
 });
 
 // ================================================================ damaged and hostile saves
@@ -380,6 +441,8 @@ test('every field replaced by every kind of junk: the save loads safely or is re
     { node: 'test.clerk', pc: 3.5 },
     { node: 'constructor', pc: 0 },
     { status: 'held', left: -5 },
+    { reason: 1e9, pride: -3, lungs: 1.5, stranger: 2, doorkeeper: 'often' },
+    { 'coincidence#1': true, 'coincidence#2': 1, 'coincidence#99': true, constructor: true },
     { lines: 'many', checksPassed: -3, checksFailed: 1e400, collapses: null },
     { reason: 1e9, pride: -1e9, lungs: 'three', accused: null, doorkeeper: 2.7, stranger: 5 },
     { breath: 1e9, nerve: -4, nonsense: 3 },
@@ -387,7 +450,8 @@ test('every field replaced by every kind of junk: the save loads safely or is re
     { all_a_joke: 'held', whole_life: null },
   ];
   const fields = Object.keys(doc().state);
-  assert.equal(fields.length, 29, 'every field of GameState is covered');
+  assert.equal(fields.length, 28, 'every field of GameState is covered');
+  for (const field of ['attempts', 'coincidences']) assert.ok(fields.includes(field), field);
   let loaded = 0;
   let refused = 0;
   for (const field of fields) {
@@ -415,21 +479,68 @@ test('ratings, meters, counters and items are forced into range and unknown ones
     s['counters'] = { money: -20, defiance: 3.7, visits: 1e300, stranger: 1 };
     s['items'] = { apple: 5000, badge: -1, stranger: 1 };
     s['ideas'] = {};
-    s['xp'] = -50;
     s['points'] = 1e12;
-    s['clock'] = 86400 * 3 + 61;
     s['rng'] = -7.5;
   });
   assert.deepEqual(state.ratings, { reason: 99, pride: 0, lungs: 2, accused: 0, doorkeeper: 0 });
   assert.equal(state.meters['breath'], meterMax(story, state, 'breath'));
+  assert.equal(state.meters['breath'], 3);
   assert.equal(state.meters['nerve'], 0);
   assert.deepEqual(Object.keys(state.meters), ['breath', 'nerve']);
   assert.deepEqual(state.counters, { defiance: 3, visits: 1_000_000_000 });
   assert.deepEqual(state.items, { apple: 999 });
-  assert.equal(state.xp, 0);
   assert.equal(state.points, 1000);
-  assert.equal(state.clock, 61);
   assert.equal(state.rng, 0);
+});
+
+test('attempts towards habit are kept per voice, short of a full set, and only for voices the story has', () => {
+  const state = loadWith((s) => {
+    // The corridor grows a voice on every second attempt, so one is the most that can be waiting.
+    s['attempts'] = { reason: 1, pride: 7, lungs: -2, accused: 1.9, doorkeeper: 'x', stranger: 1, constructor: 1 };
+  });
+  assert.deepEqual(state.attempts, { reason: 1, pride: 1, accused: 1 });
+
+  // Where habit is switched off the count is only a count, and is kept as it is.
+  const off = makeStory({
+    rules: { attemptsPerPoint: 0 },
+    locations: { 'a.hall': { spots: ['a.try'] } },
+    nodes: { 'a.begin': [fx('move a.hall'), exit()], 'a.try': [roll('reason', 5, 'Think', { pass: [], fail: [] }), exit()] },
+  });
+  const engine = createEngine(off);
+  engine.start({ seed: 1, before: [], build: 'plain' });
+  for (let i = 0; i < 9; i++) use(engine, 'a.try');
+  const loaded = loadState(off, serializeState(engine.state));
+  assert.deepEqual(loaded?.state.attempts, { reason: 9 });
+  assert.deepEqual(loaded?.state, engine.state);
+});
+
+test('coincidences used: only the ones this story has, and only when really marked', () => {
+  const state = loadWith((s) => {
+    s['coincidences'] = { 'coincidence#1': true, 'coincidence#2': 'yes', 'coincidence#3': true, 'coincidence#4': true, nonsense: true, constructor: true };
+  });
+  assert.deepEqual(state.coincidences, { 'coincidence#1': true, 'coincidence#3': true });
+});
+
+test("a meter saved above what a capped voice now lets it hold is cut down, whatever order the meters come in", () => {
+  // `face` holds 1 + pride and pride is capped by nerve; `face` is declared before the meter its size hangs on.
+  const capped = makeStory({
+    voices: { reason: {}, pride: { cap: 'nerve' } },
+    builds: { plain: { reason: 3, pride: 4 } },
+    meters: { face: { base: 1, voice: 'pride' }, nerve: { base: 5 } },
+    locations: { 'a.hall': { spots: ['a.idle'] } },
+    nodes: { 'a.begin': [fx('move a.hall'), exit()], 'a.idle': [exit()] },
+  });
+  const engine = createEngine(capped);
+  engine.start({ seed: 1, before: [], build: 'plain' });
+  assert.deepEqual(engine.state.meters, { face: 5, nerve: 5 });
+  assert.deepEqual(loadState(capped, serializeState(engine.state))?.state, engine.state);
+  const d = JSON.parse(serializeState(engine.state)) as Doc;
+  d.state['meters'] = { face: 5, nerve: 2 };
+  assert.deepEqual(loadState(capped, JSON.stringify(d))?.state.meters, { face: 3, nerve: 2 });
+  // Both missing: both full, which with a cap means the most they can hold together.
+  d.state['meters'] = {};
+  assert.deepEqual(loadState(capped, JSON.stringify(d))?.state.meters, { face: 5, nerve: 5 });
+  assert.equal(survives(capped, JSON.stringify(d)), true);
 });
 
 test('a missing rating reads as none and a missing meter as full', () => {
@@ -447,60 +558,62 @@ test('sets keep only keys the story knows, and only when they are really set', (
   const state = loadWith((s) => {
     s['flags'] = { dark: true, talked_clerk: 1, 'Not An Id': true, '': true, ['x'.repeat(200)]: true, clerk_impressed: 'yes', ok_flag: true };
     s['seen'] = { 'test.clerk': true, 'test.nowhere': true, constructor: true, 'test.desk': false };
-    s['chosen'] = { 'test.clerk#0': true, 'test.clerk#99': true, 'test.corridor#0': true };
-    s['fired'] = { 'test.corridor#0': true, 'test.clerk#0': true, nonsense: true };
-    s['doorsSeen'] = { 'test.clerk#0': true, nonsense: true };
-    s['doorsTried'] = { 'test.clerk#4': true, 'test.clerk#1': true };
+    s['chosen'] = { 'test.clerk#o1': true, 'test.clerk#o99': true, 'test.clerk#c1': true, 'test.corridor#s1': true };
+    s['fired'] = { 'test.corridor#s1': true, 'test.corridor#e1': true, 'test.corridor#w1': true, 'test.clerk#o1': true, nonsense: true };
+    s['doorsSeen'] = { 'test.clerk#o1': true, nonsense: true };
+    s['doorsTried'] = { 'test.clerk#o5': true, 'test.clerk#o2': true };
     s['tasks'] = { find_office: 'done', stranger: 'open' };
     s['before'] = ['walked_out', 'walked_out', 'stranger', 5, null, 'carried_out'];
     s['collapsing'] = { breath: true, nerve: true, stranger: true };
   });
   assert.deepEqual(state.flags, { dark: true, ok_flag: true });
   assert.deepEqual(state.seen, { 'test.clerk': true });
-  assert.deepEqual(state.chosen, { 'test.clerk#0': true });
-  assert.deepEqual(state.fired, { 'test.corridor#0': true });
+  assert.deepEqual(state.chosen, { 'test.clerk#o1': true });
+  // Spots and ENTER lines fire; ways and options do not.
+  assert.deepEqual(state.fired, { 'test.corridor#s1': true, 'test.corridor#e1': true });
   // Only the door option is a door; a door that was tried was seen.
-  assert.deepEqual(state.doorsTried, { 'test.clerk#4': true });
-  assert.deepEqual(state.doorsSeen, { 'test.clerk#4': true });
+  assert.deepEqual(state.doorsTried, { 'test.clerk#o5': true });
+  assert.deepEqual(state.doorsSeen, { 'test.clerk#o5': true });
   assert.deepEqual(state.tasks, { find_office: 'done' });
   assert.deepEqual(state.before, ['walked_out', 'carried_out']);
   // breath is not empty and nerve has no ZERO node: neither can be collapsing.
   assert.deepEqual(state.collapsing, {});
 });
 
-test('ideas: impossible states are put right and there is never more than there is room for', () => {
+test('the Submission: impossible states are put right, nothing but the status is kept, and there is never more in pencil than there is room for', () => {
   const state = loadWith((s) => {
-    s['extraSlots'] = 50;
-    s['ideas'] = { all_a_joke: { status: 'mulling', left: 1e9 }, whole_life: { status: 'held', left: 77 }, stranger: { status: 'held', left: 0 } };
+    s['ideas'] = { all_a_joke: { status: 'mulling', left: 1e9, extra: true }, whole_life: { status: 'held', left: 77 }, stranger: { status: 'held', left: 0 } };
   });
-  assert.equal(state.extraSlots, 2); // the story allows four slots and starts with two
-  assert.deepEqual(state.ideas, { all_a_joke: { status: 'mulling', left: 600 }, whole_life: { status: 'mulling', left: 0 } });
+  // An endless paragraph cannot be in ink: it is put back in pencil.
+  assert.deepEqual(state.ideas, { all_a_joke: { status: 'mulling' }, whole_life: { status: 'mulling' } });
 
   const crowded = makeStory({
-    rules: { ideaSlots: 1, maxIdeaSlots: 1 },
-    ideas: { a: {}, b: {}, c: {} },
+    rules: { pencilSlots: 1 },
+    ideas: { a: {}, b: {}, c: {}, d: {}, e: { endless: true } },
     locations: { 'a.hall': { spots: ['a.idle'] } },
     nodes: { 'a.begin': [fx('move a.hall'), fx('offer a'), exit()], 'a.idle': [exit()] },
   });
   const engine = createEngine(crowded);
   engine.start({ seed: 1, before: [], build: 'plain' });
   const d = JSON.parse(serializeState(engine.state)) as Doc;
-  d.state['ideas'] = { a: { status: 'held', left: 0 }, b: { status: 'mulling', left: 30 }, c: { status: 'held', left: 0 } };
+  d.state['ideas'] = { a: { status: 'held' }, b: { status: 'mulling' }, c: { status: 'held' }, d: { status: 'mulling' }, e: { status: 'held' } };
   const loaded = loadState(crowded, JSON.stringify(d));
-  assert.deepEqual(loaded?.state.ideas, { a: { status: 'held', left: 0 }, b: { status: 'offered', left: 0 }, c: { status: 'offered', left: 0 } });
+  // Ink is for good and takes no room: both inked paragraphs stay. One pencil, one paragraph in it; the rest go back on offer.
+  assert.deepEqual(loaded?.state.ideas, { a: { status: 'held' }, b: { status: 'mulling' }, c: { status: 'held' }, d: { status: 'offered' }, e: { status: 'offered' } });
 });
 
 test('what is remembered about checks follows the script, not the save', () => {
   const state = loadWith((s) => {
     s['checks'] = {
-      'test.clerk#0': { status: 'failed', bonus: 1e9 }, // a retryable check cannot have failed for good
-      'test.clerk#1': { status: 'locked', bonus: 'lots' }, // a final check cannot be waiting to reopen
-      'test.clerk#7': { status: 'passed', bonus: 1 },
-      'test.breathe#0': { status: 'passed', bonus: 1 }, // a ROLL is never remembered
+      'test.clerk#c1': { status: 'failed', bonus: 1e9 }, // a retryable check cannot have failed for good
+      'test.clerk#c2': { status: 'locked', bonus: 'lots' }, // a final check cannot be waiting to reopen
+      'test.clerk#c7': { status: 'passed', bonus: 1 },
+      'test.clerk#o3': { status: 'passed', bonus: 1 }, // an option's key is not its check's
+      'test.breathe#c1': { status: 'passed', bonus: 1 }, // a ROLL is never remembered
       nonsense: { status: 'passed', bonus: 1 },
     };
   });
-  assert.deepEqual(state.checks, { 'test.clerk#0': { status: 'locked', bonus: 1000 }, 'test.clerk#1': { status: 'failed', bonus: 0 } });
+  assert.deepEqual(state.checks, { 'test.clerk#c1': { status: 'locked', bonus: 1000 }, 'test.clerk#c2': { status: 'failed', bonus: 0 } });
 });
 
 test('a position that is not a choice, or not in the story, abandons the conversation; with nowhere to stand the save is refused', () => {
@@ -590,13 +703,19 @@ test('the record and the file keep only well-formed entries, and the record only
       { t: 'notice', notice: { kind: 'meter', id: 'breath', delta: -1 } },
       { t: 'notice', notice: { kind: 'meter', id: 'stranger', delta: -1 } },
       { t: 'notice', notice: { kind: 'point' } },
+      { t: 'notice', notice: { kind: 'xp', n: 5 } },
+      { t: 'notice', notice: { kind: 'voice', id: 'lungs', delta: 1, habit: true } },
+      { t: 'notice', notice: { kind: 'voice', id: 'lungs', delta: 1 } },
+      { t: 'coincidence', text: 'kept' },
+      { t: 'coincidence', text: 9 },
       { t: 'notice', notice: { kind: 'idea', id: 'all_a_joke', what: 'stolen' } },
       { t: 'chapter', id: 'one' },
       { t: 'chapter', id: 'ninety' },
       { t: 'place', id: 'test.office' },
       { t: 'ending', id: 'stranger' },
-      { t: 'check', result: { key: 'test.clerk#0', voice: 'pride', title: 'kept', difficulty: 9, dice: [3, 4], rating: 3, mods: [{ reason: 'r', n: 1 }, 'junk'], total: 11, success: true, critical: 'none', final: false, forced: false } },
-      { t: 'check', result: { key: 'test.clerk#0', voice: 'pride', title: 'dropped: loaded dice', difficulty: 9, dice: [7, 0], rating: 3, mods: [], total: 11, success: true, critical: 'none', final: false, forced: false } },
+      { t: 'check', result: { key: 'test.clerk#c1', voice: 'pride', title: 'kept', difficulty: 3, dice: [4, 4], rating: 3, mods: [{ reason: 'r', n: 1 }, 'junk'], total: 8, against: 7, success: true, matched: false, final: false, forced: false } },
+      { t: 'check', result: { key: 'test.clerk#c1', voice: 'pride', title: 'dropped: loaded dice', difficulty: 3, dice: [7, 0], rating: 3, mods: [], total: 11, against: 3, success: true, matched: false, final: false, forced: false } },
+      { t: 'check', result: { key: 'test.clerk#c1', voice: 'pride', title: 'dropped: nothing says how it came out', difficulty: 3, dice: [3, 4], rating: 3, mods: [], total: 6, against: 7, matched: false, final: false, forced: false } },
       { t: 'explosion' },
       null,
       'line',
@@ -606,12 +725,17 @@ test('the record and the file keep only well-formed entries, and the record only
   });
   assert.deepEqual(
     state.record.map((e) => (e.t === 'line' || e.t === 'echo' ? `${e.t} ${e.text}` : e.t === 'notice' ? `notice ${e.notice.kind}` : e.t === 'check' ? `check ${e.result.title}` : e.t)),
-    ['line kept', 'line kept, gate and all', 'line kept without its broken gate', 'echo kept', 'notice meter', 'notice point', 'chapter', 'place', 'check kept'],
+    ['line kept', 'line kept, gate and all', 'line kept without its broken gate', 'echo kept', 'notice meter', 'notice point', 'notice voice', 'coincidence', 'chapter', 'place', 'check kept'],
   );
   assert.equal(state.record[2]?.t === 'line' && 'gate' in state.record[2], false);
-  const kept = state.record[8];
+  assert.deepEqual(state.record[6], { t: 'notice', notice: { kind: 'voice', id: 'lungs', delta: 1, habit: true } });
+  assert.deepEqual(state.record[7], { t: 'coincidence', text: 'kept' });
+  const kept = state.record[10];
   assert.ok(kept?.t === 'check');
   assert.deepEqual(kept.result.mods, [{ reason: 'r', n: 1 }]);
+  // Whether the dice matched is read off the dice, not believed: the save said they did not.
+  assert.deepEqual([kept.result.dice, kept.result.matched, kept.result.total, kept.result.against], [[4, 4], true, 8, 7]);
+  assert.equal('critical' in kept.result, false);
   assert.deepEqual(state.file, [
     { text: 'kept', chapter: 'one' },
     { text: 'kept, chapter forgotten', chapter: null },

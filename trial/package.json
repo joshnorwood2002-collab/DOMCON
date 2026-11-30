@@ -11,10 +11,11 @@
     "dev": "node scripts/build.ts --serve",
     "build": "node scripts/build.ts",
     "lint-story": "node scripts/lint-story.ts",
+    "playtest": "node scripts/playtest.ts --runs 400 --strict",
     "typecheck": "tsc --noEmit -p .",
     "test": "node --test \"src/**/*.test.ts\"",
     "e2e": "node --test --test-concurrency=1 \"e2e/**/*.e2e.ts\"",
-    "check": "npm run typecheck && npm run lint-story && npm test && npm run build && npm run e2e"
+    "check": "npm run typecheck && npm run lint-story -- --strict && npm test && npm run playtest && npm run build && npm run e2e"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

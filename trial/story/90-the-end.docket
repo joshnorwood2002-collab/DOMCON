@@ -1,0 +1,80 @@
+// STAND-IN for the chapter "the_end". The real chapter replaces this whole file.
+
+LOCATION the_end.standin "A place still to be written"
+  ART bedroom_night
+  ABOUT: Nothing is here yet.
+  SPOT chair "Nothing yet" -> the_end.standin_look
+
+NODE the_end.begin
+  > chapter the_end
+  > move the_end.standin
+  NARRATOR: (The chapter "the_end" is still to be written.)
+  IF shouted_at_watchers
+    NARRATOR: (stand-in: shouted_at_watchers is set)
+  IF asked_burstner_work
+    NARRATOR: (stand-in: asked_burstner_work is set)
+  IF kissed_burstner
+    NARRATOR: (stand-in: kissed_burstner is set)
+  IF asked_wife_about_her
+    NARRATOR: (stand-in: asked_wife_about_her is set)
+  IF friend_done
+    NARRATOR: (stand-in: friend_done is set)
+  IF opened_burstner_door
+    NARRATOR: (stand-in: opened_burstner_door is set)
+  IF visited_mother
+    NARRATOR: (stand-in: visited_mother is set)
+  IF lost_client_list
+    NARRATOR: (stand-in: lost_client_list is set)
+  IF lost_signature
+    NARRATOR: (stand-in: lost_signature is set)
+  IF lost_private_office
+    NARRATOR: (stand-in: lost_private_office is set)
+  IF offered_self
+    NARRATOR: (stand-in: offered_self is set)
+  IF said_only_a_dog
+    NARRATOR: (stand-in: said_only_a_dog is set)
+  IF bought_landscapes
+    NARRATOR: (stand-in: bought_landscapes is set)
+  IF applied_actual_acquittal
+    NARRATOR: (stand-in: applied_actual_acquittal is set)
+  IF chose_apparent
+    NARRATOR: (stand-in: chose_apparent is set)
+  IF chose_protraction
+    NARRATOR: (stand-in: chose_protraction is set)
+  IF refused_both
+    NARRATOR: (stand-in: refused_both is set)
+  IF dismissed_huld
+    NARRATOR: (stand-in: dismissed_huld is set)
+  IF kept_huld
+    NARRATOR: (stand-in: kept_huld is set)
+  IF knelt
+    NARRATOR: (stand-in: knelt is set)
+  IF defended_block
+    NARRATOR: (stand-in: defended_block is set)
+  IF betrayed_block
+    NARRATOR: (stand-in: betrayed_block is set)
+  IF walked_on
+    NARRATOR: (stand-in: walked_on is set)
+  IF reading_deceived
+    NARRATOR: (stand-in: reading_deceived is set)
+  IF reading_duty
+    NARRATOR: (stand-in: reading_duty is set)
+  IF reading_keeper_deceived
+    NARRATOR: (stand-in: reading_keeper_deceived is set)
+  IF reading_only_for_him
+    NARRATOR: (stand-in: reading_only_for_him is set)
+  IF reading_necessary
+    NARRATOR: (stand-in: reading_necessary is set)
+  IF dismissed_huld and !chose_apparent and !chose_protraction and idea(door_only_for_me) and the_life > the_case
+    END not_fetched
+  IF kept_huld and knelt
+    END advocates_client
+  IF chose_apparent and rounds >= 3
+    END apparent_acquittal
+  IF chose_protraction and attended >= 3
+    END protraction
+  END like_a_dog
+
+NODE the_end.standin_look
+  NARRATOR: (Nothing yet.)
+  EXIT

@@ -14,3 +14,10 @@ declare module 'story:compiled' {
   const story: Story;
   export default story;
 }
+
+// The owner's sketchbook drawings as data URLs, keyed by character id. Empty
+// when the portraits folder holds none (as in the public repository).
+declare module 'portraits:drawings' {
+  const drawings: Readonly<Record<string, string>>;
+  export default drawings;
+}

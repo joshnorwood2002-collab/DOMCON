@@ -25,6 +25,7 @@ import type {
   CharacterDef,
   CheckDef,
   CheckMod,
+  CoincidenceDef,
   CounterDef,
   Diagnostic,
   Effect,
@@ -72,6 +73,7 @@ export interface StoryOrigins {
    *   "test.clerk#o2", "test.clerk#c1"       an option, a check
    *   "test.clerk#c1#m2"                     a check's second MOD line
    *   "test.corridor#a1", "#e1", "#s1", "#w1" a location's ART, ENTER, SPOT and WAY lines
+   *   "coincidence#1"                        a COINCIDENCE (they have no ids, so they go by their keys)
    *   "start", "rules"
    */
   readonly at: Readonly<Record<string, SourceRef>>;
@@ -136,6 +138,7 @@ const DECLARATION_WORDS: readonly string[] = [
   'TASK',
   'ENDING',
   'CHAPTER',
+  'COINCIDENCE',
   'BUILD',
   'START',
   'LOCATION',
@@ -144,10 +147,10 @@ const DECLARATION_WORDS: readonly string[] = [
 
 const STATEMENT_WORDS: readonly string[] = ['IF', 'ELIF', 'ELSE', 'CHOICE', 'CHECK', 'ROLL', 'MOD', 'PASS', 'FAIL', 'LOOP', 'EXIT', 'RETURN', 'END'];
 
-const HEADER_WORDS: readonly string[] = ['IN', 'LOCKED', 'BASE', 'CONDUCT', 'PURSE', 'ONCE', 'DOOR', 'TAG', 'FINAL', 'AS', 'ART', 'ENTER', 'SPOT', 'WAY', 'ZERO'];
+const HEADER_WORDS: readonly string[] = ['IN', 'LOCKED', 'UNROLLED', 'BASE', 'CONDUCT', 'HABIT', 'PURSE', 'ONCE', 'DOOR', 'TAG', 'FINAL', 'AS', 'ART', 'ENTER', 'SPOT', 'WAY', 'ZERO'];
 
 /** The numbers the engine keeps by itself. */
-const SPECIALS: readonly string[] = ['xp', 'leaves', 'doors_tried', 'doors_untried', 'week'];
+const SPECIALS: readonly string[] = ['leaves', 'stage', 'doors_tried', 'doors_untried', 'month', 'inked'];
 
 const BUILT_IN_SPEAKERS: readonly string[] = ['narrator', 'k', 'file'];
 
@@ -183,34 +186,48 @@ const ONE_PART = /^[a-z][a-z0-9_]*$/;
 const TWO_PARTS = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
 
 const DEFAULT_RULES: Rules = {
-  xpPerPoint: 100,
-  xpPerCheck: 5,
-  xpPerChapter: 20,
-  xpPerIdea: 15,
-  maxRating: 8,
-  ideaSlots: 3,
-  maxIdeaSlots: 6,
-  dropCost: 1,
-  secondsPerLine: 20,
-  customPoints: 12,
-  customMin: 1,
-  customMax: 5,
+  maxRating: 6,
+  attemptsPerPoint: 4,
+  pointsPerChapter: 1,
+  pencilSlots: 3,
+  leavesPerStage: 12,
 };
 
 const RULE_KEYS: Readonly<Record<string, keyof Rules>> = {
-  XP_PER_POINT: 'xpPerPoint',
-  XP_PER_CHECK: 'xpPerCheck',
-  XP_PER_CHAPTER: 'xpPerChapter',
-  XP_PER_IDEA: 'xpPerIdea',
   MAX_RATING: 'maxRating',
-  IDEA_SLOTS: 'ideaSlots',
-  MAX_IDEA_SLOTS: 'maxIdeaSlots',
-  DROP_COST: 'dropCost',
-  SECONDS_PER_LINE: 'secondsPerLine',
-  CUSTOM_POINTS: 'customPoints',
-  CUSTOM_MIN: 'customMin',
-  CUSTOM_MAX: 'customMax',
+  ATTEMPTS_PER_POINT: 'attemptsPerPoint',
+  POINTS_PER_CHAPTER: 'pointsPerChapter',
+  PENCIL_SLOTS: 'pencilSlots',
+  LEAVES_PER_STAGE: 'leavesPerStage',
 };
+
+/**
+ * Keys of the first draft of the rules. A script that still has one is not
+ * misspelling anything, so it is told that the key has gone, and what (if
+ * anything) does its work now, instead of being offered the nearest new key.
+ */
+const REMOVED_RULE_KEYS: Readonly<Record<string, string>> = {
+  XP_PER_POINT: 'There are no experience points any more: a voice grows by habit (ATTEMPTS_PER_POINT) and by the point each chapter brings (POINTS_PER_CHAPTER).',
+  XP_PER_CHECK: 'There are no experience points any more: a voice grows by habit (ATTEMPTS_PER_POINT) and by the point each chapter brings (POINTS_PER_CHAPTER).',
+  XP_PER_CHAPTER: 'There are no experience points any more: what each chapter brings is POINTS_PER_CHAPTER.',
+  XP_PER_IDEA: 'There are no experience points any more.',
+  IDEA_SLOTS: 'How many paragraphs can be in pencil at once is now PENCIL_SLOTS.',
+  MAX_IDEA_SLOTS: 'Room for ideas can no longer be bought: PENCIL_SLOTS is all there is.',
+  DROP_COST: 'A paragraph in pencil is rubbed out for nothing, and one in ink cannot be withdrawn.',
+  SECONDS_PER_LINE: 'No clock runs inside a scene any more.',
+  CUSTOM_POINTS: 'Characters are no longer made by hand: every game begins from a BUILD.',
+  CUSTOM_MIN: 'Characters are no longer made by hand: every game begins from a BUILD.',
+  CUSTOM_MAX: 'Characters are no longer made by hand: every game begins from a BUILD.',
+};
+
+/**
+ * Looks a word up in one of the tables above. Written the long way because a
+ * plain `table[word]` also finds what every object inherits: "constructor"
+ * would otherwise pass for a rule and for something that can happen.
+ */
+function lookup<T>(table: Readonly<Record<string, T>>, word: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(table, word) ? table[word] : undefined;
+}
 
 // ================================================================ lines
 
@@ -229,6 +246,14 @@ interface Ctx {
   readonly missing: Map<string, { readonly index: number; readonly also: SourceRef[] }>;
   readonly diagnostics: Diagnostic[];
   readonly names: Record<Kind, Map<string, SourceRef>>;
+  /**
+   * Two things a node needs to know about a declaration that may come after
+   * it: which voices are UNROLLED (no check may use them) and which counters
+   * are HABITs (only those may be a TAG). Both are read off the first line of
+   * the declaration when its id is registered.
+   */
+  readonly unrolled: Set<string>;
+  readonly habits: Set<string>;
   rules: Rules;
   readonly at: Record<string, SourceRef>;
 }
@@ -770,17 +795,23 @@ const EFFECT_FORMS: Readonly<Record<string, string>> = {
   add: 'add counter 2',
   hurt: 'hurt meter 1',
   heal: 'heal meter 1',
-  xp: 'xp 20',
+  point: 'point 1',
   give: 'give item',
   take: 'take item',
   offer: 'offer idea',
+  faircopy: 'faircopy',
   task: 'task task_id',
   done: 'done task_id',
   raise: 'raise voice 1',
   move: 'move lodging.parlour',
   chapter: 'chapter chapter_id',
-  clock: 'clock 09:30',
   sound: 'sound door_slam',
+};
+
+/** Effects of the first draft of the rules, each with what a writer should do now. `LEAD` stands for the "> " of an effect line. */
+const REMOVED_EFFECTS: Readonly<Record<string, string>> = {
+  xp: '"xp" no longer exists: the game has no experience points. To give the player a point to place on a voice write "LEADpoint 1"; voices also grow by themselves, from use.',
+  clock: '"clock" no longer exists: no clock runs inside a scene. The time of the story is the month of its chapter (MONTH, beneath CHAPTER), and ideas are fair-copied by "LEADfaircopy".',
 };
 
 /** One effect: the words after `>` on an effect line, or one entry of an item's USE list (`lead` says which, for the messages). */
@@ -791,10 +822,15 @@ function parseEffect(c: Ctx, where: SourceRef, source: string, lead: string): Ef
     error(c, where, `Something is missing here: an effect is written like "${lead}set flag_name" or "${lead}add counter 1".`);
     return null;
   }
-  const form = EFFECT_FORMS[verb];
+  const removed = lookup(REMOVED_EFFECTS, verb);
+  if (removed !== undefined) {
+    error(c, where, removed.replace(/LEAD/g, lead));
+    return null;
+  }
+  const form = lookup(EFFECT_FORMS, verb);
   if (form === undefined) {
     const lower = verb.toLowerCase();
-    const hint = EFFECT_FORMS[lower] !== undefined ? ` Write it in lowercase: "${lower}".` : didYouMean(verb, Object.keys(EFFECT_FORMS));
+    const hint = lookup(EFFECT_FORMS, lower) !== undefined ? ` Write it in lowercase: "${lower}".` : didYouMean(verb, Object.keys(EFFECT_FORMS));
     error(c, where, `"${verb}" is not something that can happen.${hint} The effects are ${list(Object.keys(EFFECT_FORMS))}.`);
     return null;
   }
@@ -804,6 +840,11 @@ function parseEffect(c: Ctx, where: SourceRef, source: string, lead: string): Ef
   };
   const a = words[1];
   const b = words[2];
+  if (verb === 'faircopy') {
+    // It names nothing: every paragraph in pencil is written out, whichever they are.
+    if (words.length > 1) return wrong(`"faircopy" takes nothing after it (it fair-copies every paragraph that is in pencil), and "${words.slice(1).join(' ')}" follows it.`);
+    return { fx: 'faircopy' };
+  }
   const takes = verb === 'add' || verb === 'hurt' || verb === 'heal' || verb === 'raise' ? 2 : 1;
   if (words.length - 1 < takes || a === undefined) return wrong(`"${verb}" is missing something.`);
   if (words.length - 1 > takes) return wrong(`There is too much on this line after "${verb}".`);
@@ -823,10 +864,10 @@ function parseEffect(c: Ctx, where: SourceRef, source: string, lead: string): Ef
       if (n === null || n < 1) return wrong(`"${b ?? ''}" is not a whole number above zero${verb === 'hurt' ? ' (to give some back, use heal)' : ' (to take some away, use hurt)'}.`);
       return known(c, where, 'meter', a) ? { fx: verb, meter: a, n } : null;
     }
-    case 'xp': {
+    case 'point': {
       const n = wholeNumber(a);
-      if (n === null || n < 1) return wrong(`"${a}" is not a whole number above zero.`);
-      return { fx: 'xp', n };
+      if (n === null || n < 1) return wrong(`"${a}" is not a whole number above zero: "point" says how many points the player is given to place.`);
+      return { fx: 'point', n };
     }
     case 'give':
     case 'take':
@@ -845,13 +886,6 @@ function parseEffect(c: Ctx, where: SourceRef, source: string, lead: string): Ef
       return known(c, where, 'location', a) ? { fx: 'move', location: a } : null;
     case 'chapter':
       return known(c, where, 'chapter', a) ? { fx: 'chapter', chapter: a } : null;
-    case 'clock': {
-      const time = /^(\d{1,2}):(\d{2})$/.exec(a);
-      const hours = Number(time?.[1]);
-      const minutes = Number(time?.[2]);
-      if (!time || hours > 23 || minutes > 59) return wrong(`"${a}" is not a time of day between 00:00 and 23:59.`);
-      return { fx: 'clock', minutes: hours * 60 + minutes };
-    }
     default: {
       if (!ONE_PART.test(a)) return wrong(`"${a}" is not the name of a sound (lowercase letters, digits and underscores).`);
       return { fx: 'sound', cue: a };
@@ -1006,15 +1040,20 @@ function parseSpeakerLine(c: Ctx, ln: Ln): Op | null {
 
 /** `CHECK`/`ROLL` voice and difficulty, shared by both kinds of check. */
 function checkNumbers(c: Ctx, ln: Ln, voice: string, difficultyText: string, what: string): { voice: Id; difficulty: number } {
-  known(c, ln, 'voice', voice);
+  if (known(c, ln, 'voice', voice) && c.unrolled.has(voice)) {
+    const rolled = [...c.names.voice.keys()].filter((id) => !c.unrolled.has(id));
+    error(c, ln, `The voice "${voice}" is UNROLLED: it only ever speaks, and no ${what} may use it. ${rolled.length > 0 ? `The voices that can be rolled are ${list(rolled)}.` : 'Every voice in this script is UNROLLED, so nothing can be rolled at all.'}`);
+  }
   let difficulty = wholeNumber(difficultyText);
+  // The most a voice can bring by itself is its ceiling and a six; the least the Court can bring is the difficulty and a one.
+  const beyond = c.rules.maxRating + 5;
   if (difficulty === null) {
     error(c, ln, `A ${what} needs a difficulty after the voice, and "${difficultyText}" is not a whole number.`);
-    difficulty = 10;
-  } else if (difficulty < 3 || difficulty > 30) {
-    error(c, ln, `A difficulty must be from 3 to 30; ${difficulty} is outside that. (For a voice rated 3: 7 is easy, 9 is even odds, 11 is hard, 13 is a long shot.)`);
-  } else if (difficulty < 5 || difficulty > 18) {
-    warning(c, ln, `A difficulty of ${difficulty} is far outside the usual range of 5 to 18: ${difficulty < 5 ? 'almost nobody can fail it' : 'almost nobody can pass it'}.`);
+    difficulty = 5;
+  } else if (difficulty > 99) {
+    error(c, ln, `A difficulty must be from 0 to 99; ${difficulty} is outside that. (For a voice rated 3: 1 is a formality, 3 is better than even, 5 is hard, 7 is a long shot.)`);
+  } else if (difficulty > beyond) {
+    warning(c, ln, `A difficulty of ${difficulty} is far outside the usual range of 1 to 9: even a voice rated ${c.rules.maxRating} cannot pass it unless something adds ${difficulty - beyond} or more.`);
   }
   return { voice, difficulty };
 }
@@ -1100,7 +1139,7 @@ function parseOption(c: Ctx, n: NodeCtx, ln: Ln): Opt | null {
   if (isCheck) {
     const head = /^CHECK\s+(\S+)\s+(\S+)\s*(.*)$/.exec(rest);
     if (!head || /^["[]/.test(head[1] ?? '') || /^["[]/.test(head[2] ?? '')) {
-      error(c, ln, 'A check is written * CHECK voice difficulty "label": for example * CHECK standing 10 "Stand up when you speak to me."');
+      error(c, ln, 'A check is written * CHECK voice difficulty "label": for example * CHECK procurist 3 "Stand up when you speak to me."');
       n.unsure = true;
       return null;
     }
@@ -1144,7 +1183,7 @@ function parseOption(c: Ctx, n: NodeCtx, ln: Ln): Opt | null {
   }
 
   const order = isCheck ? ['FINAL', 'DOOR', 'TAG'] : ['ONCE', 'DOOR', 'TAG'];
-  const inOrder = `After the label of ${isCheck ? 'a CHECK' : 'an option'} these may follow, in this order: ${order.join(', ')} counter, IF condition.`;
+  const inOrder = `After the label of ${isCheck ? 'a CHECK' : 'an option'} these may follow, in this order: ${order.join(', ')} habit, IF condition.`;
   const flags = { ONCE: false, FINAL: false, DOOR: false };
   let tag: Id | undefined;
   let stage = 0;
@@ -1168,10 +1207,16 @@ function parseOption(c: Ctx, n: NodeCtx, ln: Ln): Opt | null {
     if (tok.v === 'TAG') {
       const counter = toks[i + 1];
       if (!counter || counter.k !== 'word') {
-        error(c, ln, 'TAG needs the id of a counter after it: TAG defiance.');
+        error(c, ln, 'TAG needs the id of a HABIT counter after it: TAG rank.');
       } else {
         i++;
-        if (known(c, ln, 'counter', counter.v)) tag = counter.v;
+        if (!known(c, ln, 'counter', counter.v)) continue;
+        if (c.habits.has(counter.v)) tag = counter.v;
+        else {
+          // The tag's name is printed on the option, as one of K.'s habits; any other counter is changed with "> add".
+          const habits = [...c.habits].filter((id) => c.names.counter.has(id));
+          error(c, ln, `TAG marks an option as one of K.'s habits, and the counter "${counter.v}" is not a HABIT. ${habits.length > 0 ? `The habits are ${list(habits)}.` : 'No counter is declared as one yet: COUNTER rank "Rank" HABIT.'} (To count something else when the option is picked, write "> add ${counter.v} 1" beneath it.)`);
+        }
       }
     } else if (tok.v === 'ONCE' || tok.v === 'FINAL' || tok.v === 'DOOR') {
       flags[tok.v] = true;
@@ -1207,7 +1252,7 @@ function parseRoll(c: Ctx, n: NodeCtx, ln: Ln): Stmt | null {
   const difficulty = toks?.[2];
   const title = toks?.[3];
   if (!toks || !voice || !difficulty || !title || voice.k !== 'word' || difficulty.k !== 'word' || title.k !== 'str') {
-    if (toks) error(c, ln, 'A roll is written ROLL voice difficulty "what is being attempted": for example ROLL lungs 11 "Stay on your feet".');
+    if (toks) error(c, ln, 'A roll is written ROLL voice difficulty "what is being attempted": for example ROLL stair 5 "Stay on his feet".');
     n.unsure = true;
     return null;
   }
@@ -1642,7 +1687,7 @@ function compileNode(body: readonly Stmt[]): { ops: Op[]; lines: number[] } {
 // ================================================================ declarations
 
 interface Decl {
-  readonly kind: Kind | 'rules' | 'start';
+  readonly kind: Kind | 'rules' | 'start' | 'coincidence';
   readonly ln: Ln;
   readonly id: string;
   readonly name: string;
@@ -1715,6 +1760,11 @@ function readDeclarations(c: Ctx, roots: readonly Ln[]): Decl[] {
       decls.push({ kind: 'start', ln, id: target.v, name: '', rest: [] });
       continue;
     }
+    if (word === 'COINCIDENCE') {
+      // It has no id and no name: only an optional IF, which is read with the details, when every name is known.
+      decls.push({ kind: 'coincidence', ln, id: '', name: '', rest: [] });
+      continue;
+    }
     const kind = word.toLowerCase() as Kind;
     const idTok = toks[1];
     const nameTok = toks[2];
@@ -1730,7 +1780,10 @@ function readDeclarations(c: Ctx, roots: readonly Ln[]): Decl[] {
     if (hasName && nameTok.v.trim() === '') error(c, ln, `This ${kind} has an empty name.`);
     if (!declare(c, kind, idTok.v, ln)) continue;
     c.at[`${kind}:${idTok.v}`] = ref(ln);
-    decls.push({ kind, ln, id: idTok.v, name: hasName ? prose(nameTok.v) : '', rest: kind === 'node' ? [] : toks.slice(hasName ? 3 : 2) });
+    const rest = kind === 'node' ? [] : toks.slice(hasName ? 3 : 2);
+    if (kind === 'voice' && rest.some((tok) => isWord(tok, 'UNROLLED'))) c.unrolled.add(idTok.v);
+    if (kind === 'counter' && rest.some((tok) => isWord(tok, 'HABIT'))) c.habits.add(idTok.v);
+    decls.push({ kind, ln, id: idTok.v, name: hasName ? prose(nameTok.v) : '', rest });
   }
   return decls;
 }
@@ -1745,7 +1798,15 @@ interface Detail {
  * of the keys allowed here are handed back in `others`, for declarations that
  * have lines of their own (a location's SPOT, a meter's ZERO).
  */
-function readDetails(c: Ctx, decl: Ln, what: string, keys: readonly string[], otherWords: readonly string[] = []): { details: Map<string, Detail>; others: Ln[] } {
+function readDetails(
+  c: Ctx,
+  decl: Ln,
+  what: string,
+  keys: readonly string[],
+  otherWords: readonly string[] = [],
+  /** Keys of the first draft of the format that no longer exist here, each with what to do now. */
+  removed: Readonly<Record<string, string>> = {},
+): { details: Map<string, Detail>; others: Ln[] } {
   const details = new Map<string, Detail>();
   const others: Ln[] = [];
   const allowed = [...keys.map((key) => `${key}:`), ...otherWords];
@@ -1761,6 +1822,11 @@ function readDetails(c: Ctx, decl: Ln, what: string, keys: readonly string[], ot
     }
     const match = /^([A-Za-z_][A-Za-z0-9_]*)\s*:(.*)$/.exec(kid.text);
     const key = match?.[1] ?? '';
+    const gone = match ? lookup(removed, key) : undefined;
+    if (gone !== undefined) {
+      error(c, kid, gone);
+      continue;
+    }
     if (!match || !keys.includes(key)) {
       const upper = (match ? key : word).toUpperCase();
       let hint = '';
@@ -1796,7 +1862,7 @@ function readDetails(c: Ctx, decl: Ln, what: string, keys: readonly string[], ot
 
 function noMore(c: Ctx, decl: Decl, from: number): void {
   const extra = decl.rest[from];
-  if (extra && decl.kind !== 'rules' && decl.kind !== 'start') {
+  if (extra && decl.kind !== 'rules' && decl.kind !== 'start' && decl.kind !== 'coincidence') {
     error(c, decl.ln, `${shown(extra)} is not expected on this line. A ${decl.kind} is declared like this: ${EXAMPLE[decl.kind]}.`);
   }
 }
@@ -1813,14 +1879,19 @@ function readRules(c: Ctx, decl: Decl): Rules {
     if (kid.kids[0]) error(c, kid.kids[0], NOT_A_PARENT);
     const match = /^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$/.exec(kid.text);
     if (!match) {
-      error(c, kid, 'A rule is a key, a colon and a number: MAX_RATING: 8.');
+      error(c, kid, 'A rule is a key, a colon and a number: MAX_RATING: 6.');
       continue;
     }
     const key = match[1] ?? '';
-    const field = RULE_KEYS[key];
+    const gone = lookup(REMOVED_RULE_KEYS, key);
+    if (gone !== undefined) {
+      error(c, kid, `The rule ${key} has been removed. ${gone} The rules are now ${list(Object.keys(RULE_KEYS))}.`);
+      continue;
+    }
+    const field = lookup(RULE_KEYS, key);
     if (field === undefined) {
       const upper = key.toUpperCase();
-      error(c, kid, `There is no rule called ${key}.${RULE_KEYS[upper] !== undefined ? ` Write it in capitals: ${upper}.` : didYouMean(key, Object.keys(RULE_KEYS))} The rules are ${list(Object.keys(RULE_KEYS))}.`);
+      error(c, kid, `There is no rule called ${key}.${lookup(RULE_KEYS, upper) !== undefined ? ` Write it in capitals: ${upper}.` : didYouMean(key, Object.keys(RULE_KEYS))} The rules are ${list(Object.keys(RULE_KEYS))}.`);
       continue;
     }
     if (where[field]) {
@@ -1836,10 +1907,16 @@ function readRules(c: Ctx, decl: Decl): Rules {
     where[field] = kid;
   }
   const at = (field: keyof Rules): SourceRef => where[field] ?? decl.ln;
-  if (rules.xpPerPoint < 1) error(c, at('xpPerPoint'), 'XP_PER_POINT must be at least 1, or points would cost nothing.');
-  if (rules.maxRating < 1) error(c, at('maxRating'), 'MAX_RATING must be at least 1.');
-  if (rules.ideaSlots > rules.maxIdeaSlots) error(c, at('maxIdeaSlots'), `MAX_IDEA_SLOTS (${rules.maxIdeaSlots}) is less than IDEA_SLOTS (${rules.ideaSlots}): the most room that can be bought cannot be less than the room K. starts with.`);
-  if (rules.customMin > rules.customMax) error(c, at('customMax'), `CUSTOM_MAX (${rules.customMax}) is less than CUSTOM_MIN (${rules.customMin}).`);
+  // ATTEMPTS_PER_POINT and POINTS_PER_CHAPTER may be 0 (no habit, no points); the other three are divided by or counted up to.
+  const atLeastOne = (field: keyof Rules, message: string): void => {
+    if (rules[field] >= 1) return;
+    error(c, at(field), message);
+    // The default stands in, so that a build is not also told its ratings are above a ceiling of nothing.
+    rules[field] = DEFAULT_RULES[field];
+  };
+  atLeastOne('maxRating', 'MAX_RATING must be at least 1.');
+  atLeastOne('pencilSlots', 'PENCIL_SLOTS must be at least 1, or no paragraph of the Submission could ever be taken up.');
+  atLeastOne('leavesPerStage', 'LEAVES_PER_STAGE must be at least 1: it is how many leaves of the file make one stage of the proceedings.');
   return rules;
 }
 
@@ -1852,16 +1929,28 @@ function readGroup(c: Ctx, decl: Decl): GroupDef {
 function readVoice(c: Ctx, decl: Decl): VoiceDef {
   const group = decl.rest[1];
   let groupId = '';
+  let locked = false;
+  let unrolled = false;
   if (!isWord(decl.rest[0], 'IN') || !group || group.k !== 'word') {
     error(c, decl.ln, `A voice says which group it is in: ${EXAMPLE.voice}.`);
   } else {
     groupId = group.v;
     known(c, decl.ln, 'group', groupId);
-    if (decl.rest[2] && !isWord(decl.rest[2], 'LOCKED')) noMore(c, decl, 2);
-    else noMore(c, decl, 3);
+    let at = 2;
+    locked = isWord(decl.rest[at], 'LOCKED');
+    if (locked) at++;
+    unrolled = isWord(decl.rest[at], 'UNROLLED');
+    if (unrolled) at++;
+    if (unrolled && !locked && isWord(decl.rest[at], 'LOCKED')) {
+      // Taken to mean both, so that the one slip is not also reported at every check that uses the voice.
+      error(c, decl.ln, 'When a voice is both, LOCKED comes before UNROLLED.');
+      locked = true;
+      at++;
+    }
+    const extra = decl.rest[at];
+    if (extra) error(c, decl.ln, `${shown(extra)} is not expected on this line. A voice is declared like this: ${EXAMPLE.voice}, and after the group may come LOCKED, then UNROLLED.`);
   }
-  const locked = isWord(decl.rest[2], 'LOCKED');
-  const { details } = readDetails(c, decl.ln, 'a VOICE', ['ABOUT', 'GROWS']);
+  const { details } = readDetails(c, decl.ln, 'a VOICE', ['ABOUT', 'GROWS', 'CAPPED']);
   const grows = details.get('GROWS');
   let growth: VoiceDef['grows'];
   if (grows) {
@@ -1869,7 +1958,7 @@ function readVoice(c: Ctx, decl: Decl): VoiceDef {
     const per = wholeNumber(match?.[2]);
     const source = match?.[1] ?? '';
     if (!match || per === null || per < 1) {
-      error(c, grows.ln, 'GROWS is written as a number, a slash and how many of it make one rating: GROWS: leaves / 12.');
+      error(c, grows.ln, 'GROWS is written as a number, a slash and how many of it make one rating (at least 1): GROWS: leaves / 12.');
     } else if (SPECIALS.includes(source)) {
       growth = { kind: 'special', id: source, per };
     } else if (c.names.counter.has(source)) {
@@ -1879,7 +1968,13 @@ function readVoice(c: Ctx, decl: Decl): VoiceDef {
       error(c, grows.ln, `A voice can grow with a counter or with one of the game's own numbers (${list(SPECIALS)}), and "${source}" is neither.${didYouMean(source, numbers)}`);
     }
   }
-  return { id: decl.id, name: decl.name, group: groupId, about: about(details), locked, ...(growth ? { grows: growth } : {}) };
+  const capped = details.get('CAPPED');
+  let cap: Id | undefined;
+  if (capped) {
+    if (!/^\S+$/.test(capped.value)) error(c, capped.ln, 'CAPPED names one meter, the one this voice can never be rated above: CAPPED: standing.');
+    else if (known(c, capped.ln, 'meter', capped.value)) cap = capped.value;
+  }
+  return { id: decl.id, name: decl.name, group: groupId, about: about(details), locked, unrolled, ...(cap !== undefined ? { cap } : {}), ...(growth ? { grows: growth } : {}) };
 }
 
 function readMeter(c: Ctx, decl: Decl): MeterDef {
@@ -1911,16 +2006,58 @@ function readMeter(c: Ctx, decl: Decl): MeterDef {
   return { id: decl.id, name: decl.name, about: about(details), base: base ?? 0, ...(voice !== undefined ? { voice } : {}), ...(zero !== undefined ? { zero } : {}) };
 }
 
-function readCounter(c: Ctx, decl: Decl): CounterDef {
+/** Reads a counter. Its FEEDS line is handed back too, so that feeding in a circle can be reported on the right line once every counter has been read. */
+function readCounter(c: Ctx, decl: Decl): { counter: CounterDef; feedsAt: Ln | null } {
   const word = decl.rest[0];
   let kind: CounterDef['kind'] = 'hidden';
   if (isWord(word, 'CONDUCT')) kind = 'conduct';
+  else if (isWord(word, 'HABIT')) kind = 'habit';
   else if (isWord(word, 'PURSE')) kind = 'purse';
-  else if (word) error(c, decl.ln, `${shown(word)} is not expected here. After a counter's name comes CONDUCT (an axis of K.'s behaviour, shown on the character sheet), PURSE (always visible, like money), or nothing (private bookkeeping).`);
+  else if (word) {
+    error(
+      c,
+      decl.ln,
+      `${shown(word)} is not expected here. After a counter's name comes CONDUCT (an account of how K. behaves, kept in the file), HABIT (one of K.'s habits, shown on the options tagged with it), PURSE (always visible, like money), or nothing (private bookkeeping).`,
+    );
+  }
   if (kind !== 'hidden') noMore(c, decl, 1);
   if (kind !== 'hidden' && decl.name === '') error(c, decl.ln, `A ${kind.toUpperCase()} counter is shown to the player, so it needs a name: ${EXAMPLE.counter}.`);
-  const { details } = readDetails(c, decl.ln, 'a COUNTER', ['ABOUT']);
-  return { id: decl.id, name: decl.name === '' ? nameFromId(decl.id) : decl.name, about: about(details), kind };
+  const { details } = readDetails(c, decl.ln, 'a COUNTER', ['ABOUT', 'FEEDS']);
+  const feedsLine = details.get('FEEDS');
+  let feeds: Id | undefined;
+  if (feedsLine) {
+    if (!/^\S+$/.test(feedsLine.value)) error(c, feedsLine.ln, 'FEEDS names one other counter, which gains whatever this one gains: FEEDS: use.');
+    else if (feedsLine.value === decl.id) error(c, feedsLine.ln, `The counter "${decl.id}" cannot feed itself. FEEDS names another counter, which gains whatever this one gains.`);
+    else if (known(c, feedsLine.ln, 'counter', feedsLine.value)) feeds = feedsLine.value;
+  }
+  return {
+    counter: { id: decl.id, name: decl.name === '' ? nameFromId(decl.id) : decl.name, about: about(details), kind, ...(feeds !== undefined ? { feeds } : {}) },
+    feedsAt: feeds !== undefined && feedsLine ? feedsLine.ln : null,
+  };
+}
+
+/**
+ * Feeding must come to an end: were rank to feed use and use to feed rank,
+ * one "> add" would never finish. Each circle is reported once, at the FEEDS
+ * line of its first counter in order of declaration.
+ */
+function checkFeeding(c: Ctx, counters: Readonly<Record<Id, CounterDef>>, feedsAt: ReadonlyMap<Id, Ln>): void {
+  const reported = new Set<Id>();
+  for (const start of Object.keys(counters)) {
+    if (reported.has(start)) continue;
+    const chain: Id[] = [start];
+    let at = counters[start]?.feeds;
+    while (at !== undefined && !chain.includes(at)) {
+      chain.push(at);
+      at = counters[at]?.feeds;
+    }
+    // A chain that runs into a circle further along is not itself the circle; that one is reported from its own first counter.
+    const where = feedsAt.get(start);
+    if (at !== start || !where) continue;
+    for (const id of chain) reported.add(id);
+    const round = `${start} feeds ${[...chain.slice(1), start].join(', which feeds ')}`;
+    error(c, where, `Feeding goes round in a circle: ${round}. One "> add" would never come to an end. Remove one of these FEEDS lines.`);
+  }
 }
 
 function readItem(c: Ctx, decl: Decl): ItemDef {
@@ -1957,43 +2094,46 @@ function readItem(c: Ctx, decl: Decl): ItemDef {
 
 function readIdea(c: Ctx, decl: Decl): IdeaDef {
   noMore(c, decl, 0);
-  const { details } = readDetails(c, decl.ln, 'an IDEA', ['PROMPT', 'MINUTES', 'ENDLESS', 'WHILE', 'RESULT', 'AFTER']);
+  const { details } = readDetails(c, decl.ln, 'an IDEA', ['PROMPT', 'WHILE', 'RESULT', 'AFTER', 'ENTRY', 'ENDLESS'], [], {
+    MINUTES: 'MINUTES no longer exists: ideas do not mature with time. They are now fair-copied by "> faircopy" (an evening at the desk), every paragraph that is in pencil at once. Remove this line.',
+  });
   const endlessLine = details.get('ENDLESS');
   if (endlessLine && endlessLine.value !== 'yes' && endlessLine.value !== 'no') error(c, endlessLine.ln, 'ENDLESS is yes or no: ENDLESS: yes.');
-  // An unreadable ENDLESS is taken as yes, so that the one mistake is not also reported as a missing MINUTES and RESULT.
+  // An unreadable ENDLESS is taken as yes, so that the one mistake is not also reported as a missing RESULT.
   const endless = endlessLine !== undefined && endlessLine.value !== 'no';
   const lacking: string[] = [];
   if (!details.has('PROMPT')) lacking.push('PROMPT');
-  const minutesLine = details.get('MINUTES');
-  let minutes = 0;
-  if (minutesLine) {
-    const value = wholeNumber(minutesLine.value);
-    if (value === null || value < 1) error(c, minutesLine.ln, `MINUTES is a whole number of minutes of game time, above zero; "${minutesLine.value}" will not do.`);
-    else minutes = value;
-  } else if (!endless) {
-    lacking.push('MINUTES');
-  }
   if (!endless && !details.has('RESULT')) lacking.push('RESULT');
   if (lacking.length > 0) {
     error(
       c,
       decl.ln,
-      `The idea "${decl.id}" has no ${list(lacking)}. An idea needs a PROMPT (the thought as it first occurs to K.), MINUTES (how long it is turned over before it matures) and a RESULT (what it turns out to mean). One that never matures says ENDLESS: yes, and then needs only the PROMPT.`,
+      `The idea "${decl.id}" has no ${list(lacking)}. An idea needs a PROMPT (the thought as it first occurs to K., shown while it is in pencil) and a RESULT (what it turns out to mean, shown when it is fair-copied). One that is never finished says ENDLESS: yes, and then needs only the PROMPT.`,
     );
   }
   const during = details.get('WHILE');
   const after = details.get('AFTER');
+  const entry = details.get('ENTRY');
+  if (endlessLine?.value === 'yes') {
+    // Nothing stops the game being played, but a writer who gives an endless idea an AFTER expects it to apply one day.
+    const idle = ['RESULT', 'AFTER', 'ENTRY'].filter((key) => details.has(key));
+    const first = details.get(idle[0] ?? '');
+    if (first) {
+      warning(c, first.ln, `The idea "${decl.id}" is ENDLESS: it stays in pencil and is never fair-copied, so its ${list(idle)} can never be shown or applied. Remove ${idle.length === 1 ? 'this line' : 'these lines'}, or remove ENDLESS: yes.`);
+    }
+  }
   if (during) c.at[`idea:${decl.id}.while`] = ref(during.ln);
   if (after) c.at[`idea:${decl.id}.after`] = ref(after.ln);
+  if (entry) c.at[`idea:${decl.id}.entry`] = ref(entry.ln);
   return {
     id: decl.id,
     name: decl.name,
     prompt: about(details, 'PROMPT'),
-    minutes,
     endless,
     during: during ? parseModifiers(c, during.ln, 'WHILE', during.value) : [],
     result: about(details, 'RESULT'),
     after: after ? parseModifiers(c, after.ln, 'AFTER', after.value) : [],
+    ...(entry ? { entry: prose(entry.value) } : {}),
   };
 }
 
@@ -2012,7 +2152,7 @@ function readCharacter(c: Ctx, decl: Decl): CharacterDef {
         error(c, lookLine.ln, `"${pair}" cannot be read. A LOOK is pairs of key=value separated by spaces, with no spaces around the =: LOOK: build=stout head=bare.`);
         // One slip (a space beside an =) spoils every pair after it; one message is enough.
         break;
-      } else if (look[key] !== undefined) {
+      } else if (lookup(look, key) !== undefined) {
         error(c, lookLine.ln, `This LOOK gives "${key}" twice.`);
       } else {
         look[key] = value;
@@ -2036,11 +2176,15 @@ function readEnding(c: Ctx, decl: Decl): EndingDef {
 
 function readChapter(c: Ctx, decl: Decl): { chapter: ChapterDef; numbered: boolean } {
   noMore(c, decl, 0);
-  const { details } = readDetails(c, decl.ln, 'a CHAPTER', ['NUMBER', 'WEEK', 'DATE']);
-  const read = (key: 'NUMBER' | 'WEEK', lowest: number, highest: number, meaning: string): number | null => {
+  const { details } = readDetails(c, decl.ln, 'a CHAPTER', ['NUMBER', 'MONTH', 'DATE'], [], {
+    WEEK: 'WEEK no longer exists: the trial is counted in months. Write MONTH and the month of the year-long trial the chapter falls in, from 1 to 12.',
+  });
+  const read = (key: 'NUMBER' | 'MONTH', lowest: number, highest: number, meaning: string): number | null => {
     const detail = details.get(key);
     if (!detail) {
-      error(c, decl.ln, `The chapter "${decl.id}" has no ${key}: ${meaning}.`);
+      // A line that was there and could not be read has had its own message, and so has a WEEK, which says to write MONTH.
+      const written = decl.ln.kids.some((kid) => firstWord(kid.text) === key || (key === 'MONTH' && firstWord(kid.text) === 'WEEK'));
+      if (!written) error(c, decl.ln, `The chapter "${decl.id}" has no ${key}: ${meaning}.`);
       return null;
     }
     const value = wholeNumber(detail.value);
@@ -2051,8 +2195,24 @@ function readChapter(c: Ctx, decl: Decl): { chapter: ChapterDef; numbered: boole
     return value;
   };
   const position = read('NUMBER', 1, 999, 'the position of the chapter in the story, a whole number from 1');
-  const week = read('WEEK', 1, 52, 'the week of the year-long trial the chapter falls in, from 1 to 52');
-  return { chapter: { id: decl.id, name: decl.name, number: position ?? 1, date: about(details, 'DATE'), week: week ?? 1 }, numbered: position !== null };
+  const month = read('MONTH', 1, 12, 'the month of the year-long trial the chapter falls in, from 1 to 12');
+  return { chapter: { id: decl.id, name: decl.name, number: position ?? 1, date: about(details, 'DATE'), month: month ?? 1 }, numbered: position !== null };
+}
+
+/** One sentence in which the Court's world intrudes. It has no id: the engine knows it by its place among the others. */
+function readCoincidence(c: Ctx, decl: Decl, ordinal: number): CoincidenceDef {
+  const key = `coincidence#${ordinal}`;
+  c.at[key] = ref(decl.ln);
+  const split = splitIf(c, decl.ln, decl.ln.text.slice('COINCIDENCE'.length));
+  const extra = split?.toks[0];
+  if (extra) error(c, decl.ln, `${shown(extra)} is not expected on this line. A coincidence is the word COINCIDENCE alone, or COINCIDENCE IF and a condition; its sentence goes beneath it, on a TEXT: line.`);
+  const { details } = readDetails(c, decl.ln, 'a COINCIDENCE', ['TEXT']);
+  // Whatever is beneath it and is not a TEXT line has had its own message, which says that TEXT is what belongs here;
+  // and when its own indentation was in doubt, so is what belongs to it.
+  if (!details.has('TEXT') && decl.ln.kids.length === 0 && !decl.ln.shaky) {
+    error(c, decl.ln, 'This COINCIDENCE has no TEXT line. Its one sentence goes beneath it, indented two spaces: TEXT: Somewhere below, a gramophone began the same record again.');
+  }
+  return { key, text: about(details, 'TEXT'), ...(split?.cond ? { cond: split.cond } : {}) };
 }
 
 function readBuild(c: Ctx, decl: Decl): BuildDef {
@@ -2076,7 +2236,7 @@ function readBuild(c: Ctx, decl: Decl): BuildDef {
       continue;
     }
     if (!known(c, line.ln, 'voice', voice)) continue;
-    if (ratings[voice] !== undefined) {
+    if (lookup(ratings, voice) !== undefined) {
       error(c, line.ln, `This build rates the voice "${voice}" twice.`);
       continue;
     }
@@ -2230,7 +2390,14 @@ export function fnv1a(text: string): string {
  * believe the script has been rewritten.
  */
 export function storyVersion(story: Omit<Story, 'version'>): string {
-  return fnv1a(JSON.stringify(story, (key: string, value: unknown) => (key === 'version' || key === 'source' ? undefined : value)));
+  return fnv1a(JSON.stringify(story, (key: string, value: unknown) => (key === 'version' || (key === 'source' && isSourceRef(value)) ? undefined : value)));
+}
+
+/** True for a file-and-line and nothing else, so that something whose id happens to be "source" is not left out of the hash with them. */
+function isSourceRef(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const keys = Object.keys(value);
+  return keys.length === 2 && 'file' in value && 'line' in value && typeof value.file === 'string' && typeof value.line === 'number';
 }
 
 // ================================================================ the whole thing
@@ -2240,7 +2407,7 @@ export function storyVersion(story: Omit<Story, 'version'>): string {
  * it can find in one run; `story` is null whenever there is at least one error.
  */
 export function parseStory(files: readonly SourceFile[]): { story: Story | null; diagnostics: Diagnostic[] } {
-  const c: Ctx = { missing: new Map(), diagnostics: [], names: emptyNames(), rules: DEFAULT_RULES, at: {} };
+  const c: Ctx = { missing: new Map(), diagnostics: [], names: emptyNames(), unrolled: new Set(), habits: new Set(), rules: DEFAULT_RULES, at: {} };
   const roots: Ln[] = [];
   for (const file of files) roots.push(...readLines(c, file));
   const decls = readDeclarations(c, roots);
@@ -2269,6 +2436,8 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
   const endings: Record<Id, EndingDef> = {};
   const chapters: Record<Id, ChapterDef> = {};
   const builds: Record<Id, BuildDef> = {};
+  const coincidences: CoincidenceDef[] = [];
+  const feedsAt = new Map<Id, Ln>();
   const locations: Record<Id, LocationDef> = {};
   const nodes: Record<Id, NodeDef> = {};
   const opLines: Record<Id, number[]> = {};
@@ -2299,9 +2468,12 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
       case 'meter':
         meters[decl.id] = readMeter(c, decl);
         break;
-      case 'counter':
-        counters[decl.id] = readCounter(c, decl);
+      case 'counter': {
+        const { counter, feedsAt: line } = readCounter(c, decl);
+        counters[decl.id] = counter;
+        if (line) feedsAt.set(decl.id, line);
         break;
+      }
       case 'item':
         items[decl.id] = readItem(c, decl);
         break;
@@ -2326,6 +2498,9 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
         else chapterNumbers.set(chapter.number, decl);
         break;
       }
+      case 'coincidence':
+        coincidences.push(readCoincidence(c, decl, coincidences.length + 1));
+        break;
       case 'build':
         builds[decl.id] = readBuild(c, decl);
         break;
@@ -2340,6 +2515,8 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
       }
     }
   }
+
+  checkFeeding(c, counters, feedsAt);
 
   if (!startAt) {
     const first = files[0];
@@ -2362,7 +2539,7 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
 
   if (start === null || diagnostics.some((d) => d.severity === 'error')) return { story: null, diagnostics };
 
-  const body: Omit<Story, 'version'> = { rules: c.rules, groups, voices, meters, counters, items, ideas, characters, tasks, endings, chapters, builds, locations, nodes, start };
+  const body: Omit<Story, 'version'> = { rules: c.rules, groups, voices, meters, counters, items, ideas, characters, tasks, endings, chapters, builds, coincidences, locations, nodes, start };
   const story: Story = { version: storyVersion(body), ...body };
   originsByStory.set(story, { ops: opLines, at: c.at });
   return { story, diagnostics };

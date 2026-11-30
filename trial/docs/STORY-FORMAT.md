@@ -57,18 +57,11 @@ Numbers the engine uses. Every key is optional.
 
 ```
 RULES
-  XP_PER_POINT: 100       familiarity needed for each point to spend on a voice
-  XP_PER_CHECK: 5         familiarity for each check attempted, pass or fail
-  XP_PER_CHAPTER: 20      for each chapter begun
-  XP_PER_IDEA: 15         for each idea that matures
-  MAX_RATING: 8           a voice cannot be raised above this with points
-  IDEA_SLOTS: 3           ideas that can be turned over or held at once
-  MAX_IDEA_SLOTS: 6       the most room that can be bought with points
-  DROP_COST: 1            points it costs to let go of a matured idea
-  SECONDS_PER_LINE: 20    game time that passes for each line read
-  CUSTOM_POINTS: 12       points to share among the groups in a hand-made character
-  CUSTOM_MIN: 1           least and most a single group may be given
-  CUSTOM_MAX: 5
+  MAX_RATING: 6           no voice is raised above this by points or by habit
+  ATTEMPTS_PER_POINT: 4   habit: a voice grows after this many checks tried with it (0 = never)
+  POINTS_PER_CHAPTER: 1   points to place that each chapter after the first brings
+  PENCIL_SLOTS: 3         paragraphs of the Submission that can be in pencil at once
+  LEAVES_PER_STAGE: 12    leaves of the file to one stage of the proceedings
 ```
 
 (The explanations above are not part of the syntax: a real file has just the
@@ -88,12 +81,25 @@ VOICE procedure "Procedure" IN bureau
 VOICE accused "The Accused" IN attic LOCKED
   ABOUT: One or two sentences for the character sheet.
   GROWS: leaves / 12
+
+VOICE doorkeeper "The Doorkeeper" IN attic LOCKED UNROLLED
+  ABOUT: One or two sentences for the character sheet.
+  GROWS: doors_untried / 2
+
+VOICE procurist "The Procurist" IN bank
+  ABOUT: One or two sentences for the character sheet.
+  CAPPED: standing
 ```
 
-`LOCKED` (optional) means the player cannot spend points on the voice.
-`GROWS: number / n` (optional) makes the voice rise by itself: one rating for
-every `n` of the number named, which is a counter or one of the engine's own
-numbers (`leaves`, `doors_tried`, `doors_untried`).
+- `LOCKED` (optional): the player cannot place points on the voice and habit
+  does not raise it.
+- `UNROLLED` (optional, after `LOCKED` when both are used): the voice only ever
+  speaks. No `CHECK` or `ROLL` may use it.
+- `GROWS: number / n` (optional): the voice rises by itself, one rating for
+  every `n` of the number named, which is a counter or one of the engine's own
+  numbers (`leaves`, `stage`, `doors_tried`, `doors_untried`, `inked`).
+- `CAPPED: meter` (optional): the voice is never rated higher than that
+  meter's current value.
 
 ### METER
 
@@ -119,10 +125,20 @@ COUNTER defiance "Defiance" CONDUCT
   ABOUT: What it measures.
 ```
 
-The last word is optional. `CONDUCT` counters are the axes on which the game
-keeps account of how K. behaves and are shown on the character sheet. `PURSE`
-counters are always visible (money). With neither word the counter is private
-bookkeeping.
+The name may be left out for a bookkeeping counter (`COUNTER visits`). The
+last word is optional. `CONDUCT` counters are the accounts the game keeps
+of how K. behaves, shown in the file. `HABIT` counters are K.'s habits: a
+choice tagged with one shows its name (see Choices). `PURSE` counters are
+always visible. With none of these words the counter is private bookkeeping.
+
+A counter may have the line `FEEDS: other_counter`: whatever it gains, the
+other gains too. That is how a habit is entered in an account of conduct.
+
+```
+COUNTER rank "Rank" HABIT
+  ABOUT: Times he reminded somebody who he was.
+  FEEDS: use
+```
 
 ### ITEM
 
@@ -140,24 +156,27 @@ happen (same words as effect lines, without the `>`) and one of it is used up.
 
 ### IDEA
 
-A thought K. can take up, turn over for a while, and then hold.
+A paragraph of K.'s Submission: something he takes up in pencil and may later
+write out in ink.
 
 ```
-IDEA all_a_joke "It Is All a Joke"
-  PROMPT: The idea as it first occurs to him. Shown when offered and while it is turned over.
-  MINUTES: 90
-  WHILE: reason -1
-  RESULT: What it turns out to mean. Shown when it matures.
-  AFTER: pride +1, nerve +1, set knows_no_joke
+IDEA all_a_joke "It Is a Joke for My Birthday"
+  PROMPT: The idea as it first occurs to him. Shown when it is offered and while it is in pencil.
+  WHILE: ledger -1
+  RESULT: What it turns out to mean. Shown when it is fair-copied.
+  AFTER: nightshirt +1, set knows_no_joke
+  ENTRY: The accused submitted that his arrest was a joke arranged by colleagues.
 ```
 
-`WHILE` applies while it is being turned over, `AFTER` from the moment it
-matures; both use the same words as an item's `BONUS` and both are optional.
-An idea matures after `MINUTES` of game time, or at once when a chapter ends.
+`WHILE` applies while the paragraph is in pencil, `AFTER` from the moment it is
+fair-copied and for good; both use the same words as an item's `BONUS` and
+both are optional. `ENTRY` (optional) is what the file notes when it is
+fair-copied: one more leaf. A pencilled paragraph is fair-copied when the
+script says `> faircopy` (an evening at the desk), not before.
 
-Add the line `ENDLESS: yes` for an idea that can be taken up but never matures:
-its `WHILE` applies for as long as it is kept, and it needs no `RESULT` or
-`AFTER`.
+Add the line `ENDLESS: yes` for a paragraph that can be pencilled but is never
+finished: its `WHILE` applies for as long as it is kept, and it needs no
+`RESULT`, `AFTER` or `ENTRY`.
 
 ### CHARACTER
 
@@ -194,15 +213,29 @@ ENDING like_a_dog "Like a Dog"
 ```
 CHAPTER arrest "The Arrest"
   NUMBER: 1
-  WEEK: 1
-  DATE: The morning of your thirtieth birthday
+  MONTH: 1
+  DATE: The morning of his thirtieth birthday
 ```
 
-`WEEK` is the week of the year-long trial the chapter falls in (1 to 52).
+`MONTH` is the month of the year-long trial the chapter falls in (1 to 12).
+
+### COINCIDENCE
+
+One sentence in which the Court's world intrudes. When the two dice of a check
+show the same number, the engine puts one of these on the sheet: one that has
+not been used yet in this game and whose condition holds.
+
+```
+COINCIDENCE IF in_court
+  TEXT: A washerwoman crossed the room with a tub and did not look at anybody.
+
+COINCIDENCE
+  TEXT: Somewhere below, a gramophone began the same record again.
+```
 
 ### BUILD
 
-A ready-made starting character. It must give a rating to every voice.
+The starting character. It must give a rating to every voice.
 
 ```
 BUILD official "The Official"
@@ -246,7 +279,8 @@ LOCATION lodging.bedroom "Your room"
   position in the picture; `npm run lint-story -- --anchors` lists the anchors
   each picture has. `AS character` draws that person standing there. `ONCE`
   removes the spot after it has been used. When several spots share an anchor,
-  the first whose condition holds is shown.
+  the first whose condition holds is shown (a `ONCE` spot that has been used
+  gives its anchor up to the next).
 - `WAY anchor "Label" -> location` is a way out.
 - The order on a `SPOT` line is fixed: anchor, label, `AS`, `->`, `ONCE`, `IF`.
   `IF` always comes last on any line.
@@ -304,14 +338,14 @@ One per line, starting with `>`.
 > set flag_name             > unset flag_name
 > add counter 2             > add counter -1
 > hurt meter 1              > heal meter 2
-> xp 20
+> point 1                   (the player gets a point to place on a voice)
 > give item                 > take item
-> offer idea                (the idea becomes available to take up)
+> offer idea                (a paragraph for the Submission becomes available)
+> faircopy                  (every paragraph in pencil is written out in ink)
 > task task_id              > done task_id
 > raise voice 1             (changes a voice's rating for good; may be negative)
 > move lodging.parlour      (K. is now there; the conversation carries on)
-> chapter first_inquiry     (title card, new date; ideas being turned over mature)
-> clock 09:30               (sets the time of day)
+> chapter first_inquiry     (title card and new date)
 > sound door_slam           (plays a sound; `npm run lint-story -- --cues` lists them)
 ```
 
@@ -331,16 +365,17 @@ a and b      a or b       (brackets allowed)
 procedure >= 5            a voice's current rating
 breath <= 1               a meter's current value
 defiance > 2              a counter's value
-xp >= 100                 familiarity earned so far
 leaves >= 12              how many leaves the file has
+stage >= 3                the stage of the proceedings, 1 to 5
 doors_tried >= 1          "not now" options taken (see Choices)
 doors_untried >= 3        "not now" options that were offered and never taken
-week >= 30                the week the current chapter falls in
+month >= 8                the month the current chapter falls in
+inked >= 2                paragraphs of the Submission fair-copied so far
 before_like_a_dog         an earlier game on this device reached that ending
 seen(arrest.wake)         that node has been entered before
 has(apple)                the item is carried
-idea(all_a_joke)          the idea has matured and is held
-mulling(all_a_joke)       the idea is being turned over now
+idea(all_a_joke)          that paragraph has been fair-copied
+mulling(all_a_joke)       that paragraph is in pencil now
 task(find_office)         the task is open
 done(find_office)         the task has been completed
 ```
@@ -383,8 +418,9 @@ CHOICE
 - `DOOR`: the Doorkeeper marks the option "not now". It is shown greyed, as if
   it were forbidden, and it works exactly like any other option. The game
   counts the doors that were offered and never tried.
-- `TAG counter`: picking the option adds one to that counter, and the counter's
-  name is shown on the option. This is how K.'s habits are marked and counted.
+- `TAG counter`: the counter must be a `HABIT`. Picking the option adds one to
+  it, and its name is shown on the option. This is how K.'s habits are marked
+  and counted.
 - `IF condition`: the option is offered only while the condition holds.
 - These words come after the label in this order: `ONCE`, `DOOR`, `TAG`, `IF`.
 - The lines indented under an option are what happens when it is picked.
@@ -408,41 +444,53 @@ NARRATOR: He goes on as if you had said the other thing.
 
 ### Checks the player chooses
 
-An option can be a dice check. Two dice are rolled and added to the voice's
-rating and any modifiers; the total must reach the difficulty.
+An option can be a dice check. K. rolls one die and the Court rolls one:
+
+    the voice's rating + modifiers + K.'s die   must reach   the difficulty + the Court's die
 
 ```
-* CHECK standing 10 "I am the chief clerk of a bank. Stand up when you speak to me."
-  MOD +1 IF dressed "You are properly dressed"
-  MOD -2 IF !ate_breakfast "They have eaten your breakfast"
+* CHECK procurist 3 "I am the senior clerk of a bank. Stand up when you speak to me." TAG rank
+  MOD +2 IF dressed "He is properly dressed"
+  MOD -1 IF !ate_breakfast "They have eaten his breakfast"
   PASS
     WILLEM: Sir.
-    > add defiance 1
   FAIL
     WILLEM: And I am the Emperor of China.
-    > hurt composure 1
+    > hurt standing 1
   NARRATOR: Whatever happens under PASS or FAIL, the story carries on here.
   LOOP
 ```
 
 - `CHECK voice difficulty label`, then optionally `FINAL`, `DOOR`, `TAG
   counter` and `IF condition`, in that order.
-- Without `FINAL` a failed check locks, and reopens when the player's total for
-  it has gone up (a higher rating, or a modifier that now applies). With
-  `FINAL` there is one attempt, ever.
+- Without `FINAL` the check is an **Application**: failed, it locks, and
+  reopens when the player's total for it has gone up (a higher rating, or a
+  modifier that now applies). With `FINAL` it is a **Hearing**: one attempt,
+  ever.
 - `MOD +n IF condition "reason"` lines come first. Reasons are shown to the
-  player, so write them as facts about K.'s situation.
+  player, so write them as facts about K.'s situation, in the third person.
 - `PASS` and `FAIL` must both be present. Lines after them, at the same depth,
   follow either outcome.
-- Two ones always fail and two sixes always succeed.
+- Nothing passes or fails automatically. A check can be impossible (0%) and
+  can still be tried.
 
-Difficulty guide for a voice rated 3: 7 is easy (83%), 9 is even odds (58%),
-11 is hard (28%), 13 is a long shot (8%), 15 needs a better K.
+Difficulties and what they are called on the screen:
+
+| Difficulty | Name | A voice rated 2 | rated 3 | rated 4 | rated 5 | rated 6 |
+|---|---|---|---|---|---|---|
+| 1 | A Formality | 72% | 83% | 92% | 97% | 100% |
+| 3 | Customary | 42% | 58% | 72% | 83% | 92% |
+| 5 | Irregular | 17% | 28% | 42% | 58% | 72% |
+| 7 | Unheard-of | 3% | 8% | 17% | 28% | 42% |
+| 9 | Reserved to Higher Officials | 0% | 0% | 3% | 8% | 17% |
+
+Use the odd numbers. K. begins with most voices at 2 or 3 and ends with a few
+at 5 or 6.
 
 ### Checks the player does not choose
 
 ```
-ROLL lungs 11 "Stay on your feet"
+ROLL stair 5 "Stay on his feet"
   MOD -2 IF attic "The air up here has been used before"
   PASS
     NARRATOR: You stay on your feet.
