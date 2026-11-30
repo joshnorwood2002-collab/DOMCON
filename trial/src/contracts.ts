@@ -41,8 +41,8 @@ export type Expr =
   /**
    * seen(node)     the node has been entered at least once
    * has(item)      the item is being carried
-   * idea(id)       the idea has matured and is held
-   * mulling(id)    the idea is being turned over right now
+   * idea(id)       that paragraph of the Submission has been fair-copied in ink
+   * mulling(id)    that paragraph is in pencil now
    * task(id)       the task is open
    * done(id)       the task has been completed
    */
@@ -466,6 +466,7 @@ export type Notice =
   | { readonly kind: 'item'; readonly id: Id; readonly gained: boolean }
   /** A new point is ready to be placed on a voice. */
   | { readonly kind: 'point' }
+  /** 'matured' means fair-copied in ink. */
   | { readonly kind: 'idea'; readonly id: Id; readonly what: 'offered' | 'matured' }
   | { readonly kind: 'task'; readonly id: Id; readonly what: 'opened' | 'done' }
   /** A voice's base rating changed. `habit` is true when it grew from use. */
@@ -564,7 +565,7 @@ export interface ModView {
 export interface CheckView {
   readonly voice: Id;
   readonly difficulty: number;
-  /** Chance of success right now, 0 to 1, after the always-fail and always-succeed rolls. */
+  /** Chance of success right now: the share of the 36 rolls of the two dice on which K. passes. It can be exactly 0 or exactly 1. */
   readonly chance: number;
   readonly rating: number;
   readonly mods: readonly ModView[];
@@ -614,7 +615,7 @@ export interface PlaceView {
 
 /** What the game is waiting for. */
 export type View =
-  /** A character has not been made yet. */
+  /** No game has been started or loaded yet. */
   | { readonly mode: 'unstarted' }
   | { readonly mode: 'choice'; readonly options: readonly OptionView[]; readonly place: PlaceView | null }
   | { readonly mode: 'explore'; readonly place: PlaceView }

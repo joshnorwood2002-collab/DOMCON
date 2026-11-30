@@ -1,0 +1,141 @@
+// Where the game keeps things between visits: the game in progress, the
+// settings, and the archive of endings reached. Storage may be missing or may
+// throw (a private window, an embedded preview): every call here then falls
+// back to memory, and the game carries on for as long as the page is open.
+
+import type { Id, SaveStore, Settings } from '../contracts.ts';
+
+export const SAVE_SLOT = 'matter-of-k.save';
+export const SETTINGS_SLOT = 'matter-of-k.settings';
+export const ARCHIVE_SLOT = 'matter-of-k.archive';
+
+/** localStorage when it works, memory when it does not. */
+export function createSaveStore(): SaveStore {
+  const memory = new Map<string, string>();
+  const storage = (): Storage | null => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    read(slot) {
+      const kept = memory.get(slot);
+      if (kept !== undefined) return kept;
+      try {
+        return storage()?.getItem(slot) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    write(slot, text) {
+      try {
+        const s = storage();
+        if (s) {
+          s.setItem(slot, text);
+          memory.delete(slot);
+          return true;
+        }
+      } catch {
+        // Full, or forbidden: keep it in memory below.
+      }
+      memory.set(slot, text);
+      return false;
+    },
+    remove(slot) {
+      memory.delete(slot);
+      try {
+        storage()?.removeItem(slot);
+      } catch {
+        // Nothing to remove from a storage that cannot be reached.
+      }
+    },
+  };
+}
+
+// ---------------------------------------------------------------- settings
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = {
+  musicVolume: 0.7,
+  effectsVolume: 0.8,
+  pace: 'line',
+  textSize: 0,
+  reducedMotion: false,
+};
+
+function unit(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : fallback;
+}
+
+/** The saved settings, with anything missing or strange replaced by the default. */
+export function loadSettings(store: SaveStore): Settings {
+  const settings: Settings = { ...DEFAULT_SETTINGS };
+  try {
+    const raw: unknown = JSON.parse(store.read(SETTINGS_SLOT) ?? 'null');
+    if (typeof raw === 'object' && raw !== null) {
+      const bag = raw as Record<string, unknown>;
+      settings.musicVolume = unit(bag['musicVolume'], settings.musicVolume);
+      settings.effectsVolume = unit(bag['effectsVolume'], settings.effectsVolume);
+      if (bag['pace'] === 'line' || bag['pace'] === 'all') settings.pace = bag['pace'];
+      const size = bag['textSize'];
+      if (typeof size === 'number' && Number.isInteger(size) && size >= -1 && size <= 2) settings.textSize = size;
+      if (typeof bag['reducedMotion'] === 'boolean') settings.reducedMotion = bag['reducedMotion'];
+    }
+  } catch {
+    // Not JSON: the defaults stand.
+  }
+  return settings;
+}
+
+export function saveSettings(store: SaveStore, settings: Settings): void {
+  store.write(SETTINGS_SLOT, JSON.stringify(settings));
+}
+
+// ---------------------------------------------------------------- the archive
+
+/** One ending reached on this device. */
+export interface ArchiveEntry {
+  readonly id: Id;
+  /** The day the file was closed, as an ISO date. */
+  readonly date: string;
+  /** How many leaves the file had. */
+  readonly leaves: number;
+}
+
+export function loadArchive(store: SaveStore): ArchiveEntry[] {
+  const entries: ArchiveEntry[] = [];
+  try {
+    const raw: unknown = JSON.parse(store.read(ARCHIVE_SLOT) ?? '[]');
+    if (!Array.isArray(raw)) return entries;
+    for (const item of raw.slice(0, 500)) {
+      if (typeof item !== 'object' || item === null) continue;
+      const bag = item as Record<string, unknown>;
+      const id = bag['id'];
+      const date = bag['date'];
+      const leaves = bag['leaves'];
+      if (typeof id !== 'string' || !/^[a-z][a-z0-9_]*$/.test(id)) continue;
+      entries.push({
+        id,
+        date: typeof date === 'string' ? date.slice(0, 40) : '',
+        leaves: typeof leaves === 'number' && Number.isFinite(leaves) ? Math.max(0, Math.trunc(leaves)) : 0,
+      });
+    }
+  } catch {
+    // Not JSON: no endings are remembered.
+  }
+  return entries;
+}
+
+export function addToArchive(store: SaveStore, entry: ArchiveEntry): ArchiveEntry[] {
+  const entries = [...loadArchive(store), entry];
+  store.write(ARCHIVE_SLOT, JSON.stringify(entries));
+  return entries;
+}
+
+/** The endings reached before, each once, in the order they were first reached. */
+export function endingsReached(entries: readonly ArchiveEntry[]): Id[] {
+  const ids: Id[] = [];
+  for (const entry of entries) if (!ids.includes(entry.id)) ids.push(entry.id);
+  return ids;
+}

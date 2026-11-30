@@ -21,7 +21,7 @@ import type {
   WayView,
 } from '../contracts.ts';
 
-/** The specials the engine keeps by itself, with the words shown for them on the character sheet. */
+/** The numbers the engine keeps by itself, with the words shown for them where a rating is taken apart. */
 const SPECIAL_NAMES: Readonly<Record<string, string>> = {
   leaves: 'Leaves in the file',
   stage: 'Stage of the proceedings',
