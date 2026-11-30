@@ -86,7 +86,8 @@ ol, ul { list-style: none; }
   /* clip, where the browser has it: unlike hidden, nothing can scroll the page inside its frame. */
   overflow: hidden;
   overflow: clip;
-  container-type: inline-size;
+  /* The picture is sized from the page it sits in (cqw, cqh), not from the window: the game may be shown inside another page. */
+  container-type: size;
 }
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
@@ -140,19 +141,22 @@ ol, ul { list-style: none; }
 .picture {
   position: relative;
   flex: none;
-  height: 60cqw;
+  /* 5:3 across the full width, but never more than 45% of the page's height: the sheet keeps room on a short screen. */
+  height: min(60cqw, 45cqh);
   overflow: hidden;
   overflow: clip;
   background: var(--paper);
   border-bottom: 1px solid var(--ink);
   transition: height 0.26s ease;
 }
+.picture.folded { height: 64px; }
+/* The plate keeps its shape and its size whether the picture is open or folded; folded, its middle band shows. */
+.plate { position: absolute; left: 50%; top: 50%; width: min(100cqw, 75cqh); aspect-ratio: 5 / 3; transform: translate(-50%, -50%); }
 @supports not (height: 1cqw) {
   .picture { height: auto; aspect-ratio: 5 / 3; transition: none; }
-  .picture.folded { aspect-ratio: auto; }
+  .picture.folded { height: 64px; aspect-ratio: auto; }
+  .plate { width: 100%; }
 }
-.picture.folded { height: 64px; }
-.plate { position: absolute; left: 0; right: 0; top: 50%; aspect-ratio: 5 / 3; transform: translateY(-50%); }
 .plate-drawing, .plate-marks { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 .plate-drawing svg { display: block; width: 100%; height: 100%; }
 .picture.folded .plate-marks { display: none; }

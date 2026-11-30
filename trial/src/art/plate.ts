@@ -2,32 +2,62 @@
 //
 // HOW A PLATE IS WRITTEN (src/art/plates/first.ts is the worked example):
 //
+//   const HORIZON = 262;                               // eye level: every standing person's eyes are on this line
 //   export const parlour: Plate = {
 //     id: 'parlour',                                   // the id in docs/LOOK.md
-//     anchors: {                                       // every catalogue anchor, by name
-//       table: spot(610, 470),                         //   a thing: where it is on the page
-//       middle: stand(430, 540, 262),                  //   a person: where the feet are; 262 = the horizon
+//     anchors: {                                       // every catalogue anchor, by name, and no others
+//       table: spot(610, 430),                         //   a thing: where it is on the page
+//       middle: stand(430, 540, HORIZON),              //   a person: where the FEET are; the scale follows
 //     },
+//     stand: { in_chair: { pose: 'sitting' } },        // only where standing upright would be wrong
 //     draw(st) {
-//       st.view({ vp: [540, 262], depth: 900 });       // eye level and vanishing point: FIRST
-//       const room = st.room({ back: [250, 800, 400], height: 1.8 });   // back wall's floor line; ceiling in eye-heights
-//       door(st, room, { wall: 'left', at: 0.4, open: 0.6 });
-//       windowOn(st, room, { wall: 'back', at: 0.6, w: 0.7, wedge: true });
-//       table(st, [610, 470], { w: 0.6, d: 0.5 });     // furniture stands where its front edge meets the floor
-//       st.item(455, () => { ... st.pen.line(...) ... });   // anything else: drawn in its turn, nearest last
+//       st.view({ vp: [540, HORIZON], skew: 0.01 });   // where we stand: FIRST
+//       st.lightSide = 1;                              // light from the right
+//       const room = st.room({ back: [250, 800, 400], height: 1.8 });   // the back wall's floor line; ceiling in eye-heights
+//       door(st, room, { wall: 'left', at: 0.4, span: 0.22, open: 0.6 });
+//       windowOn(st, room, { wall: 'back', at: 0.6, w: 0.9, wedge: true });
+//       table(st, [610, 470], { w: 0.6, d: 0.5 });     // furniture stands where the middle of its FRONT edge meets the floor
+//       st.item(455, () => { st.pen.line(...); });     // anything else, drawn in its turn: 455 is the floor y it stands at
 //     },
 //   };
 //
-// Lengths of furniture are in EYE-HEIGHTS (the height of a standing person's
-// eyes, about 1.6 m): a table is 0.47 high, a door 1.28, a low attic 1.2.
-// Page positions are in plate units (1000 by 600). Nothing is drawn when you
-// call a piece of furniture: it is noted, and at the end everything is drawn
-// from the back of the room forward, with the people standing in their places
-// among it. You never draw the people and you never choose the manner: the
-// same plate is drawn light (the day manner) or scribbled nearly black with
-// its shapes left bare (the Court's manner), and with the ceiling coming down
-// as breath runs short. Use st.court and st.close only to add or leave out a
-// detail. Render with `node scripts/art-preview.ts --only <id>` and LOOK.
+// Then add it to the list at the foot of your file, run
+// `node scripts/art-preview.ts --only parlour` and LOOK at e2e/artifacts/art/.
+//
+// THINGS TO KNOW
+// - Sizes of furniture are in EYE-HEIGHTS (the height of a standing person's
+//   eyes, about 1.6 m): a table is 0.47 high, a door 1.28, a living room 1.8,
+//   an attic 1.25. Places on the page are in plate units (1000 by 600).
+// - Nothing is drawn when you call a piece of furniture. It is noted, and at
+//   the end everything is drawn from the back of the room forward (by the
+//   floor y of its nearest edge), each thing rubbing out what is behind it,
+//   with the people standing in their places among it. You never draw the
+//   people who speak. (People who are part of the picture, like those waiting
+//   on the benches in `offices`, you draw yourself with drawFigure.)
+// - A long thing that runs away from us (a bench, a table seen end-on) is one
+//   item at its NEAR end, so it is drawn after everything that stands beside
+//   it further back. If something there gets rubbed out, give it a later
+//   order: st.item(601, ...) or, for an anchor, stand: { x: { order: 601 } }.
+// - You never choose the manner. The same plate is drawn light (the day
+//   manner) or scribbled nearly black with its shapes left bare and red in the
+//   air (the Court's manner: Court plates always, others when the mood says
+//   so), and in that manner the ceiling comes down as st.close goes from 0 to
+//   1. Keep doors and windows below the lowest ceiling (see RoomSpec.low), or
+//   use room.H. Use st.court only to add or leave out a detail. Use st.face,
+//   st.shade, st.solid and st.clear rather than the pen's tone and erase where
+//   you can: they adjust themselves to the manner.
+// - Light is bare paper. Declare its shape with st.light(...) (windows, lamps
+//   and doors do it themselves) and the walls and floor are hatched round it.
+//   A night room in the day manner needs tones of 0.4 to 0.7 for its lamp to
+//   show: RoomSpec.tones.
+// - Things on a wall go in st.wall(() => ...); room.on / room.quad / room.at
+//   find places on walls, room.floor and room.ceiling on those, st.P(X, Y, Z)
+//   anywhere, st.box and st.post build solid things there.
+// - Budget: about 4,000 strokes and 350 KB with four people standing in it, in
+//   the Court's manner at closeness 1 (the preview prints both). Scribble
+//   (pen.scribble, tone above 0.55) is cheap; many short hatch strokes are not.
+// - Seeded: use st.rnd (or st.rnd.fork('name')) for anything random, never
+//   Math.random. No SVG filters, no document.
 
 import type { Anchor, FigureOnStage, SceneMood } from '../contracts.ts';
 import { drawFigure } from './figure.ts';

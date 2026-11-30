@@ -11,7 +11,7 @@ import { drawFigure } from '../figure.ts';
 import type { Pt } from '../pen.ts';
 import { WIDTH, grow, mix, oval, rect, strip } from '../pen.ts';
 import type { Plate, Stage } from '../plate.ts';
-import { PLATE_H, PLATE_W, bed, bench, chair, desk, door, lamp, rafters, spot, stand, wardrobe, washingLine, washstand, windowOn } from '../plate.ts';
+import { bed, bench, chair, desk, door, lamp, rafters, spot, stand, wardrobe, washingLine, washstand, windowOn } from '../plate.ts';
 
 // ---------------------------------------------------------------- K.'s bedroom
 
@@ -287,8 +287,6 @@ const cover: Plate = {
       pen.hatch(rect(80, 380, 110, 90), { gap: 9, angle: -55, ink: 'red', w: WIDTH.fine, skip: 0.15 });
       pen.blot(868, 506, 22);
     });
-    void PLATE_W;
-    void PLATE_H;
   },
 };
 
