@@ -150,7 +150,14 @@ ol, ul { list-style: none; }
 .bar-settings-mark { display: block; width: 24px; height: 24px; }
 .bar-settings-mark svg { display: block; width: 100%; height: 100%; }
 .bar-main { min-width: 0; }
-.bar-when { display: block; white-space: nowrap; overflow: hidden; }
+/* The month and the chapter, on one line, in type made smaller until it fits (fitText). The spacing of the letters is
+   given here again, in ems of this line's own type: inherited from the bar it is a fixed length, which stayed as
+   wide when the type was made smaller, and the longest chapter's name ("Advocate, Manufacturer, Painter") then
+   ran past the edge of a phone by a letter. */
+.bar-when { display: block; white-space: nowrap; overflow: hidden; letter-spacing: 0.08em; }
+/* On the narrowest phones this line does not grow with the size of text chosen: at the largest, the longest name
+   could not be brought to fit by any making smaller that is allowed. */
+@media (max-width: 340px) { .bar-when { font-size: 10.5px; } }
 /* Breath and Standing, then the file: on one line where there is room, on two where there is not. */
 .bar-low { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; }
 .bar-file { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -238,10 +245,10 @@ ol, ul { list-style: none; }
 @keyframes arrive { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 .fresh { animation: arrive 0.22s ease-out both; }
 
-/* A character's line: the name, and the card at the left. */
-.e-said.has-card { display: grid; grid-template-columns: var(--card) 1fr; column-gap: 12px; min-height: calc(var(--rule) * 3); }
-.e-said.has-card.again { min-height: 0; }
-.e-said.has-card.again .said-body { grid-column: 2; }
+/* A character's line: the name, and the card at the left. The accused's own lines have theirs the same way. */
+.e-said.has-card, .e-k.has-card { display: grid; grid-template-columns: var(--card) 1fr; column-gap: 12px; min-height: calc(var(--rule) * 3); }
+.e-said.has-card.again, .e-k.has-card.again { min-height: 0; }
+.e-said.has-card.again .said-body, .e-k.has-card.again .said-body { grid-column: 2; }
 .e-said.again, .e-k.again { margin-top: calc(var(--rule) * -1); }
 .said-body { min-width: 0; }
 .card {
@@ -259,8 +266,9 @@ ol, ul { list-style: none; }
 }
 .card svg { display: block; width: 100%; height: 100%; }
 
-/* K.'s own words, a little indented; a thing he did is in italic. */
+/* K.'s own words: beside his card, or, with no card to set them off, a little indented; a thing he did is in italic. */
 .e-k { padding-left: 1.6em; }
+.e-k.has-card { padding-left: 0; }
 .e-k.deed p { font-style: italic; }
 
 /* A voice: a pencil note behind a violet rule. */
@@ -903,6 +911,10 @@ ol, ul { list-style: none; }
   }
   .bar-settings { grid-column: 2; grid-row: 1; }
   .bar-main { grid-column: 1; grid-row: 1; }
+  /* In the column there is little width, and height to spare: the month and the chapter take a second line when
+     they need one, at their full size. (On one line, made as small as is allowed, the longest chapter's name was
+     still cut off in a column under 300 pixels wide.) */
+  .bar-when { white-space: normal; overflow: visible; }
   .bar-low { flex-direction: column; align-items: stretch; row-gap: 4px; margin-top: 8px; }
   .bar-meters { flex-direction: column; row-gap: 4px; margin-right: 0; }
   .meter { justify-content: space-between; }
@@ -941,6 +953,15 @@ ol, ul { list-style: none; }
   .page > * { grid-column: 2; }
   /* The voices' notes stand in the margin, beside the line they follow. */
   .page > .notes { grid-column: 1; padding: 0 16px 0 14px; }
+  /* A small notice, and a second line from the same speaker, are drawn up by one rule against the line
+     before them. The notes that follow one of these are drawn up with it, and so start level with it:
+     left at the top of the row they would begin a rule lower, beside nothing. */
+  .page > .e-notice + .notes, .page > .again + .notes { margin-top: calc(var(--rule) * -1); }
+  /* Drawn up, the notes of a notice would stand directly under the notes of the line before, where those run
+     further down than their line: those are given a rule more, to stand clear. (A browser without :has() leaves
+     the two touching; nothing is lost. A second line from one speaker never has notes before it: a voice
+     between two lines ends the run.) */
+  .page > .notes:has(+ .e-notice + .notes) { margin-bottom: var(--rule); }
   .notes .e-voice { margin-left: 0; font-size: 0.94em; }
   .notes .e-voice:last-child { margin-bottom: var(--rule); }
   .foot { margin-left: var(--margin); max-width: 52ch; }

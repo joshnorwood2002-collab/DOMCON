@@ -26,6 +26,8 @@ export interface Portraits {
    * drawn from its state. The open notebook calls this when it is made.
    */
   follow(engine: Engine): void;
+  /** True when selfCard() has a card to give: a game is followed and its protagonist can be drawn. */
+  hasSelf(): boolean;
   /** The protagonist's own card, as `card` gives a character's; null when no game is followed or nothing can be drawn. */
   selfCard(): HTMLButtonElement | null;
   /** The protagonist's name as the file has it, and what they are to the Court. */
@@ -164,6 +166,7 @@ export function createPortraits(story: Story, art: Art, host: HTMLElement): Port
     follow(next) {
       engine = next;
     },
+    hasSelf: () => selfDrawingId() !== null,
     selfCard() {
       const id = selfDrawingId();
       if (id === null) return null;

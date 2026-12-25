@@ -1,8 +1,10 @@
 // Where the game keeps things between visits: the game in progress, the
 // settings, the archive of endings reached, and the protagonist last made
-// (src/ui/accused.ts reads and writes that one). Storage may be missing or may
-// throw (a private window, an embedded preview): every call here then falls
-// back to memory, and the game carries on for as long as the page is open.
+// (src/ui/accused.ts reads and writes that one). One thing more is kept only
+// for as long as the tab is open: the form of a new game as it was last left
+// (accused.ts again). Storage may be missing or may throw (a private window,
+// an embedded preview): every call here then falls back to memory, and the
+// game carries on for as long as the page is open.
 
 import type { Id, SaveStore, Settings } from '../contracts.ts';
 
@@ -11,13 +13,22 @@ export const SETTINGS_SLOT = 'matter-of-k.settings';
 export const ARCHIVE_SLOT = 'matter-of-k.archive';
 /** The protagonist last made on this device, with whom the form of a new game arrives filled in. */
 export const ACCUSED_SLOT = 'matter-of-k.accused';
+/**
+ * The form of a new game as it stood when it was last left, until the file is
+ * opened. It is kept for this visit only: a reload keeps it, and closing the
+ * tab throws it away.
+ */
+export const DRAFT_SLOT = 'matter-of-k.draft';
 
-/** localStorage when it works, memory when it does not. */
+/**
+ * localStorage when it works, memory when it does not. The draft of the form
+ * alone goes to sessionStorage, which lasts no longer than the tab.
+ */
 export function createSaveStore(): SaveStore {
   const memory = new Map<string, string>();
-  const storage = (): Storage | null => {
+  const storage = (slot: string): Storage | null => {
     try {
-      return window.localStorage;
+      return slot === DRAFT_SLOT ? window.sessionStorage : window.localStorage;
     } catch {
       return null;
     }
@@ -27,14 +38,14 @@ export function createSaveStore(): SaveStore {
       const kept = memory.get(slot);
       if (kept !== undefined) return kept;
       try {
-        return storage()?.getItem(slot) ?? null;
+        return storage(slot)?.getItem(slot) ?? null;
       } catch {
         return null;
       }
     },
     write(slot, text) {
       try {
-        const s = storage();
+        const s = storage(slot);
         if (s) {
           s.setItem(slot, text);
           memory.delete(slot);
@@ -49,7 +60,7 @@ export function createSaveStore(): SaveStore {
     remove(slot) {
       memory.delete(slot);
       try {
-        storage()?.removeItem(slot);
+        storage(slot)?.removeItem(slot);
       } catch {
         // Nothing to remove from a storage that cannot be reached.
       }
@@ -106,9 +117,9 @@ export function saveSettings(store: SaveStore, settings: UiSettings): void {
   store.write(SETTINGS_SLOT, JSON.stringify(settings));
 }
 
-/** Actual acquittal: the game in progress, the settings, the archive and the protagonist remembered are all destroyed. */
+/** Actual acquittal: the game in progress, the settings, the archive, the protagonist remembered and the form half filled in are all destroyed. */
 export function destroyEverything(store: SaveStore): void {
-  for (const slot of [SAVE_SLOT, SETTINGS_SLOT, ARCHIVE_SLOT, ACCUSED_SLOT]) store.remove(slot);
+  for (const slot of [SAVE_SLOT, SETTINGS_SLOT, ARCHIVE_SLOT, ACCUSED_SLOT, DRAFT_SLOT]) store.remove(slot);
 }
 
 // ---------------------------------------------------------------- the archive

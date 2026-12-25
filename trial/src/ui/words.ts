@@ -3,7 +3,7 @@
 // which pictures are drawn the Court's way. Pure functions over the contracts,
 // so they can be tested without a browser.
 
-import type { CheckResult, Id, Modifier, Notice, Story } from '../contracts.ts';
+import type { CheckResult, CheckView, Id, Modifier, Notice, Story } from '../contracts.ts';
 
 /**
  * Prints the protagonist's words into a text read straight from the story
@@ -40,8 +40,19 @@ export function signed(n: number): string {
   return n < 0 ? `${MINUS}${Math.abs(n)}` : `+${n}`;
 }
 
-/** The name a difficulty goes by. An even number takes the name of the odd one below it. */
+/**
+ * The difficulty a script gives a check that is not meant to be passable
+ * (docs/STORY-FORMAT.md): no voice reaches it, whatever is clipped to it.
+ */
+export const BEYOND_REACH = 99;
+
+/**
+ * The name a difficulty goes by. An even number takes the name of the odd one
+ * below it. The one that cannot be reached has a name of its own: what is
+ * reserved to higher officials can be had with luck, and this cannot.
+ */
 export function difficultyName(difficulty: number): string {
+  if (difficulty >= BEYOND_REACH) return 'Reserved to the Highest Court';
   if (difficulty >= 9) return 'Reserved to Higher Officials';
   if (difficulty >= 7) return 'Unheard-of';
   if (difficulty >= 5) return 'Irregular';
@@ -54,6 +65,16 @@ export function percent(chance: number): string {
   if (chance <= 0) return '0%';
   if (chance >= 1) return '100%';
   return `${Math.min(99, Math.max(1, Math.round(chance * 100)))}%`;
+}
+
+/**
+ * A chance as it stands under a choice, before the player commits. One that
+ * is exactly nothing is said in a word as well as in a figure: "0%" by itself
+ * can be taken for a small chance rounded down, and there is none. The check
+ * may be tried all the same.
+ */
+export function chanceText(chance: number): string {
+  return chance <= 0 ? `nil (${percent(chance)})` : percent(chance);
 }
 
 /**
@@ -90,6 +111,15 @@ export function monthText(month: number): string {
 /** A voice's name as it is set on the page: capitals. */
 export function voiceName(story: Story, id: Id, tell: Tell = asWritten): string {
   return tell(story.voices[id]?.name ?? id).toUpperCase();
+}
+
+/**
+ * The one typed line under a choice that is a check: its kind, the voice, the
+ * difficulty's name and the chance; for an Application that was refused and
+ * cannot be made again yet, "adjourned" where the chance would stand.
+ */
+export function checkLine(story: Story, check: Pick<CheckView, 'voice' | 'difficulty' | 'chance' | 'final' | 'locked'>, tell: Tell = asWritten): string {
+  return `${checkKind(check)} · ${voiceName(story, check.voice, tell)} · ${difficultyName(check.difficulty)} · ${check.locked ? 'adjourned' : chanceText(check.chance)}`;
 }
 
 /**

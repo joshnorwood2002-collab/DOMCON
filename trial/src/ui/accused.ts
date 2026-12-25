@@ -5,7 +5,7 @@
 // talks to the engine and the art only through the contracts.
 
 import type { Appearance, Art, Disposition, Engine, Id, Look, LookChoice, Particulars, Pronouns, Protagonist, SaveStore, Story } from '../contracts.ts';
-import { ACCUSED_SLOT } from './store.ts';
+import { ACCUSED_SLOT, DRAFT_SLOT } from './store.ts';
 import { CountWord, countWord } from './words.ts';
 
 /** A protagonist as the form a new game begins with hands them over. */
@@ -142,18 +142,71 @@ const USUAL: Readonly<Record<string, ByPronoun>> = {
   extra: everybody(['none', 'none', 'none', 'none', 'spectacles']),
   age: everybody(['young', 'young', 'middle', 'middle', 'old']),
   turn: everybody(['front', 'front', 'three_quarter']),
-  skin: everybody(['violet', 'violet', 'violet', 'paper', 'graphite', 'blue']),
+  // No blue-black wash: see NEVER_SUPPOSED below.
+  skin: everybody(['violet', 'violet', 'violet', 'paper', 'graphite', 'paper']),
   ground: everybody(['none', 'none', 'none', 'hatch', 'red', 'violet']),
   medium: everybody(['pen', 'pen', 'pen', 'colour', 'pencil']),
 };
 
-/** An answer to every question of the wardrobe, such as the office would suppose of somebody so addressed. */
+/**
+ * What the office and the draughtsman never suppose, because at the size of a
+ * head on the sheet no face can be made out under it. The blue-black wash is
+ * so nearly the colour of the ink that whatever is drawn on it is lost,
+ * whatever it is drawn in. The accused may still choose it by hand.
+ */
+const NEVER_SUPPOSED: Readonly<Record<string, readonly string[]>> = { skin: ['blue'] };
+
+/** The washes that leave the skin dark. */
+const DARK_WASH: readonly string[] = ['blue', 'graphite'];
+
+/**
+ * Answers that are never supposed together, for the same reason. Under a
+ * dark wash on the skin a pencil line is lost altogether, a hatched ground
+ * takes the outline of the head with it, and eyes that are hollow or in
+ * shadow are no longer there. So a dark wash is supposed only of a head
+ * drawn in ballpoint, on bare paper or a coloured ground, with its eyes as
+ * they come or staring. By hand, any of them may still be chosen.
+ */
+const UNREADABLE: readonly { readonly key: string; readonly values: readonly string[]; readonly with: string; readonly others: readonly string[] }[] = [
+  { key: 'skin', values: DARK_WASH, with: 'medium', others: ['pencil'] },
+  { key: 'skin', values: DARK_WASH, with: 'ground', others: ['hatch'] },
+  { key: 'skin', values: DARK_WASH, with: 'eyes', others: ['hollow', 'shadowed'] },
+];
+
+/** True when a face can still be read once this answer is added to those already supposed. */
+function readable(look: Readonly<Record<string, string>>, key: string, value: string): boolean {
+  if (has(NEVER_SUPPOSED, key) && (NEVER_SUPPOSED[key] ?? []).includes(value)) return false;
+  return UNREADABLE.every((pair) => {
+    if (key === pair.key && pair.values.includes(value)) return !pair.others.includes(look[pair.with] ?? '');
+    if (key === pair.with && pair.others.includes(value)) return !pair.values.includes(look[pair.key] ?? '');
+    return true;
+  });
+}
+
+/**
+ * True for a look the office or the draughtsman could have supposed, as far
+ * as the reading of the face goes: it has no answer that is never supposed,
+ * and no two that are never supposed together.
+ */
+export function faceCanBeRead(look: Readonly<Record<string, string>>): boolean {
+  return Object.keys(look).every((key) => readable(look, key, look[key] ?? ''));
+}
+
+/**
+ * An answer to every question of the wardrobe, such as the office would
+ * suppose of somebody so addressed. One number is drawn for each question,
+ * whatever comes of it. An answer under which the face could no longer be
+ * read, given what has been supposed already, is not taken: the first of the
+ * usual answers that leaves a face (the commonest) stands in its place.
+ */
 export function supposedLook(wardrobe: readonly LookChoice[], pronouns: Pronouns, next: () => number): Record<string, string> {
   const look: Record<string, string> = {};
   for (const choice of wardrobe) {
     const offered = choice.values.map((v) => v.value);
     const usual = has(USUAL, choice.key) ? (USUAL[choice.key]?.[pronouns] ?? []).filter((value) => offered.includes(value)) : [];
-    const value = pick(next, usual.length > 0 ? usual : offered);
+    const from = usual.length > 0 ? usual : offered;
+    const drawn = pick(next, from);
+    const value = drawn === undefined || readable(look, choice.key, drawn) ? drawn : (from.find((other) => readable(look, choice.key, other)) ?? drawn);
     if (value !== undefined) look[choice.key] = value;
   }
   return look;
@@ -356,10 +409,42 @@ export function refusals(engine: Pick<Engine, 'tidy'>, typed: Typed): Refusal[] 
   return out;
 }
 
+/**
+ * A forename as the office enters it. One typed without a single capital is
+ * given one for its first letter ("anna maria" is entered as "Anna maria"),
+ * and nothing else of it is touched. A forename with a capital anywhere is
+ * left exactly as typed: whoever wrote "anna Maria" or "d'Arcy" meant it.
+ * So is one that does not begin with a letter that has a capital of its own:
+ * an apostrophe, a figure, a script without capitals, or the sharp s, whose
+ * capital is two letters.
+ */
+export function forenameEntered(engine: Pick<Engine, 'tidy'>, typed: string): string {
+  const kept = forenameKept(engine, typed);
+  if (kept === '' || /[\p{Lu}\p{Lt}]/u.test(kept)) return kept;
+  const first = Array.from(kept)[0] ?? '';
+  const capital = capitalAtTheHead(first);
+  if (capital === null) return kept;
+  const entered = capital + kept.slice(first.length);
+  // It is entered so only if the game keeps it exactly so.
+  return engine.tidy({ forename: entered }).forename === entered ? entered : kept;
+}
+
+/** The four letters that are two letters in one: at the head of a name only the first of the two is a capital. */
+const TWO_IN_ONE: Readonly<Record<string, string>> = { '\u01C6': '\u01C5', '\u01C9': '\u01C8', '\u01CC': '\u01CB', '\u01F3': '\u01F2' };
+
+/** The capital a letter takes at the head of a name, or null where it takes none. */
+function capitalAtTheHead(letter: string): string | null {
+  if (has(TWO_IN_ONE, letter)) return TWO_IN_ONE[letter] ?? null;
+  // Georgian writes a name without a capital: its capitals are for words set in capitals throughout.
+  if (/^[\u10D0-\u10FF]$/.test(letter)) return null;
+  const capital = letter.toUpperCase();
+  return capital !== letter && Array.from(capital).length === 1 ? capital : null;
+}
+
 /** The particulars as the game will keep them, or null while something typed cannot be accepted. */
 export function particularsOf(engine: Pick<Engine, 'tidy'>, typed: Typed): Particulars | null {
   if (refusals(engine, typed).length > 0) return null;
-  const tidy = engine.tidy({ forename: typed.forename, letter: typed.letter, address: typed.address, pronouns: typed.pronouns });
+  const tidy = engine.tidy({ forename: forenameEntered(engine, typed.forename), letter: typed.letter, address: typed.address, pronouns: typed.pronouns });
   return { forename: tidy.forename, letter: tidy.letter, address: tidy.address, pronouns: tidy.pronouns };
 }
 
@@ -431,10 +516,46 @@ function recalledDisposition(engine: Pick<Engine, 'story' | 'draft'>, build: Id,
   if (wanted !== null && wanted !== undefined && (typeof wanted !== 'string' || !has(story.voices, wanted))) return null;
   const disposition: Disposition = { scores, signature: typeof wanted === 'string' ? wanted : null };
   try {
-    return engine.draft(build, disposition).problems.length === 0 ? disposition : null;
+    return engine.draft(build, disposition).problems.length === 0 ? singledOut(engine, build, disposition) : null;
   } catch {
     return null;
   }
+}
+
+/** True where the form asks for a voice to be singled out: in a story with rules for making a character and a voice that can be taught. */
+export function asksForSignature(story: Story): boolean {
+  return story.creation !== null && story.creation !== undefined && Object.values(story.voices).some((voice) => !voice.locked);
+}
+
+/**
+ * A disposition with a voice singled out, as the form's own rule has it
+ * ("One voice is singled out"). One that has none is given the first voice
+ * that can be taught in the group with the most points, or failing that the
+ * first anywhere, with which the rules are still kept. It comes back as it
+ * was only where no voice can be singled out at all.
+ */
+export function singledOut(engine: Pick<Engine, 'story' | 'draft'>, build: Id, disposition: Disposition): Disposition {
+  const story = engine.story;
+  if (disposition.signature !== null || !asksForSignature(story)) return disposition;
+  const groups = Object.keys(story.groups);
+  // The best-provided group first; among equals, the order of the script.
+  const order = [...groups].sort((a, b) => (disposition.scores[b] ?? 0) - (disposition.scores[a] ?? 0));
+  const place = (group: Id): number => {
+    const at = order.indexOf(group);
+    return at < 0 ? order.length : at;
+  };
+  const teachable = Object.values(story.voices)
+    .filter((voice) => !voice.locked)
+    .sort((a, b) => place(a.group) - place(b.group));
+  for (const voice of teachable) {
+    const tried: Disposition = { scores: disposition.scores, signature: voice.id };
+    try {
+      if (engine.draft(build, tried).problems.length === 0) return tried;
+    } catch {
+      // A voice the rules will not have singled out is passed over.
+    }
+  }
+  return disposition;
 }
 
 /**
@@ -464,6 +585,96 @@ export function recall(store: SaveStore, engine: Pick<Engine, 'story' | 'tidy' |
     return { who: { ...tidy, appearance }, disposition: disposition ?? otherwise.disposition };
   } catch {
     // Not JSON, or something that only pretends to be plain data: nobody is remembered.
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- the form half filled in
+
+/**
+ * The form as it was last left, before the file was opened. Unlike a
+ * protagonist it need not be complete: a field may be empty, and points may
+ * be left to place.
+ */
+export interface FormDraft {
+  /** What stood in the fields, as the game would keep it; either may be empty. */
+  readonly typed: Typed;
+  readonly appearance: Appearance;
+  /** The points as far as they were placed, and the voice singled out, if one was. Null in a story without rules for making a character. */
+  readonly disposition: Disposition | null;
+  /** The leaf that was showing, counting from 0. */
+  readonly leaf: number;
+  /** True once anything of the description was chosen by hand: the office supposes nothing more about it. */
+  readonly byHand: boolean;
+}
+
+/** Keeps the form as it stands, for as long as the tab is open (the store keeps this one slot for the visit only). */
+export function keepDraft(store: SaveStore, draft: FormDraft): void {
+  store.write(DRAFT_SLOT, JSON.stringify({ format: RECORD_FORMAT, typed: draft.typed, appearance: draft.appearance, disposition: draft.disposition, leaf: draft.leaf, byHand: draft.byHand }));
+}
+
+/** The form is done with: the file was opened. */
+export function forgetDraft(store: SaveStore): void {
+  store.remove(DRAFT_SLOT);
+}
+
+/** A disposition read from a draft: every group's points a whole number within the rules' limits, and a voice that can be singled out or none. The points need not all be placed. */
+function draftedDisposition(story: Story, raw: unknown): Disposition | null {
+  const rules = story.creation;
+  if (!rules || !isRecord(raw)) return null;
+  const given = own(raw, 'scores');
+  if (!isRecord(given)) return null;
+  const scores: Record<Id, number> = {};
+  for (const group of Object.keys(story.groups)) {
+    const score = own(given, group);
+    if (typeof score !== 'number' || !Number.isInteger(score) || score < rules.lowest || score > rules.highest) return null;
+    scores[group] = score;
+  }
+  const wanted = own(raw, 'signature');
+  if (wanted === null || wanted === undefined) return { scores, signature: null };
+  if (typeof wanted !== 'string' || !has(story.voices, wanted) || story.voices[wanted]?.locked !== false) return null;
+  return { scores, signature: wanted };
+}
+
+/**
+ * The form as it was last left in this tab, read as the remembered
+ * protagonist is read: nothing in it is believed. What is typed comes back
+ * only as the game would keep it (and may come back empty); a form of
+ * address or pronouns the story has not, a head that could not be one of the
+ * art's, or a disposition outside the rules is replaced by that of
+ * `otherwise`, with whom the form would have arrived. Null when there is no
+ * draft, or none that can be read.
+ */
+export function recallDraft(store: SaveStore, engine: Pick<Engine, 'story' | 'tidy'>, otherwise: Made): FormDraft | null {
+  try {
+    const text = store.read(DRAFT_SLOT);
+    if (text === null || text.length > 20_000) return null;
+    const raw: unknown = JSON.parse(text);
+    if (!isRecord(raw)) return null;
+    const given = own(raw, 'typed');
+    if (!isRecord(given)) return null;
+    const forename = own(given, 'forename');
+    const letter = own(given, 'letter');
+    if (typeof forename !== 'string' || typeof letter !== 'string') return null;
+    const drawn = own(raw, 'appearance');
+    const tidy = engine.tidy({ address: own(given, 'address'), pronouns: own(given, 'pronouns'), appearance: drawn });
+    const appearance = isRecord(drawn) && typeof own(drawn, 'face') === 'string' && tidy.appearance.face === own(drawn, 'face') ? tidy.appearance : otherwise.who.appearance;
+    const leaf = own(raw, 'leaf');
+    return {
+      typed: {
+        forename: forenameKept(engine, forename),
+        letter: letterKept(engine, letter),
+        address: tidy.address === own(given, 'address') ? tidy.address : otherwise.who.address,
+        pronouns: tidy.pronouns === own(given, 'pronouns') ? tidy.pronouns : otherwise.who.pronouns,
+      },
+      appearance,
+      disposition: draftedDisposition(engine.story, own(raw, 'disposition')) ?? otherwise.disposition,
+      // The form has three leaves at the most; one with fewer shows its last.
+      leaf: typeof leaf === 'number' && Number.isInteger(leaf) && leaf >= 0 && leaf <= 2 ? leaf : 0,
+      byHand: own(raw, 'byHand') === true,
+    };
+  } catch {
+    // Not JSON, or something that only pretends to be plain data: there is no draft.
     return null;
   }
 }

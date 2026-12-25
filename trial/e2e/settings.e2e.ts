@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright';
-import { PHONE, begin, botPlay, clickPlay, fitsSideways, game, openGame, readOn, ready, startHarness, type Harness } from './helpers.ts';
+import { MARTA, PHONE, begin, beginThroughForm, botPlay, clickPlay, fitsSideways, game, openForm, openGame, readOn, ready, startHarness, type Harness } from './helpers.ts';
 
 let harness: Harness;
 before(async () => {
@@ -155,15 +155,18 @@ test('Actual acquittal: destroy the file asks twice within the page, and then no
     nativeDialogs++;
     void dialog.dismiss();
   });
-  // Something of everything to destroy: a game in progress, settings, an ending in the archive.
+  // Something of everything to destroy: a game in progress, settings, an ending in the archive, and somebody
+  // entered on the form, whom the form would remember. (The game is begun through the form for that reason: begun
+  // through the test hook, as it used to be here, nobody is remembered and there was nothing of that to destroy.)
   await page.evaluate(() => window.localStorage.setItem('matter-of-k.archive', JSON.stringify([{ id: 'like_a_dog', date: '2026-03-02', leaves: 41 }])));
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('radio', { name: 'Large', exact: true }).check();
   await page.getByRole('button', { name: 'Done' }).click();
-  await begin(page);
+  await beginThroughForm(page, MARTA);
   await clickPlay(page, 4, 12, 'false');
-  const slots = (): Promise<(string | null)[]> => page.evaluate(() => ['matter-of-k.save', 'matter-of-k.settings', 'matter-of-k.archive'].map((slot) => window.localStorage.getItem(slot)));
-  assert.ok((await slots()).every((value) => value !== null), 'a save, settings and an archive exist');
+  const slots = (): Promise<(string | null)[]> => page.evaluate(() => ['matter-of-k.save', 'matter-of-k.settings', 'matter-of-k.archive', 'matter-of-k.accused'].map((slot) => window.localStorage.getItem(slot)));
+  assert.ok((await slots()).every((value) => value !== null), 'a save, settings, an archive and a remembered accused exist');
+  assert.match((await slots())[3] ?? '', /"forename":"Marta"/, 'the accused remembered is the one who was entered');
 
   await page.locator('.topbar').getByRole('button', { name: 'Settings' }).click();
   const dialog = page.getByRole('dialog', { name: 'Settings' });
@@ -171,7 +174,8 @@ test('Actual acquittal: destroy the file asks twice within the page, and then no
 
   // The first asking; and leaving it does nothing.
   await destroy.click();
-  assert.match(await dialog.getByRole('alert').innerText(), /^In an actual acquittal the file is destroyed: the game in progress, the settings, and the archive of endings reached\. Nothing remains\.$/);
+  // The warning names everything that goes, the accused the form remembers among it.
+  assert.equal(await dialog.getByRole('alert').innerText(), 'In an actual acquittal the file is destroyed: the game in progress, the settings, the archive of endings reached, and the accused last entered. Nothing remains.');
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Leave it', 'the safe answer has the focus');
   await dialog.getByRole('button', { name: 'Leave it' }).click();
   assert.equal(await destroy.count(), 1);
@@ -200,7 +204,7 @@ test('Actual acquittal: destroy the file asks twice within the page, and then no
   await dialog.getByRole('button', { name: 'Yes: destroy it' }).click();
 
   await page.getByRole('button', { name: 'Begin', exact: true }).waitFor();
-  assert.deepEqual(await slots(), [null, null, null], 'the save, the settings and the archive are gone');
+  assert.deepEqual(await slots(), [null, null, null, null], 'the save, the settings, the archive and the remembered accused are gone');
   assert.equal(await page.getByRole('button', { name: /^Resume/ }).count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.dataset['text']), '0', 'the text is the usual size again');
   await page.getByRole('button', { name: 'Archive' }).click();
@@ -213,7 +217,13 @@ test('Actual acquittal: destroy the file asks twice within the page, and then no
   await page.reload();
   await ready(page);
   assert.equal(await page.getByRole('button', { name: /^Resume/ }).count(), 0);
-  assert.deepEqual(await slots(), [null, null, null]);
+  assert.deepEqual(await slots(), [null, null, null, null]);
+
+  // And the form of a new game no longer arrives with her on it: the office enters somebody of its own.
+  await openForm(page);
+  const entered = await page.getByRole('textbox', { name: 'Forename' }).inputValue();
+  assert.notEqual(entered, 'Marta', 'the accused who was remembered is forgotten');
+  assert.ok(entered.length > 0, 'and the office has entered somebody in her place');
 
   assert.deepEqual(errors, [], 'no console errors');
   assert.deepEqual(externalRequests, []);

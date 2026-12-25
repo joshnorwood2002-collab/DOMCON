@@ -7,14 +7,22 @@
 //
 // The form arrives filled in, so that Next, Next, Open the file is enough,
 // and every line of it can be corrected. Nothing is lost by turning back and
-// forth: the three leaves are kept, and only shown and put away. Everything
-// that needs no page (who the office enters, what is accepted, the words) is
-// in accused.ts; the styles are in creation.css.
+// forth: the three leaves are kept, and only shown and put away. Nor is
+// anything lost by leaving: whenever the form changes it hands over a draft
+// of itself, and it can be built again from one. Everything that needs no
+// page (who the office enters, what is accepted, the words, how a draft is
+// kept and read) is in accused.ts; the styles are in creation.css.
+//
+// One button at the foot is Next on one leaf and "Open the file" on the
+// last, and the other is Back and then "Back to the cover": so for a short
+// while after a leaf has turned neither takes a press, and the second press
+// of a double press is never a press of its own.
 
 import type { Appearance, Art, Disposition, Draft, Engine, Id, LookChoice, Particulars, Pronouns } from '../contracts.ts';
 import {
   FIRST_SENTENCE,
   HEADS_PER_SHEET,
+  asksForSignature,
   draughtsmansChoice,
   completeLook,
   enterSomebody,
@@ -33,10 +41,11 @@ import {
   scoreText,
   seedFor,
   signatureText,
+  supposedLook,
   whose,
 } from './accused.ts';
-import type { Made, ParticularsField, Typed } from './accused.ts';
-import { button, clear, el, svgBox } from './dom.ts';
+import type { FormDraft, Made, ParticularsField, Typed } from './accused.ts';
+import { button, clear, el, fitText, svgBox } from './dom.ts';
 import { countWord } from './words.ts';
 
 export interface CreationOptions {
@@ -46,12 +55,22 @@ export interface CreationOptions {
   readonly build: Id;
   /** Whom the form arrives filled in with. */
   readonly entered: Made;
+  /**
+   * True when `entered` is nobody's choice but the office's own supposing.
+   * The description is then supposed again when the pronouns are corrected,
+   * for as long as nothing of it has been chosen by hand.
+   */
+  readonly supposed?: boolean;
+  /** The form as it was last left, if it was left unfinished: it is shown again as it stood. */
+  readonly draft?: FormDraft | null;
   /** Drives the office's other entries and the draughtsman's decisions. */
   readonly seed: number;
   /** The first leaf's way back: to the cover, with nothing begun. */
   onBack(): void;
   /** The file is to be opened. Returns why it could not be, in words, or null when the game has begun. */
   onDone(made: Made): string | null;
+  /** Something on the form has changed, or a leaf was turned: this is how it now stands, to be kept. */
+  onDraft?(draft: FormDraft): void;
 }
 
 export interface Creation {
@@ -84,6 +103,12 @@ const DRAWN_FOLD = 12;
 const HEADS_AT_ONCE = 4;
 /** The most sheets of heads the office will draw. */
 const SHEETS_MOST = 12;
+/**
+ * How long the two buttons at the foot take no press from a finger or a
+ * mouse after a leaf has turned, in milliseconds. A double tap takes about
+ * this long: anything shorter lets its second press through.
+ */
+export const SETTLE_MS = 400;
 
 let serial = 0;
 
@@ -156,6 +181,16 @@ export function buildCreation(options: CreationOptions): Creation {
   let lastGood: Particulars = { forename: options.entered.who.forename, letter: options.entered.who.letter, address: options.entered.who.address, pronouns: options.entered.who.pronouns };
   /** How many times the office has been asked for somebody else, and the draughtsman to decide. */
   let asked = 0;
+  /**
+   * True once anything of the description was chosen by hand: a head, an
+   * answer of the wardrobe, or the draughtsman asked to decide. Until then
+   * the description is the office's own supposing, and is supposed again
+   * when the pronouns are corrected; after it, nothing of it is ever changed
+   * behind the accused's back.
+   */
+  let byHand = options.draft ? options.draft.byHand : options.supposed !== true;
+  /** What the office supposes of somebody the file calls he, she or they: kept, so that correcting the pronouns back brings the first description back. */
+  const supposedFor = new Map<Pronouns, Record<string, string>>();
 
   function take(made: Made): void {
     const who = made.who;
@@ -164,8 +199,12 @@ export function buildCreation(options: CreationOptions): Creation {
     entered.address = who.address;
     entered.pronouns = who.pronouns;
     takeAppearance(who.appearance);
-    if (story.creation && made.disposition) {
-      const plain = plainDisposition(story, made.disposition);
+    takeDisposition(made.disposition);
+  }
+
+  function takeDisposition(given: Disposition | null): void {
+    if (story.creation && given) {
+      const plain = plainDisposition(story, given);
       entered.scores = { ...plain.scores };
       entered.signature = plain.signature;
       entered.choice = readyMadeFor(story, plain) ?? 'own';
@@ -184,6 +223,34 @@ export function buildCreation(options: CreationOptions): Creation {
     entered.look = completeLook(art, appearance);
   }
 
+  /** From here on the description is the office's own supposing for the pronouns now entered, and for no others yet. */
+  function supposedAfresh(): void {
+    byHand = false;
+    supposedFor.clear();
+    supposedFor.set(entered.pronouns, { ...entered.look });
+  }
+
+  /**
+   * The pronouns have been corrected. While the description is still the
+   * office's own supposing it is supposed again, for whoever the file now
+   * says the accused is: the head stays, the hair, the beard and the dress
+   * are the office's guess at such a person. Returns true when the
+   * description changed.
+   */
+  function supposeAgain(): boolean {
+    if (byHand || entered.drawing !== null) return false;
+    let look = supposedFor.get(entered.pronouns);
+    if (!look) {
+      const which = PRONOUNS.findIndex((option) => option.value === entered.pronouns);
+      const guess = supposedLook(wardrobe, entered.pronouns, numbersFrom(seedFor(options.seed ^ 0x3c6ef372, asked * PRONOUNS.length + which)));
+      look = completeLook(art, { face: entered.face, drawing: null, look: guess });
+      supposedFor.set(entered.pronouns, look);
+    }
+    if (JSON.stringify(look) === JSON.stringify(entered.look)) return false;
+    entered.look = { ...look };
+    return true;
+  }
+
   const typed = (): Typed => ({ forename: entered.forename, letter: entered.letter, address: entered.address, pronouns: entered.pronouns });
   /** The particulars as they would be kept, or, while something is missing, as they last could be. */
   function particulars(): Particulars {
@@ -196,11 +263,35 @@ export function buildCreation(options: CreationOptions): Creation {
   const disposition = (): Disposition => ({ scores: { ...entered.scores }, signature: entered.signature });
 
   take(options.entered);
+  if (options.draft) {
+    // The form was left unfinished: it stands again as it stood, with whatever was missing still missing.
+    const left = options.draft;
+    entered.forename = left.typed.forename;
+    entered.letter = left.typed.letter;
+    if (Object.prototype.hasOwnProperty.call(story.addresses, left.typed.address)) entered.address = left.typed.address;
+    if (PRONOUNS.some((option) => option.value === left.typed.pronouns)) entered.pronouns = left.typed.pronouns;
+    takeAppearance(left.appearance);
+    if (left.disposition) takeDisposition(left.disposition);
+  }
+  if (!byHand) supposedAfresh();
 
   // ---------------------------------------------------------------- the frame of the screen
 
   const names = story.creation ? ['Particulars of the accused', 'Description of the person', 'Disposition'] : ['Particulars of the accused', 'Description of the person'];
-  let at = 0;
+  /** The leaf that is showing, counting from 0. A form left unfinished opens again at the leaf it was left on. */
+  let at = options.draft ? Math.min(names.length - 1, Math.max(0, Math.trunc(options.draft.leaf) || 0)) : 0;
+
+  /** The form as it now stands, for whoever keeps it. */
+  const draftNow = (): FormDraft => ({ typed: typed(), appearance: appearance(), disposition: story.creation ? disposition() : null, leaf: at, byHand });
+  /** The form as it was last handed over, as text: it is handed over again only when something of it has changed. */
+  let keptAs = '';
+  function keep(): void {
+    const now = draftNow();
+    const text = JSON.stringify(now);
+    if (text === keptAs) return;
+    keptAs = text;
+    options.onDraft?.(now);
+  }
 
   const card = el('span', { class: 'card creation-card', role: 'img', aria: { label: 'The accused, as drawn' } });
   const count = el('p', 'creation-count');
@@ -215,12 +306,57 @@ export function buildCreation(options: CreationOptions): Creation {
   /** Said to a screen reader when something on the form was changed for the player. */
   const said = el('p', { class: 'sr', role: 'status', aria: { live: 'polite' } });
   const page = el('div', { class: 'creation-page', role: 'region', aria: { label: 'The form' } });
-  const back = button('small-button creation-back', 'Back', () => turnBack());
-  const next = button('creation-next', 'Next', () => turnOn());
+
+  // The two buttons at the foot say something else on the next leaf, in the
+  // same place: a second quick press would be a press of what they have
+  // become. So after a leaf has turned they take no press from a finger or a
+  // mouse until the turn has been seen, and the second press of a double
+  // press is never taken at all. A press from the keyboard needs no such
+  // wait: when a leaf turns, the focus leaves the button for the heading.
+  let settling = false;
+  let settleTimer = 0;
+  function settle(): void {
+    settling = true;
+    foot.classList.add('settling');
+    window.clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(() => {
+      settling = false;
+      foot.classList.remove('settling');
+    }, SETTLE_MS);
+  }
+  /** A press of a button at the foot, unless it is the tail of an earlier one. */
+  function pressed(event: MouseEvent, act: () => void): void {
+    // The browser counts the presses of a double press: the second is not a press of its own.
+    if (event.detail >= 2) return;
+    // A press that has no count came from the keyboard.
+    if (event.detail > 0 && settling) return;
+    act();
+  }
+  const back = button('small-button creation-back', 'Back', (event) => pressed(event, turnBack));
+  const next = button('creation-next', 'Next', (event) => pressed(event, turnOn));
+  for (const one of [back, next]) {
+    // A key held down is one press, however long it is held.
+    one.addEventListener('keydown', (event) => {
+      if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
+    });
+  }
+  // In the page from the start, and empty: what is written into it later is then spoken.
   const refused = el('p', { class: 'creation-refused', role: 'alert' });
-  refused.hidden = true;
   const foot = el('footer', 'creation-foot', refused, el('div', 'creation-buttons', back, next));
+  // A press that falls on the foot while its buttons take none does not take the focus from the heading it was just given to.
+  foot.addEventListener('mousedown', (event) => {
+    if (settling) event.preventDefault();
+  });
   const root = el('main', 'screen creation', side, page, foot, said);
+
+  /**
+   * Says, or takes back, why the file could not be opened. A reason is
+   * written afresh each time, so that it is said again to whoever asked
+   * again; taking back what was never said writes nothing.
+   */
+  function refuse(why: string): void {
+    if (why !== '' || refused.textContent !== '') refused.textContent = why;
+  }
 
   let drawnAs = '';
   function drawCard(): void {
@@ -231,11 +367,27 @@ export function buildCreation(options: CreationOptions): Creation {
     card.innerHTML = self(now);
   }
 
+  /** The name stays on one line, in type small enough to fit: under it the line of the address must stay above the band. */
+  function fitName(): void {
+    if (name.isConnected) fitText(name);
+  }
+
   function caption(): void {
     const now = particularsOf(engine, typed());
     name.textContent = now ? whose(engine, now) : 'Not yet entered';
     const address = story.addresses[entered.address]?.name ?? '';
     line.textContent = address ? `${address}; ${entered.pronouns}` : entered.pronouns;
+    fitName();
+  }
+  // The window may be turned or made narrower while the form is open.
+  if (typeof ResizeObserver === 'function') {
+    let width = -1;
+    new ResizeObserver((entries) => {
+      const now = Math.round(entries[0]?.contentRect.width ?? 0);
+      if (now === width) return;
+      width = now;
+      fitName();
+    }).observe(side);
   }
 
   function heading(title: string): HTMLElement {
@@ -259,8 +411,9 @@ export function buildCreation(options: CreationOptions): Creation {
       input.setAttribute('autocorrect', 'off');
       input.setAttribute('aria-required', 'true');
       input.setAttribute('aria-describedby', `${id}-note ${id}-error`);
-      const error = el('p', { class: 'field-error', id: `${id}-error` });
-      error.hidden = true;
+      // In the page from the start, and empty: what is written into it later is spoken as it appears,
+      // also when the focus is already in the field and has nowhere to move to.
+      const error = el('p', { class: 'field-error', id: `${id}-error`, role: 'alert' });
       const box = el('div', `field ${className}`, el('label', { class: 'set-legend field-label', text: label }), input, el('p', { class: 'field-note', id: `${id}-note`, text: note }), error);
       box.querySelector('label')?.setAttribute('for', id);
       return { box, error };
@@ -282,8 +435,7 @@ export function buildCreation(options: CreationOptions): Creation {
 
     function clearError(which: ParticularsField): void {
       const { input, error } = errors[which];
-      error.hidden = true;
-      error.textContent = '';
+      if (error.textContent !== '') error.textContent = '';
       input.removeAttribute('aria-invalid');
     }
 
@@ -342,6 +494,8 @@ export function buildCreation(options: CreationOptions): Creation {
       input.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || composing || event.isComposing) return;
         event.preventDefault();
+        // A key held down is one press.
+        if (event.repeat) return;
         turnOn();
       });
     }
@@ -371,6 +525,11 @@ export function buildCreation(options: CreationOptions): Creation {
     for (const option of PRONOUNS) {
       const made = answer(`creation-pronouns-${uid}`, option.value, 'answer-word', option.value === entered.pronouns, () => {
         entered.pronouns = option.value;
+        // What the office supposed of a "he" is not what it supposes of a "she": while nobody has chosen otherwise, it supposes again.
+        if (supposeAgain()) {
+          drawCard();
+          said.textContent = `The office has supposed the description of the person again, for \u201C${option.label}\u201D.`;
+        }
         changed();
       }, el('span', { class: 'answer-text', text: option.label }));
       pronounInputs.set(option.value, made.input);
@@ -401,6 +560,7 @@ export function buildCreation(options: CreationOptions): Creation {
     function changed(): void {
       preview();
       caption();
+      keep();
     }
 
     const another = button('small-button somebody-else', 'Have the office enter somebody else', () => {
@@ -410,10 +570,13 @@ export function buildCreation(options: CreationOptions): Creation {
         take(enterSomebody(engine, wardrobe, seedFor(options.seed, ++asked)));
         if (entered.forename !== before) break;
       }
+      // Nothing of this one has been chosen by anybody but the office.
+      supposedAfresh();
       clearError('forename');
       clearError('letter');
       syncAll();
-      said.textContent = `The office has entered ${whose(engine, particulars())}.`;
+      // The name ends in the full stop of its letter, which ends the sentence too.
+      said.textContent = `The office has entered ${whose(engine, particulars())}`;
     });
 
     const section = el(
@@ -453,8 +616,8 @@ export function buildCreation(options: CreationOptions): Creation {
             continue;
           }
           const { input, error } = errors[which];
+          // Written afresh each time the leaf is refused, so that it is said again to whoever asked again.
           error.textContent = refusal.message;
-          error.hidden = false;
           input.setAttribute('aria-invalid', 'true');
         }
         const first = found[0];
@@ -490,7 +653,9 @@ export function buildCreation(options: CreationOptions): Creation {
           entered.drawing = null;
           entered.face = word ?? entered.face;
         }
+        byHand = true;
         headChanged();
+        keep();
       }, face, el('span', { class: 'sr', text: label }));
       return { label: made.label, input: made.input, face, word, drawing };
     }
@@ -595,9 +760,11 @@ export function buildCreation(options: CreationOptions): Creation {
       for (const option of choice.values) {
         const made = answer(`creation-w${uid}-${choice.key}`, option.value, 'answer-word', entered.look[choice.key] === option.value, () => {
           entered.look[choice.key] = option.value;
+          byHand = true;
           value.textContent = option.name;
           drawCard();
           refresh();
+          keep();
         }, el('span', { class: 'answer-text', text: option.name }));
         inputs.set(option.value, made.input);
         body.appendChild(made.label);
@@ -616,7 +783,10 @@ export function buildCreation(options: CreationOptions): Creation {
 
     const decide = button('small-button draughtsman', 'Let the draughtsman decide', () => {
       takeAppearance(draughtsmansChoice(wardrobe, faces, entered.pronouns, numbersFrom(seedFor(options.seed ^ 0x5bd1e995, ++asked))));
+      // Asked for by the accused, and seen: it is theirs now, and the office supposes nothing more.
+      byHand = true;
       sync();
+      keep();
       const chosen = [...drawn, ...office].find((one) => one.input.checked);
       said.textContent = `The draughtsman has decided: ${chosen?.label.querySelector('.sr')?.textContent?.toLowerCase() ?? 'a head'}.`;
     });
@@ -731,7 +901,12 @@ export function buildCreation(options: CreationOptions): Creation {
     const signatureName = `creation-signature-${uid}`;
     const groupsBox = el('div', { class: 'creation-groups', role: 'radiogroup', aria: { label: 'The voice singled out' } });
 
-    function step(row: GroupRow, by: number, pressed: HTMLButtonElement): void {
+    /**
+     * One point more or fewer. At its limit a button refuses the press and
+     * stays where it is, with the focus on it: were the focus handed to its
+     * neighbour, a second press of the same key would take the point back.
+     */
+    function step(row: GroupRow, by: number): void {
       if (!rules) return;
       const now = entered.scores[row.id] ?? 0;
       const to = Math.min(rules.highest, Math.max(rules.lowest, now + by));
@@ -740,8 +915,6 @@ export function buildCreation(options: CreationOptions): Creation {
       entered.choice = 'own';
       update();
       said.textContent = scoreText(row.name, to);
-      // A button that has reached its limit can no longer be pressed: the focus goes to its neighbour.
-      if (pressed.disabled) (pressed === row.fewer ? row.more : row.fewer).focus();
     }
 
     for (const group of Object.values(story.groups)) {
@@ -753,8 +926,8 @@ export function buildCreation(options: CreationOptions): Creation {
         name: groupName,
         score,
         scoreSaid,
-        fewer: button('small-button stepper-button', '\u2212', () => step(row, -1, row.fewer)),
-        more: button('small-button stepper-button', '+', () => step(row, 1, row.more)),
+        fewer: button('small-button stepper-button', '\u2212', () => step(row, -1)),
+        more: button('small-button stepper-button', '+', () => step(row, 1)),
       };
       row.fewer.setAttribute('aria-label', `${groupName}: one point fewer`);
       row.more.setAttribute('aria-label', `${groupName}: one point more`);
@@ -818,6 +991,22 @@ export function buildCreation(options: CreationOptions): Creation {
       }
     }
 
+    /** A button that can do nothing more says so and keeps its place: it is not taken out of the order of the Tab key, and the focus is not thrown off it. */
+    function limit(one: HTMLButtonElement, reached: boolean): void {
+      if (reached) one.setAttribute('aria-disabled', 'true');
+      else one.removeAttribute('aria-disabled');
+    }
+
+    /** The sentences about a voice's numbers, each kept whole: where the column is narrow the line breaks between them. */
+    function numbersOf(...sentences: string[]): Node[] {
+      const nodes: Node[] = [];
+      for (const [i, sentence] of sentences.entries()) {
+        if (i > 0) nodes.push(document.createTextNode(' '));
+        nodes.push(el('span', { class: 'voice-number', text: sentence }));
+      }
+      return nodes;
+    }
+
     function update(): void {
       const now = draft();
       for (const [id, input] of choiceInputs) input.checked = id === entered.choice;
@@ -825,23 +1014,27 @@ export function buildCreation(options: CreationOptions): Creation {
         const score = entered.scores[row.id] ?? 0;
         row.score.textContent = String(score);
         row.scoreSaid.textContent = scoreText(row.name, score);
-        row.fewer.disabled = !rules || score <= rules.lowest;
-        row.more.disabled = !rules || score >= rules.highest;
+        limit(row.fewer, !rules || score <= rules.lowest);
+        limit(row.more, !rules || score >= rules.highest);
       }
       for (const row of voiceRows) {
         if (!row.input) continue;
         row.input.checked = row.id === entered.signature;
         const begins = now?.ratings[row.id] ?? 0;
         const taught = now?.ceilings[row.id] ?? begins;
-        row.numbers.textContent = `Begins at ${begins}. Can be taught to ${taught}.${row.id === entered.signature ? ' Singled out.' : ''}`;
+        const sentences = [`Begins at ${begins}.`, `Can be taught to ${taught}.`, ...(row.id === entered.signature ? ['Singled out.'] : [])];
+        if (row.numbers.textContent !== sentences.join(' ')) row.numbers.replaceChildren(...numbersOf(...sentences));
       }
       for (const [id, value] of meterValues) value.textContent = String(now?.meters[id] ?? 0);
       left.textContent = leftText(story, now?.left ?? 0);
-      const found = now ? now.problems : ['The disposition cannot be worked out.'];
+      const found = now ? [...now.problems] : ['The disposition cannot be worked out.'];
+      // The form's own rule, which the engine does not keep for it: where the points are placed by hand, one voice is singled out.
+      if (now && entered.signature === null && entered.choice === 'own' && asksForSignature(story)) found.push('No voice has been singled out: the accused is to choose one.');
       clear(problemList);
       for (const problem of found) problemList.appendChild(el('li', { text: problem }));
       problems.hidden = found.length === 0;
-      refused.hidden = true;
+      refuse('');
+      keep();
     }
 
     const section = el('section', 'creation-leaf leaf-disposition', head);
@@ -894,6 +1087,9 @@ export function buildCreation(options: CreationOptions): Creation {
       // Kept in the order of the form, whichever was built first.
       const after = leaves.slice(n + 1).find((other) => other !== undefined);
       page.insertBefore(made.section, after?.section ?? null);
+      // A leaf may be built without ever having been shown: a form left on its last leaf opens there, and
+      // "Open the file" looks every leaf over. It must hold what has been entered before it is asked anything.
+      made.sync();
     }
     return made;
   }
@@ -908,6 +1104,8 @@ export function buildCreation(options: CreationOptions): Creation {
   function show(n: number, takeFocus: boolean): void {
     const made = leaf(n);
     if (!made) return;
+    // Another leaf: the buttons at the foot are about to say something else.
+    if (n !== at) settle();
     at = n;
     for (const [i, other] of leaves.entries()) if (other) other.section.hidden = i !== n;
     const where = `Leaf ${n + 1} of ${builders.length}`;
@@ -917,12 +1115,13 @@ export function buildCreation(options: CreationOptions): Creation {
     if (sr) sr.textContent = `${where}. `;
     back.textContent = n === 0 ? 'Back to the cover' : 'Back';
     next.textContent = n === builders.length - 1 ? 'Open the file' : 'Next';
-    refused.hidden = true;
+    refuse('');
     made.sync();
     drawCard();
     caption();
     page.scrollTop = 0;
     if (takeFocus) made.heading.focus({ preventScroll: true });
+    keep();
   }
 
   function turnBack(): void {
@@ -942,18 +1141,19 @@ export function buildCreation(options: CreationOptions): Creation {
     if (!now) return;
     const who = engine.tidy({ ...now, appearance: appearance() });
     const why = options.onDone({ who, disposition: story.creation ? disposition() : null });
-    if (why !== null) {
-      refused.textContent = why;
-      refused.hidden = false;
-    }
+    if (why !== null) refuse(why);
   }
 
-  show(0, false);
+  // The form as it arrives is not a draft of anything: it is kept only once something on it has been changed.
+  keptAs = JSON.stringify(draftNow());
+  show(at, false);
 
   return {
     root,
     focus() {
       leaves[at]?.heading.focus({ preventScroll: true });
+      // Now that the form is in the page, the name can be measured.
+      fitName();
     },
   };
 }

@@ -4,7 +4,7 @@
 
 import type { OptionView, PlaceView, Story } from '../contracts.ts';
 import { el } from './dom.ts';
-import { OWN, checkKind, difficultyName, percent, voiceName } from './words.ts';
+import { OWN, checkLine } from './words.ts';
 import type { Tell } from './words.ts';
 
 export interface Numbered {
@@ -41,9 +41,7 @@ function optionBody(story: Story, tell: Tell, option: OptionView): HTMLElement {
     body.appendChild(el('span', { class: 'not-now', text: 'Not now.' }));
   }
   if (option.check) {
-    const check = option.check;
-    const line = `${checkKind(check)} · ${voiceName(story, check.voice, tell)} · ${difficultyName(check.difficulty)} · ${check.locked ? 'adjourned' : percent(check.chance)}`;
-    body.appendChild(el('span', { class: 'check-line', text: line }));
+    body.appendChild(el('span', { class: 'check-line', text: checkLine(story, option.check, tell) }));
   }
   return body;
 }

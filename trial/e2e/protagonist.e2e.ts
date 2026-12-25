@@ -6,9 +6,37 @@
 // along the way; and once as the story's own protagonist, who is still K.
 
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
 import { after, before, test } from 'node:test';
 import type { BrowserContextOptions, Page } from 'playwright';
-import { DESKTOP, MARTA, PHONE, ROBIN, begin, beginAs, botPlay, fastPace, fitsSideways, game, openGame, playStep, readOn, startHarness, type Accused, type Harness } from './helpers.ts';
+import {
+  ARTIFACTS,
+  DESKTOP,
+  MARTA,
+  PHONE,
+  ROBIN,
+  begin,
+  beginAs,
+  botPlay,
+  controlProblems,
+  fastPace,
+  fillParticulars,
+  fitsSideways,
+  game,
+  headsDrawn,
+  nextLeaf,
+  openForm,
+  openGame,
+  openTheFile,
+  pickHead,
+  playStep,
+  readOn,
+  reloadAndResume,
+  startHarness,
+  type Accused,
+  type Harness,
+} from './helpers.ts';
 
 let harness: Harness;
 before(async () => {
@@ -119,8 +147,20 @@ async function lookEverywhere(page: Page, words: Words, where: string, other: bo
   for (const side of sides) assert.equal(side, words.letter, `${where}: the accused's side of the dice`);
   const spoken = await page.locator('.sheet .e-check > .sr').evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''));
   for (const line of spoken) assert.ok(line.includes(` ${words.letter} rolls `), `${where}: the roll is read out with the accused's letter (${line})`);
-  const own = await page.locator('.sheet .e-k > .who').evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''));
-  for (const label of own) assert.equal(label, words.letter, `${where}: the accused's own words are headed with the letter`);
+  // The accused's own words. Their first line of a run is headed with the letter and has their card beside it; a
+  // line that follows another of theirs has neither. (The letter used to be found as a child of the line itself:
+  // it now stands beside the card, in the body of the line, as a speaker's name does.)
+  const ownLines = await page.locator('.sheet .e-k').evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      again: node.classList.contains('again'),
+      letters: Array.from(node.querySelectorAll('.who')).map((who) => who.textContent ?? ''),
+      cards: Array.from(node.querySelectorAll('button.card')).map((card) => `${card.classList.contains('card-self') ? 'self' : 'other'}: ${card.getAttribute('aria-label') ?? ''}`),
+    })),
+  );
+  for (const line of ownLines) {
+    assert.deepEqual(line.letters, line.again ? [] : [words.letter], `${where}: the accused's own words are headed with the letter`);
+    assert.deepEqual(line.cards, line.again ? [] : [`self: ${words.name}, the accused: show the portrait`], `${where}: and have the accused's card beside them, named`);
+  }
   const list = page.locator('.sheet .choices:not(.around)');
   if ((await list.count()) > 0) assert.equal(await list.first().getAttribute('aria-label'), `What ${words.letter} may do`);
 
@@ -248,6 +288,133 @@ test('a whole game as Robin T., played at random to its ending: no brace and no 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+// ---------------------------------------------------------------- the accused's portrait on the sheet
+
+/** Whether this build was made without the owner's drawings, as the public one is. */
+const WITHOUT = Boolean(process.env['TRIAL_NO_DRAWINGS']);
+const SHOTS = path.join(ARTIFACTS, 'shots');
+
+/**
+ * On a phone there is no strap beside the page, and the accused's portrait
+ * used to be nowhere on the sheet: it was reached only through the File. Now
+ * their own words have their card beside them, as anybody's who speaks. The
+ * form is gone through as a player goes through it, once with a head drawn by
+ * the office and, in a build that holds the sketchbook, once with one of its
+ * heads; on a phone, and on a wide page as well. Pictures are taken for
+ * looking at.
+ */
+for (const head of ['office', 'sketchbook'] as const) {
+  for (const [size, options] of [
+    ['phone', PHONE],
+    ['desktop', DESKTOP],
+  ] as const) {
+    test(`on a ${size === 'phone' ? 'phone' : 'wide page'} the accused's own words have their card beside them, a head ${head === 'office' ? 'drawn by the office' : 'from the sketchbook'}: named, large enough to press, and shown large when pressed`, async (t) => {
+      if (head === 'sketchbook' && WITHOUT) {
+        t.skip('this build has no sketchbook');
+        return;
+      }
+      const { page, context, errors, externalRequests } = await openGame(harness, { ...options, reducedMotion: 'reduce' }, 'e2e&seed=1', fastPace);
+      await openForm(page);
+      await fillParticulars(page, MARTA);
+      await nextLeaf(page);
+      await headsDrawn(page);
+      if (head === 'office') await pickHead(page, 3);
+      else {
+        assert.ok((await page.locator('.heads-drawn .head-card').count()) > 0, 'a build with the drawings offers the sketchbook');
+        await page.getByRole('radio', { name: 'Sketchbook head 1', exact: true }).check();
+      }
+      if ((await page.getByRole('button', { name: 'Next', exact: true }).count()) > 0) await nextLeaf(page);
+      await openTheFile(page);
+      const drawing = await game<string | null>(page, 'g.state().who.appearance.drawing');
+      if (head === 'office') assert.equal(drawing, null, 'the head is one drawn by the office');
+      else assert.match(drawing ?? '', /^face_/, 'the head is one of the sketchbook');
+
+      // Until the accused has said or done something, and the page is waiting again.
+      for (let turn = 0; turn < 80 && (await page.locator('.sheet .e-k').count()) === 0; turn++) await playStep(page, turn);
+      await readOn(page);
+      const line = page.locator('.sheet .e-k:not(.again)').last();
+      assert.equal(await line.count(), 1, 'the accused has said or done something');
+      const card = line.locator('button.card.card-self');
+      assert.equal(await card.count(), 1, 'their own words have their card');
+      assert.equal(await card.getAttribute('aria-label'), 'Marta M., the accused: show the portrait', 'named for a screen reader');
+      assert.equal(await line.locator('.who').textContent(), 'M.', 'with the letter over the words, as before');
+      await card.scrollIntoViewIfNeeded();
+
+      const seen = await line.evaluate((entry) => {
+        const button = entry.querySelector('button.card') as HTMLElement;
+        const words = entry.querySelector('p') as HTMLElement;
+        const letter = entry.querySelector('.who') as HTMLElement;
+        const sheet = (entry.closest('.sheet') as HTMLElement).getBoundingClientRect();
+        const b = button.getBoundingClientRect();
+        const w = words.getBoundingClientRect();
+        const l = letter.getBoundingClientRect();
+        const use = button.querySelector('use');
+        const kept = use ? document.getElementById((use.getAttribute('href') ?? '').slice(1)) : null;
+        // The line of another speaker who has a card, to compare with.
+        const other = document.querySelector('.sheet .e-said.has-card:not(.again)');
+        const o = other?.querySelector('button.card')?.getBoundingClientRect();
+        const ow = other?.querySelector('p')?.getBoundingClientRect();
+        return {
+          width: b.width,
+          height: b.height,
+          insideSheet: b.left >= sheet.left - 0.5 && b.right <= sheet.right + 0.5 && w.right <= sheet.right + 0.5,
+          wordsBesideCard: w.left >= b.right && l.left >= b.right,
+          letterLevelWithCard: l.top >= b.top - 4 && l.bottom <= b.bottom + 4,
+          href: use?.getAttribute('href') ?? '',
+          strokes: kept ? kept.querySelectorAll('path, circle, ellipse, rect, polygon, line').length : 0,
+          images: kept ? kept.querySelectorAll('image').length : 0,
+          likeAnother: o && ow ? Math.abs(o.width - b.width) < 0.5 && Math.abs(o.height - b.height) < 0.5 && Math.abs(o.left - b.left) < 0.5 && Math.abs(ow.left - w.left) < 0.5 : null,
+        };
+      });
+      assert.ok(seen.width >= 44 && seen.height >= 44, `the card is large enough to press (${seen.width} by ${seen.height})`);
+      assert.ok(seen.insideSheet, 'the card and the words are on the page');
+      assert.ok(seen.wordsBesideCard && seen.letterLevelWithCard, 'the letter and the words stand beside the card');
+      assert.equal(seen.href, '#self-portrait', 'the card shows the portrait kept of the accused');
+      if (head === 'office') assert.ok(seen.strokes > 10 && seen.images === 0, `a head drawn by the office, in pen (${seen.strokes} strokes, ${seen.images} drawings)`);
+      else assert.equal(seen.images, 1, 'the sketchbook head, as it was drawn');
+      // Where somebody else with a card has spoken, the two cards are the same size and stand in the same place.
+      if (seen.likeAnother !== null) assert.equal(seen.likeAnother, true, 'the card is set as any speaker’s is');
+      assert.equal(await fitsSideways(page), true, 'nothing scrolls sideways');
+      assert.deepEqual(await controlProblems(page, size === 'phone' ? 44 : 24), [], 'no control lies on another or is too small');
+      // The File's card is of the same portrait.
+      await tab(page, 'File');
+      assert.equal(await page.locator('.panel-file .accused-head button.card use').getAttribute('href'), '#self-portrait');
+      await tab(page, 'Sheet');
+
+      await mkdir(SHOTS, { recursive: true });
+      const tag = `${head}-${size}-${WITHOUT ? 'without' : 'with'}`;
+      await card.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: path.join(SHOTS, `own-card-${tag}.png`) });
+
+      // Pressed, it shows the portrait large, as anybody's card does; put back, the focus is on the card again.
+      const small = (await card.boundingBox())?.width ?? 0;
+      await card.click();
+      const large = page.getByRole('dialog', { name: 'Portrait: Marta M., the accused' });
+      await large.waitFor();
+      assert.equal(await large.locator('.card-large use').getAttribute('href'), '#self-portrait');
+      assert.ok(((await large.locator('.card-large').boundingBox())?.width ?? 0) >= small * 3, 'the portrait is shown large');
+      assert.equal(await large.locator('.lightbox-name').textContent(), 'Marta M.');
+      assert.equal(await large.locator('.lightbox-role').textContent(), 'The accused');
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Put it back');
+      await page.waitForTimeout(150);
+      await page.screenshot({ path: path.join(SHOTS, `own-card-large-${tag}.png`) });
+      await large.getByRole('button', { name: 'Put it back' }).click();
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Marta M., the accused: show the portrait', 'the focus is back on the card');
+
+      // A reload and Resume: the sheet is written out again, and the card with it.
+      await reloadAndResume(page);
+      assert.ok((await page.locator('.sheet .e-k:not(.again) button.card.card-self').count()) > 0, 'resumed, the card is on the sheet again');
+      assert.equal(await page.locator('.sheet .e-k:not(.again) button.card.card-self use').first().getAttribute('href'), '#self-portrait');
+
+      assert.deepEqual(errors, []);
+      assert.deepEqual(externalRequests, []);
+      await context.close();
+    });
+  }
+}
 
 test('a disposition of the accused’s own: scores on the groups, the signature marked in words, and a ceiling that says so', async () => {
   const { page, context, errors } = await openGame(harness, PHONE, 'e2e&seed=1', fastPace);

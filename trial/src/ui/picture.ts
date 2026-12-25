@@ -5,6 +5,7 @@
 
 import type { Art, FigureOnStage, Id, SceneMood } from '../contracts.ts';
 import { clear, el } from './dom.ts';
+import { placeMarks } from './marklayout.ts';
 
 export interface Plate {
   readonly art: Id;
@@ -40,9 +41,10 @@ export interface Picture {
 /** How long after opening the picture ignores scrolling, so that bringing a new line into view does not shut it at once. */
 const HOLD_MS = 900;
 const KEEP = 10;
-/** The least distance, in pixels, between the centres of two marks: each is a place to put a thumb, 44 pixels across. */
-const MARK_APART = 44;
-const MARK_EDGE = 22;
+/** The side of a mark's square, in pixels: each is a place to put a thumb. The stylesheet gives .mark the same. */
+const MARK = 44;
+/** The width a plate is taken to have while it cannot be measured (it is not showing): a phone's. */
+const UNMEASURED = 360;
 
 export function createPicture(art: Art): Picture {
   const plateBox = el('div', { class: 'plate', role: 'img' });
@@ -57,6 +59,36 @@ export function createPicture(art: Art): Picture {
   let artId: Id | null = null;
   let pinned = false;
   let heldUntil = 0;
+  /** The marks on the plate, each with the place it points at in the picture's own units (1000 by 600). */
+  let dots: { readonly dot: HTMLButtonElement; readonly x: number; readonly y: number }[] = [];
+
+  /**
+   * Puts every mark where it points on the plate as it is now. Two things
+   * that stand close together in the drawing would have their marks on top
+   * of each other, so the places are worked out in pixels (src/ui/marklayout.ts
+   * moves such marks apart) and then set as percentages of the plate.
+   */
+  function arrange(): void {
+    if (dots.length === 0) return;
+    const width = plateBox.clientWidth > 0 ? plateBox.clientWidth : UNMEASURED;
+    const height = plateBox.clientHeight > 0 ? plateBox.clientHeight : width * 0.6;
+    const places = placeMarks(
+      dots.map((mark) => ({ x: (mark.x / 1000) * width, y: (mark.y / 600) * height })),
+      width,
+      height,
+      MARK,
+    );
+    dots.forEach(({ dot }, index) => {
+      const at = places[index];
+      if (!at) return;
+      dot.style.left = `${((at.x / width) * 100).toFixed(2)}%`;
+      dot.style.top = `${((at.y / height) * 100).toFixed(2)}%`;
+    });
+  }
+  // The plate changes size with the page (a phone turned, a window dragged, a tab that had put the
+  // picture away): marks that had room at one size may not have it at another, so they are arranged again.
+  if (typeof ResizeObserver === 'function') new ResizeObserver(arrange).observe(plateBox);
+  else window.addEventListener('resize', arrange);
 
   function setFolded(folded: boolean): void {
     root.classList.toggle('folded', folded);
@@ -100,6 +132,7 @@ export function createPicture(art: Art): Picture {
     },
     setMarks(marks) {
       clear(marksBox);
+      dots = [];
       if (marks.length === 0 || artId === null) return;
       let anchors: Readonly<Record<string, { readonly x: number; readonly y: number }>> | undefined;
       try {
@@ -107,52 +140,9 @@ export function createPicture(art: Art): Picture {
       } catch {
         anchors = undefined;
       }
-      // Positions are worked out in pixels of the plate as it is now, so that two marks
-      // at neighbouring anchors can be moved apart, and then set as percentages.
-      const width = plateBox.clientWidth > 0 ? plateBox.clientWidth : 360;
-      const height = width * 0.6;
-      const placed: { mark: PictureMark; x: number; y: number }[] = [];
       for (const mark of marks) {
         const at = anchors?.[mark.anchor];
         if (!at) continue;
-        // Two marks at the very same anchor start a hair apart, so that there is a direction to push them in.
-        placed.push({ mark, x: (at.x / 1000) * width + placed.length * 0.37, y: (at.y / 600) * height + placed.length * 0.21 });
-      }
-      const keepIn = (p: { x: number; y: number }): void => {
-        p.x = Math.min(width - MARK_EDGE, Math.max(MARK_EDGE, p.x));
-        p.y = Math.min(height - MARK_EDGE, Math.max(MARK_EDGE, p.y));
-      };
-      placed.forEach(keepIn);
-      // Marks that would lie on top of each other are eased apart, a little at a time, each pair sharing the move.
-      for (let pass = 0; pass < 60; pass++) {
-        let moved = false;
-        for (let i = 0; i < placed.length; i++) {
-          for (let k = i + 1; k < placed.length; k++) {
-            const a = placed[i];
-            const b = placed[k];
-            if (!a || !b) continue;
-            let dx = b.x - a.x;
-            let dy = b.y - a.y;
-            let d = Math.hypot(dx, dy);
-            if (d >= MARK_APART) continue;
-            if (d < 0.01) {
-              dx = 1;
-              dy = 0;
-              d = 1;
-            }
-            const push = (MARK_APART - d) / 2 + 0.5;
-            a.x -= (dx / d) * push;
-            a.y -= (dy / d) * push;
-            b.x += (dx / d) * push;
-            b.y += (dy / d) * push;
-            keepIn(a);
-            keepIn(b);
-            moved = true;
-          }
-        }
-        if (!moved) break;
-      }
-      for (const { mark, x, y } of placed) {
         const dot = el(
           'button',
           {
@@ -166,10 +156,10 @@ export function createPicture(art: Art): Picture {
           },
           el('span', { class: 'mark-dot', text: String(mark.n), aria: { hidden: 'true' } }),
         );
-        dot.style.left = `${((x / width) * 100).toFixed(2)}%`;
-        dot.style.top = `${((y / height) * 100).toFixed(2)}%`;
         marksBox.appendChild(dot);
+        dots.push({ dot, x: at.x, y: at.y });
       }
+      arrange();
     },
     open,
     pin(next) {

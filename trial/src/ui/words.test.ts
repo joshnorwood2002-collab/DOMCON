@@ -3,9 +3,14 @@
 // which pictures turn dark at which stage.
 
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { test } from 'node:test';
-import type { CheckResult, Story } from '../contracts.ts';
-import { CountWord, OWN, checkKind, closeness, countWord, difficultyName, isInverted, modifierText, noticeText, percent, remainingText, seededRandom, stageName, stampWord, voiceName } from './words.ts';
+import { fileURLToPath } from 'node:url';
+import type { CheckDef, CheckResult, Story } from '../contracts.ts';
+import { successChance } from '../engine/rules.ts';
+import { loadStoryDir } from '../story/load.ts';
+import { parseStory } from '../story/parse.ts';
+import { BEYOND_REACH, CountWord, OWN, chanceText, checkKind, checkLine, closeness, countWord, difficultyName, isInverted, modifierText, noticeText, percent, remainingText, seededRandom, stageName, stampWord, voiceName } from './words.ts';
 
 test('a difficulty takes the name of the odd number at or below it', () => {
   assert.equal(difficultyName(0), 'A Formality');
@@ -19,6 +24,22 @@ test('a difficulty takes the name of the odd number at or below it', () => {
   assert.equal(difficultyName(8), 'Unheard-of');
   assert.equal(difficultyName(9), 'Reserved to Higher Officials');
   assert.equal(difficultyName(14), 'Reserved to Higher Officials');
+  assert.equal(difficultyName(98), 'Reserved to Higher Officials');
+});
+
+test('the difficulty that cannot be reached has a name of its own', () => {
+  assert.equal(BEYOND_REACH, 99, 'the number a script writes for a check that is not meant to be passable');
+  assert.equal(difficultyName(99), 'Reserved to the Highest Court');
+  assert.notEqual(difficultyName(99), difficultyName(9), 'it is not taken for one that luck can pass');
+});
+
+test('a chance of nothing is said in a word as well as in a figure; any other chance is a per cent', () => {
+  assert.equal(chanceText(0), 'nil (0%)');
+  assert.notEqual(chanceText(0), '0%', 'never "0%" alone');
+  assert.equal(chanceText(1 / 36), '3%');
+  assert.equal(chanceText(0.001), '1%', 'a small chance is not nil');
+  assert.equal(chanceText(15 / 36), '42%');
+  assert.equal(chanceText(1), '100%');
 });
 
 test('a chance is a whole per cent, and only a certain one reads 0% or 100%', () => {
@@ -163,6 +184,44 @@ test('the air is close only in the Court\'s plates, and closer as Breath goes', 
   assert.equal(closeness(true, 0), 1);
   assert.ok(Math.abs(closeness(true, 4) - 0.4) < 1e-9);
   assert.equal(closeness(true, 9), 0);
+});
+
+test('the line under a choice that is a check: kind, voice, the difficulty by name, and the chance', () => {
+  const check = { voice: 'ledger', difficulty: 5, chance: 15 / 36, final: false, locked: false };
+  assert.equal(checkLine(story, check), 'APPLICATION · THE LEDGER · Irregular · 42%');
+  assert.equal(checkLine(story, { ...check, final: true }), 'HEARING · THE LEDGER · Irregular · 42%');
+  assert.equal(checkLine(story, { ...check, locked: true }), 'APPLICATION · THE LEDGER · Irregular · adjourned');
+  // One that luck cannot pass today is still offered, and says so in a word.
+  assert.equal(checkLine(story, { ...check, difficulty: 9, chance: 0 }), 'APPLICATION · THE LEDGER · Reserved to Higher Officials · nil (0%)');
+  // The one that is not meant to be passable at all.
+  assert.equal(checkLine(story, { voice: 'ledger', difficulty: 99, chance: 0, final: true, locked: false }), 'HEARING · THE LEDGER · Reserved to the Highest Court · nil (0%)');
+  // The voice's name is printed for the protagonist of the game, as everything read from the script is.
+  assert.equal(checkLine(story, check, (text) => text.replace('Ledger', 'Book')), 'APPLICATION · THE BOOK · Irregular · 42%');
+});
+
+test("the script's own check that cannot be passed: named for the Highest Court, and nil whatever is brought to it", async () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const parsed = parseStory(await loadStoryDir(path.join(here, '..', '..', 'story')));
+  assert.ok(parsed.story, 'the script compiles');
+  const script = parsed.story;
+  const beyond: { check: CheckDef; final: boolean }[] = [];
+  for (const node of Object.values(script.nodes)) {
+    for (const op of node.ops) {
+      if (op.op !== 'choice') continue;
+      for (const option of op.options) if (option.check && option.check.difficulty >= BEYOND_REACH) beyond.push({ check: option.check, final: option.final === true });
+    }
+  }
+  assert.ok(beyond.length > 0, 'the script has such a check: the application for actual acquittal, at the painter\'s');
+  assert.ok(beyond.some(({ check }) => /actual acquittal/.test(check.title)), beyond.map(({ check }) => check.title).join(' | '));
+  for (const { check, final } of beyond) {
+    // The most that could ever be added to the die: the highest rating a voice can have, and every slip the script lists for this check that helps.
+    const most = script.rules.maxRating + check.mods.reduce((sum, mod) => sum + Math.max(0, mod.n), 0);
+    const chance = successChance(most, check.difficulty);
+    assert.equal(chance, 0, `"${check.title}" cannot be passed`);
+    const line = checkLine(script, { voice: check.voice, difficulty: check.difficulty, chance, final, locked: false });
+    assert.match(line, / · Reserved to the Highest Court · nil \(0%\)$/, line);
+    assert.doesNotMatch(line, / · 0%$/, 'the chance is not "0%" alone');
+  }
 });
 
 test('the Submission halves and never reaches nothing', () => {

@@ -87,8 +87,9 @@ One continuous ruled page that grows downward.
 - **A character's line** has the name above it in small capitals and, when the
   character has a portrait, a small card of it at the left (56 px wide on a
   phone). Tapping the card shows it large. No dash, no quotation marks.
-- **K.'s own words** (the choice just picked) are set a little indented under
-  "K."; a thing he did is in italic.
+- **K.'s own words** (the choice just picked) are set under "K.", with his own
+  card at the left as a character's line has (on a phone it is the one place
+  on the sheet where his portrait is); a thing he did is in italic.
 - **A voice** is a pencil note: deep violet italic, set in from the left behind
   a violet rule, with the voice's name in small capitals and its group's mark.
   On a wide screen it sits in the left margin beside the line it follows; if
@@ -115,7 +116,8 @@ paragraphs: §1, §2 … On a keyboard the number keys pick them.
 - A habit choice carries its word in a small pencilled box (RANK, HELPER,
   HASTE, ORATION, AS REQUIRED) and is listed first.
 - A check carries one typed line under it: kind, voice, difficulty name, chance.
-  A locked Application is shown in graphite with "adjourned".
+  A chance of exactly nothing reads "nil (0%)". A locked Application is shown
+  in graphite with "adjourned".
 - A door is printed in full-contrast ink, **struck through**, followed by
   *Not now.* in the Doorkeeper's violet. It is a normal button.
 

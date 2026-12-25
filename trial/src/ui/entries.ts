@@ -75,13 +75,26 @@ function said(ctx: EntryContext, character: Id, text: string, cont: Continuity):
   return entry;
 }
 
+/**
+ * The protagonist's own words. They have their card at the left as anybody
+ * who speaks has: on a phone there is no strap beside the page, and this is
+ * where their portrait is on the sheet. A protagonist who cannot be drawn has
+ * no card, and the words are set a little indented instead.
+ */
 function ownWords(ctx: EntryContext, text: string, action: boolean, cont: Continuity): HTMLElement {
   const again = cont.last === 'k';
   cont.last = 'k';
-  const entry = el('div', `e e-k${action ? ' deed' : ''}${again ? ' again' : ''}`);
+  const hasCard = ctx.portraits.hasSelf();
+  const entry = el('div', `e e-k${action ? ' deed' : ''}${hasCard ? ' has-card' : ''}${again ? ' again' : ''}`);
+  if (hasCard && !again) {
+    const card = ctx.portraits.selfCard();
+    if (card) entry.appendChild(card);
+  }
   const letter = ctx.tell(OWN.letter);
-  entry.appendChild(again ? el('span', { class: 'sr', text: `${letter}: ` }) : el('span', { class: 'who', text: letter }));
-  entry.appendChild(el('p', { text }));
+  const body = el('div', 'said-body');
+  body.appendChild(again ? el('span', { class: 'sr', text: `${letter}: ` }) : el('span', { class: 'who', text: letter }));
+  body.appendChild(el('p', { text }));
+  entry.appendChild(body);
   return entry;
 }
 

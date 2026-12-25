@@ -613,7 +613,8 @@ Difficulties and what they are called on the screen:
 | 9 | Reserved to Higher Officials | 0% | 0% | 3% | 8% | 17% |
 
 Use the odd numbers. K. begins with most voices at 2 or 3 and ends with a few
-at 5 or 6.
+at 5 or 6. Difficulty 99 is called Reserved to the Highest Court on the screen,
+and its chance is given as "nil (0%)", as any chance of exactly nothing is.
 
 ### Checks the player does not choose
 

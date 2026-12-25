@@ -18,14 +18,19 @@ import {
   CLERKS_LIST,
   FIRST_SENTENCE,
   HEADS_PER_SHEET,
+  asksForSignature,
   completeLook,
   draughtsmansChoice,
   enterSomebody,
+  faceCanBeRead,
   firstBuild,
+  forenameEntered,
   forenameKept,
   forenameRoom,
+  forgetDraft,
   headNumber,
   headWord,
+  keepDraft,
   leftText,
   letterKept,
   numbersFrom,
@@ -33,17 +38,19 @@ import {
   plainDisposition,
   readyMadeFor,
   recall,
+  recallDraft,
   refusals,
   remember,
   rulesText,
   scoreText,
   seedFor,
   signatureText,
+  singledOut,
   supposedLook,
   whose,
 } from './accused.ts';
-import type { Made } from './accused.ts';
-import { ACCUSED_SLOT, ARCHIVE_SLOT, SAVE_SLOT, SETTINGS_SLOT, addToArchive, destroyEverything, loadArchive } from './store.ts';
+import type { FormDraft, Made } from './accused.ts';
+import { ACCUSED_SLOT, ARCHIVE_SLOT, DRAFT_SLOT, SAVE_SLOT, SETTINGS_SLOT, addToArchive, createSaveStore, destroyEverything, loadArchive } from './store.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const parsed = parseStory(await loadStoryDir(path.join(here, '..', '..', 'story')));
@@ -233,6 +240,70 @@ test('a supposed look answers every question of the wardrobe, with the answers t
   assert.deepEqual(supposedLook([], 'he', numbersFrom(1)), {});
 });
 
+test('what the office supposes and the draughtsman decides is always a head in which a face can be read', () => {
+  const dark = ['blue', 'graphite'];
+  const tally = { all: 0, graphite: 0, pencil: 0, hatch: 0, shadowed: 0 };
+  const check = (look: Record<string, string>, what: string): void => {
+    // The blue-black wash is never supposed: it is nearly the colour of the ink the face is drawn in.
+    assert.notEqual(look['skin'], 'blue', what);
+    if (dark.includes(look['skin'] ?? '')) {
+      // Under a dark wash: never pencil, never a hatched ground, never eyes that are hollow or in shadow.
+      assert.notEqual(look['medium'], 'pencil', what);
+      assert.notEqual(look['ground'], 'hatch', what);
+      assert.ok(!['hollow', 'shadowed'].includes(look['eyes'] ?? ''), what);
+    }
+    assert.equal(faceCanBeRead(look), true, what);
+    tally.all++;
+    if (look['skin'] === 'graphite') tally.graphite++;
+    if (look['medium'] === 'pencil') tally.pencil++;
+    if (look['ground'] === 'hatch') tally.hatch++;
+    if (look['eyes'] === 'shadowed' || look['eyes'] === 'hollow') tally.shadowed++;
+  };
+  for (const pronouns of ['he', 'she', 'they'] as const) {
+    for (let seed = 0; seed < 3000; seed++) {
+      check(supposedLook(wardrobe, pronouns, numbersFrom(seed)), `supposed, ${pronouns}, seed ${seed}`);
+      check(draughtsmansChoice(wardrobe, ['face_01'], pronouns, numbersFrom(seedFor(7 ^ 0x5bd1e995, seed))).look, `the draughtsman, ${pronouns}, press ${seed}`);
+    }
+  }
+  for (const seed of SEEDS) check(enterSomebody(createEngine(real), wardrobe, seed).who.appearance.look, `the office's entry, seed ${seed}`);
+  // Nothing but the smudge is lost: the darker wash that can be read, pencil, hatching and shadowed eyes are all still supposed.
+  assert.ok(tally.graphite > tally.all / 40, `${tally.graphite} of ${tally.all} with a graphite wash`);
+  assert.ok(tally.pencil > tally.all / 10 && tally.hatch > tally.all / 10 && tally.shadowed > tally.all / 10, JSON.stringify(tally));
+
+  // The rule is about the answers and not about the order of the questions: a wardrobe that asks them the other way round is supposed as carefully.
+  const backwards = [...wardrobe].reverse();
+  for (let seed = 0; seed < 3000; seed++) check(supposedLook(backwards, 'they', numbersFrom(seed)), `backwards, seed ${seed}`);
+
+  // One number is drawn for each question, whatever comes of it: what is drawn after the look (the disposition) is the same as ever.
+  for (let seed = 0; seed < 200; seed++) {
+    const next = numbersFrom(seed);
+    let drawn = 0;
+    supposedLook(wardrobe, 'he', () => {
+      drawn++;
+      return next();
+    });
+    assert.equal(drawn, wardrobe.length, `seed ${seed}`);
+  }
+
+  // What was reported: blue-black, hatched, in pencil. It is told apart from a face that can be read.
+  assert.equal(faceCanBeRead({ skin: 'blue', ground: 'hatch', medium: 'pencil', eyes: 'shadowed' }), false);
+  assert.equal(faceCanBeRead({ skin: 'blue', ground: 'none', medium: 'pen', eyes: 'plain' }), false);
+  assert.equal(faceCanBeRead({ skin: 'graphite', ground: 'none', medium: 'pencil', eyes: 'plain' }), false);
+  assert.equal(faceCanBeRead({ skin: 'graphite', ground: 'hatch', medium: 'pen', eyes: 'plain' }), false);
+  assert.equal(faceCanBeRead({ skin: 'graphite', ground: 'red', medium: 'colour', eyes: 'hollow' }), false);
+  assert.equal(faceCanBeRead({ skin: 'graphite', ground: 'red', medium: 'colour', eyes: 'staring' }), true);
+  assert.equal(faceCanBeRead({ skin: 'violet', ground: 'hatch', medium: 'pencil', eyes: 'shadowed' }), true);
+  assert.equal(faceCanBeRead({ skin: 'paper', ground: 'hatch', medium: 'pencil', eyes: 'hollow' }), true);
+  assert.equal(faceCanBeRead({}), true);
+
+  // By hand, the accused may still have any of it: the wardrobe offers every answer, and the form and the game keep them.
+  const byHand = { skin: 'blue', ground: 'hatch', medium: 'pencil', eyes: 'shadowed' };
+  for (const [key, value] of Object.entries(byHand)) assert.ok(wardrobe.find((choice) => choice.key === key)?.values.some((v) => v.value === value), `${key}=${value} is offered`);
+  const chosen = completeLook(art, { face: '3', drawing: null, look: byHand });
+  for (const [key, value] of Object.entries(byHand)) assert.equal(chosen[key], value);
+  assert.deepEqual(createEngine(real).tidy({ forename: 'Marta', letter: 'M', appearance: { face: '3', drawing: null, look: byHand } }).appearance.look, byHand);
+});
+
 test('heads: the office\u2019s are numbered from 1, and any other word is not one of its own', () => {
   assert.equal(headWord(1), '1');
   assert.equal(headWord(16), '16');
@@ -308,6 +379,46 @@ test('a surname is reduced to its first letter, as a capital, and one without a 
   assert.equal(letterKept(engine, 'k'), 'K', 'the letter may be typed');
   for (const nothing of ['', ' ', '.', '123', '{}', '<>']) assert.equal(letterKept(engine, nothing), '', JSON.stringify(nothing));
   for (const nothing of [null, undefined, 5, {}]) assert.equal(letterKept(engine, nothing as never), '');
+});
+
+test('a forename typed without a capital is entered with one for its first letter, and nothing else of it is touched', () => {
+  const engine = createEngine(real);
+  const entered = (forename: string): string | undefined => particularsOf(engine, { forename, letter: 'x', address: 'fraulein', pronouns: 'she' })?.forename;
+  assert.equal(entered('anna maria'), 'Anna maria', 'only the first letter of the whole forename');
+  assert.equal(entered('  anna   maria  '), 'Anna maria');
+  assert.equal(entered('marta'), 'Marta');
+  assert.equal(entered('m'), 'M');
+  assert.equal(entered('\u00E9lodie'), '\u00C9lodie');
+  assert.equal(entered('e\u0301lodie'), '\u00C9lodie', 'a letter and its accent typed apart are one letter');
+  assert.equal(entered('\u0430\u043D\u043D\u0430'), '\u0410\u043D\u043D\u0430', 'a Cyrillic forename');
+  assert.equal(entered('\u03C9mega'), '\u03A9mega');
+  assert.equal(entered('\u01C6emal'), '\u01C5emal', 'a letter that is two in one has only its first made a capital');
+  // A forename with a capital anywhere is the accused's own business.
+  for (const meant of ['Anna maria', 'anna Maria', 'ANNA', 'aNNA', 'd\u2019Arcy', 'mcKay', 'Marta']) assert.equal(entered(meant), meant, meant);
+  // One that does not begin with a letter that has a capital of its own is left as typed.
+  for (const none of ['\u00DFeta', '\u2019t hooft', '7 of nine', '-anna', '\u0645\u0631\u064A\u0645', '\u10D0\u10DC\u10D0', '\u5B89\u5A1C', '\u{1F600}anna']) assert.equal(entered(none), none, none);
+  // Sixteen characters stay sixteen, and the game keeps exactly what was entered.
+  assert.equal(entered('wilhelmine luise'), 'Wilhelmine luise');
+  for (const typed of ['anna maria', 'wilhelmine luise auguste', '\u00E9lodie', '\u00DFeta', '7 of nine', 'anna Maria', 'x']) {
+    const kept = forenameEntered(engine, typed);
+    assert.equal(engine.tidy({ forename: kept }).forename, kept, typed);
+    assert.equal(Array.from(kept).length, Array.from(forenameKept(engine, typed)).length, 'no longer and no shorter than what was typed');
+  }
+  assert.equal(forenameEntered(engine, ''), '');
+  assert.equal(forenameEntered(engine, '{}'), '');
+  assert.equal(forenameEntered(engine, 7 as never), '');
+  // The field keeps what was typed; only what is entered has the capital.
+  assert.equal(forenameKept(engine, 'anna maria'), 'anna maria');
+  // The game begins with that same name.
+  const build = firstBuild(real);
+  assert.ok(build);
+  const now = particularsOf(engine, { forename: 'anna maria', letter: 'x', address: 'fraulein', pronouns: 'she' });
+  assert.ok(now);
+  const game = createEngine(real);
+  const events = game.start({ build, seed: 1, before: [], who: game.tidy({ ...now, appearance: { face: '3', drawing: null, look: {} } }) });
+  assert.equal(game.state.who.forename, 'Anna maria');
+  const first = events.find((event) => event.t === 'line');
+  assert.match(first?.t === 'line' ? first.text : '', /^Somebody must have slandered Anna maria X\./);
 });
 
 test('validation: an empty forename and a missing letter are refused in words, in the order of the form; the rest is taken', () => {
@@ -480,8 +591,12 @@ test('remembering: a doctored record is tidied, and what cannot be used in it is
     assert.deepEqual(made.disposition, office.disposition, JSON.stringify(disposition));
   }
   // Scores for groups the script has not are left out, and the rest stands if the rules allow it.
+  // (This used to expect `signature: null` back. That was the fault, not the rule: the form says "One voice
+  // is singled out", and a record without one opened a game with none. It now comes back with one the form
+  // allows; the test after this one says which.)
   const extra = recalled(engine, { who: MARTA.who, disposition: { scores: { bank: 2, lodging: 3, attic: 2, cellar: 40 }, signature: null } }, office);
-  assert.deepEqual(extra?.disposition, { scores: { bank: 2, lodging: 3, attic: 2 }, signature: null });
+  assert.deepEqual(extra?.disposition?.scores, { bank: 2, lodging: 3, attic: 2 });
+  assert.notEqual(extra?.disposition?.signature, null);
   // Whatever comes back can be played.
   const build = firstBuild(real);
   assert.ok(build);
@@ -505,16 +620,281 @@ test('remembering: an old record, from before there was an appearance or a dispo
   assert.deepEqual(there, { who: MARTA.who, disposition: null });
 });
 
+test('remembering: a record with no voice singled out comes back with one the form\u2019s own rule allows', () => {
+  const engine = createEngine(real);
+  const office = enterSomebody(engine, wardrobe, 1);
+  const build = firstBuild(real);
+  assert.ok(build);
+  assert.equal(asksForSignature(real), true);
+  const withNone = (scores: Record<string, number>, signature?: null): Made | null => recalled(engine, { who: MARTA.who, disposition: signature === null ? { scores, signature } : { scores } }, office);
+  // The first voice that can be taught of the group with the most points; among equals, the script's order.
+  assert.deepEqual(withNone({ bank: 2, lodging: 3, attic: 2 }, null)?.disposition, { scores: { bank: 2, lodging: 3, attic: 2 }, signature: 'nightshirt' });
+  assert.deepEqual(withNone({ bank: 2, lodging: 3, attic: 2 })?.disposition, { scores: { bank: 2, lodging: 3, attic: 2 }, signature: 'nightshirt' }, 'a signature left out is none');
+  assert.deepEqual(withNone({ bank: 4, lodging: 2, attic: 1 }, null)?.disposition?.signature, 'procurist');
+  assert.deepEqual(withNone({ bank: 1, lodging: 2, attic: 4 }, null)?.disposition?.signature, 'stair');
+  assert.deepEqual(withNone({ bank: 3, lodging: 3, attic: 1 }, null)?.disposition?.signature, 'procurist');
+  // Always a voice that can be taught, always within the rules, and the same every time.
+  for (let bank = 1; bank <= 4; bank++) {
+    for (let lodging = 1; lodging <= 4; lodging++) {
+      const attic = 7 - bank - lodging;
+      if (attic < 1 || attic > 4) continue;
+      const made = withNone({ bank, lodging, attic }, null);
+      assert.ok(made?.disposition, `${bank}/${lodging}/${attic}`);
+      const signature = made.disposition.signature;
+      assert.ok(signature !== null && real.voices[signature]?.locked === false, `${bank}/${lodging}/${attic}: ${String(signature)}`);
+      assert.deepEqual(engine.draft(build, made.disposition).problems, []);
+      assert.deepEqual(withNone({ bank, lodging, attic }, null), made);
+    }
+  }
+  // A voice that was singled out is left alone.
+  assert.deepEqual(singledOut(engine, build, { scores: { bank: 2, lodging: 3, attic: 2 }, signature: 'window' }), { scores: { bank: 2, lodging: 3, attic: 2 }, signature: 'window' });
+  // Where no voice can be taught there is none to single out, and the form does not ask for one.
+  const locked = createEngine(
+    makeStory({
+      voices: { ledger: { group: 'bank', locked: true }, manners: { group: 'lodging', locked: true } },
+      builds: { clerk: { ledger: 1, manners: 1 } },
+      creation: { points: 4, lowest: 1, highest: 3, reach: 2, signature: 1 },
+      nodes: { 'a.begin': [exit()] },
+    }),
+  );
+  assert.equal(asksForSignature(locked.story), false);
+  assert.deepEqual(singledOut(locked, 'clerk', { scores: { bank: 2, lodging: 2 }, signature: null }), { scores: { bank: 2, lodging: 2 }, signature: null });
+  assert.equal(asksForSignature(makeStory({ nodes: { 'a.begin': [exit()] } })), false, 'nor in a story without rules for making a character');
+});
+
+// ================================================================ the form half filled in
+
+const DRAFT: FormDraft = {
+  typed: { forename: 'Marta', letter: 'M', address: 'fraulein', pronouns: 'she' },
+  appearance: { face: '7', drawing: null, look: { hair: 'bun', dress: 'blouse' } },
+  disposition: { scores: { bank: 2, lodging: 3, attic: 2 }, signature: 'nightshirt' },
+  leaf: 2,
+  byHand: true,
+};
+
+function drafted(engine: Engine, record: unknown, office: Made): FormDraft | null {
+  return recallDraft(memory({ [DRAFT_SLOT]: typeof record === 'string' ? record : JSON.stringify(record) }), engine, office);
+}
+
+test('a draft of the form comes back as it was left, finished or not, and is gone once it is forgotten', () => {
+  const engine = createEngine(real);
+  const office = enterSomebody(engine, wardrobe, 1);
+  const store = memory();
+  assert.equal(recallDraft(store, engine, office), null, 'nothing was left unfinished');
+  keepDraft(store, DRAFT);
+  assert.deepEqual(recallDraft(store, engine, office), DRAFT);
+  assert.deepEqual([...store.slots.keys()], [DRAFT_SLOT], 'it is kept in a slot of its own');
+  assert.equal(DRAFT_SLOT, 'matter-of-k.draft');
+  assert.equal(recall(store, engine, office), null, 'a draft is not somebody remembered');
+  // Unlike a protagonist it need not be complete: no forename yet, no letter, points still to place, nobody singled out.
+  const unfinished: FormDraft = {
+    typed: { forename: '', letter: '', address: 'doktor', pronouns: 'they' },
+    appearance: { face: '12', drawing: 'face_03', look: {} },
+    disposition: { scores: { bank: 1, lodging: 1, attic: 1 }, signature: null },
+    leaf: 0,
+    byHand: false,
+  };
+  keepDraft(store, unfinished);
+  assert.deepEqual(recallDraft(store, engine, office), unfinished);
+  // What was typed in small letters is kept as it was typed: the capital belongs to what is entered, not to the field.
+  keepDraft(store, { ...DRAFT, typed: { ...DRAFT.typed, forename: 'anna maria' } });
+  assert.equal(recallDraft(store, engine, office)?.typed.forename, 'anna maria');
+  forgetDraft(store);
+  assert.equal(store.slots.size, 0);
+  assert.equal(recallDraft(store, engine, office), null);
+  // In a story without rules for making a character there is no disposition to keep.
+  const plain = createEngine(makeStory({ addresses: { herr: ['Herr', 'sir'], fraulein: ['Fr\u00E4ulein', 'Fr\u00E4ulein'] }, nodes: { 'a.begin': [exit()] } }));
+  const there = enterSomebody(plain, wardrobe, 1);
+  keepDraft(store, { ...DRAFT, disposition: null });
+  assert.deepEqual(recallDraft(store, plain, there), { ...DRAFT, disposition: null });
+  // A store that cannot be read has no draft.
+  const broken: SaveStore = { read: () => { throw new Error('no storage'); }, write: () => false, remove: () => undefined };
+  assert.equal(recallDraft(broken, engine, office), null);
+});
+
+test('a draft is read as distrustfully as a record: rubbish is no draft, and a doctored one is tidied, never believed', () => {
+  const engine = createEngine(real);
+  const office = enterSomebody(engine, wardrobe, 1);
+  const rubbish: unknown[] = [
+    '',
+    'not json',
+    '{',
+    'null',
+    '7',
+    '"Marta"',
+    '[]',
+    '{}',
+    '{"typed":null}',
+    '{"typed":"Marta M."}',
+    '{"typed":[]}',
+    { typed: {} },
+    { typed: { forename: 'Marta' } },
+    { typed: { letter: 'M' } },
+    { typed: { forename: 7, letter: 'M' } },
+    { typed: { forename: 'Marta', letter: ['M'] } },
+    { typed: { forename: { toString: 'Marta' }, letter: 'M' } },
+    { who: DRAFT.typed },
+    DRAFT.typed,
+    '{"typed":{"__proto__":{"forename":"Marta","letter":"M"}}}',
+    `{"typed":{"forename":"Marta","letter":"M"},"pad":"${'x'.repeat(30_000)}"}`,
+  ];
+  for (const record of rubbish) assert.equal(drafted(engine, record, office), null, typeof record === 'string' ? record.slice(0, 60) : JSON.stringify(record));
+
+  // What is typed comes back only as the game would keep it; what the script has not, as the form would have arrived.
+  const doctored = drafted(
+    engine,
+    {
+      typed: { forename: '  {Mar}ta\u0000 <img src=x onerror=alert(1)> and more', letter: '<b>von m', address: 'contessa', pronouns: 'it' },
+      appearance: { face: '"><script>alert(1)</script>', drawing: '../../etc', look: { hair: 'bun', Hair: 'x', nested: { a: 1 } } },
+      disposition: { scores: { bank: 40, lodging: -3, attic: 2 }, signature: 'accused' },
+      leaf: 99,
+      byHand: 'yes',
+    },
+    office,
+  );
+  assert.ok(doctored);
+  assert.equal(doctored.typed.forename, 'Marta <img src=x', 'cut to the room there is, and kept as text: the form writes it as text');
+  assert.equal(doctored.typed.letter, 'B');
+  assert.equal(doctored.typed.address, office.who.address, 'not the script\u2019s own protagonist\u2019s: the one the form would have arrived with');
+  assert.equal(doctored.typed.pronouns, office.who.pronouns);
+  assert.deepEqual(doctored.appearance, office.who.appearance, 'a face that is no face');
+  assert.deepEqual(doctored.disposition, office.disposition, 'a disposition outside the rules');
+  assert.equal(doctored.leaf, 0);
+  assert.equal(doctored.byHand, false, 'only what is plainly true');
+  assert.doesNotMatch(doctored.typed.forename + doctored.typed.letter, /[{}\u0000]/);
+  assert.doesNotMatch(JSON.stringify(doctored), /script|onerror=alert\(1\)>|etc/);
+
+  // A forename or a letter of which nothing is left is an empty field, not somebody else's name.
+  const emptied = drafted(engine, { ...DRAFT, typed: { ...DRAFT.typed, forename: '{}\u0000', letter: '123' } }, office);
+  assert.equal(emptied?.typed.forename, '');
+  assert.equal(emptied?.typed.letter, '');
+  assert.notEqual(emptied?.typed.forename, real.protagonist.forename);
+
+  // An appearance that can be used is kept, without what the engine would not keep of it.
+  const kept = drafted(engine, { ...DRAFT, appearance: { face: '12', drawing: 'face_03', look: { hair: 'plait', 'bad key': 'x', dress: 'BLOUSE' } } }, office);
+  assert.deepEqual(kept?.appearance, { face: '12', drawing: 'face_03', look: { hair: 'plait' } });
+  for (const appearance of [null, 7, 'a face', [], { look: {} }, { face: 7 }, { face: 'NOT A FACE' }]) {
+    assert.deepEqual(drafted(engine, { ...DRAFT, appearance }, office)?.appearance, office.who.appearance, JSON.stringify(appearance));
+  }
+
+  // The points need not all be placed, but each group's must be a whole number the rules allow, and the voice one that can be singled out.
+  const stand: unknown[] = [
+    { scores: { bank: 1, lodging: 1, attic: 1 }, signature: null },
+    { scores: { bank: 4, lodging: 4, attic: 4 }, signature: 'ledger' },
+    { scores: { bank: 2, lodging: 3, attic: 2 } },
+    { scores: { bank: 2, lodging: 3, attic: 2, cellar: 40 }, signature: 'window' },
+  ];
+  for (const disposition of stand) {
+    const given = disposition as { scores: Record<string, number>; signature?: string | null };
+    assert.deepEqual(
+      drafted(engine, { ...DRAFT, disposition }, office)?.disposition,
+      { scores: { bank: given.scores['bank'], lodging: given.scores['lodging'], attic: given.scores['attic'] }, signature: given.signature ?? null },
+      JSON.stringify(disposition),
+    );
+  }
+  const bad: unknown[] = [
+    { scores: { bank: 5, lodging: 1, attic: 1 }, signature: null },
+    { scores: { bank: 0, lodging: 3, attic: 2 }, signature: null },
+    { scores: { bank: 2, lodging: 3, attic: 2 }, signature: 'accused' },
+    { scores: { bank: 2, lodging: 3, attic: 2 }, signature: 'nobody' },
+    { scores: { bank: 2, lodging: 3, attic: 2 }, signature: '__proto__' },
+    { scores: { bank: 2, lodging: 3, attic: 2 }, signature: 7 },
+    { scores: { bank: 2.5, lodging: 2.5, attic: 2 }, signature: 'ledger' },
+    { scores: { bank: '2', lodging: 3, attic: 2 }, signature: 'ledger' },
+    { scores: { bank: 2, lodging: 3 }, signature: 'ledger' },
+    { scores: [2, 3, 2], signature: 'ledger' },
+    { scores: null },
+    { signature: 'ledger' },
+    'the official',
+    null,
+    7,
+    [],
+  ];
+  for (const disposition of bad) assert.deepEqual(drafted(engine, { ...DRAFT, disposition }, office)?.disposition, office.disposition, JSON.stringify(disposition));
+
+  // The leaf it was left on: one of the three, or the first.
+  for (const [leaf, at] of [[0, 0], [1, 1], [2, 2], [3, 0], [-1, 0], [1.5, 0], ['2', 0], [null, 0], [Number.MAX_SAFE_INTEGER, 0]] as const) {
+    assert.equal(drafted(engine, { ...DRAFT, leaf }, office)?.leaf, at, JSON.stringify(leaf));
+  }
+  for (const byHand of [1, 'true', {}, null, undefined, false]) assert.equal(drafted(engine, { ...DRAFT, byHand }, office)?.byHand, false, JSON.stringify(byHand));
+  assert.equal(drafted(engine, { ...DRAFT, byHand: true }, office)?.byHand, true);
+  // A draft with more in it than this version knows is read for what it knows.
+  assert.deepEqual(drafted(engine, { format: 99, ...DRAFT, typed: { ...DRAFT.typed, title: 'Prokurist' }, notes: ['x'] }, office), DRAFT);
+});
+
 // ================================================================ the store
 
-test('actual acquittal forgets the protagonist too', () => {
+test('actual acquittal forgets the protagonist too, and the form half filled in', () => {
   const store = memory({ [SAVE_SLOT]: 'a', [SETTINGS_SLOT]: 'b', [ARCHIVE_SLOT]: 'c', other: 'kept' });
   remember(store, MARTA);
+  keepDraft(store, DRAFT);
   assert.ok(store.slots.has(ACCUSED_SLOT));
+  assert.ok(store.slots.has(DRAFT_SLOT));
   assert.equal(ACCUSED_SLOT, 'matter-of-k.accused');
   destroyEverything(store);
   assert.deepEqual([...store.slots.keys()], ['other']);
   assert.equal(recall(store, createEngine(real), enterSomebody(createEngine(real), wardrobe, 1)), null);
+  assert.equal(recallDraft(store, createEngine(real), enterSomebody(createEngine(real), wardrobe, 1)), null);
+});
+
+test('the draft of the form is kept for the visit only: in the tab\u2019s own storage, never with what is kept between visits', () => {
+  /** A storage of the browser's kind, in memory. */
+  const fake = (): Storage & { readonly kept: Map<string, string> } => {
+    const kept = new Map<string, string>();
+    return {
+      kept,
+      get length() {
+        return kept.size;
+      },
+      clear: () => kept.clear(),
+      getItem: (key: string) => kept.get(key) ?? null,
+      key: (n: number) => [...kept.keys()][n] ?? null,
+      removeItem: (key: string) => void kept.delete(key),
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    };
+  };
+  const world = globalThis as { window?: unknown };
+  const before = world.window;
+  try {
+    const forGood = fake();
+    const forTheVisit = fake();
+    world.window = { localStorage: forGood, sessionStorage: forTheVisit };
+    const store = createSaveStore();
+    keepDraft(store, DRAFT);
+    remember(store, MARTA);
+    store.write(SAVE_SLOT, 'a game');
+    assert.deepEqual([...forTheVisit.kept.keys()], [DRAFT_SLOT], 'the draft, and nothing else, is in the tab\u2019s storage');
+    assert.deepEqual([...forGood.kept.keys()].sort(), [ACCUSED_SLOT, SAVE_SLOT].sort(), 'and it is not in the storage that outlives the tab');
+    const engine = createEngine(real);
+    const office = enterSomebody(engine, wardrobe, 1);
+    // Another store on the same page (the page loaded again in the same tab) reads it back.
+    assert.deepEqual(recallDraft(createSaveStore(), engine, office), DRAFT);
+    // A new tab has a storage of its own for the visit: no draft there, though what is kept between visits is.
+    world.window = { localStorage: forGood, sessionStorage: fake() };
+    assert.equal(recallDraft(createSaveStore(), engine, office), null);
+    assert.deepEqual(recall(createSaveStore(), engine, office), MARTA);
+    // Acquittal destroys it where it is.
+    world.window = { localStorage: forGood, sessionStorage: forTheVisit };
+    destroyEverything(createSaveStore());
+    assert.equal(forTheVisit.kept.size, 0);
+    assert.equal(forGood.kept.size, 0);
+    // Where the tab's storage cannot be had, the draft lives as long as the page, and still never touches the other storage.
+    world.window = {
+      localStorage: forGood,
+      get sessionStorage(): Storage {
+        throw new Error('no storage');
+      },
+    };
+    const inMemory = createSaveStore();
+    keepDraft(inMemory, DRAFT);
+    assert.deepEqual(recallDraft(inMemory, engine, office), DRAFT);
+    assert.equal(forGood.kept.size, 0);
+    forgetDraft(inMemory);
+    assert.equal(recallDraft(inMemory, engine, office), null);
+  } finally {
+    if (before === undefined) delete world.window;
+    else world.window = before;
+  }
 });
 
 test('the archive records whose file a closed file was, and reads the name as it reads the rest: distrustfully', () => {

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { BrowserContextOptions, Page } from 'playwright';
-import { DESKTOP, DOOR_KEYS, PHONE, PHONE_390, begin, beginThroughForm, botPlay, clippedText, controlProblems, doctorAndResume, fastPace, fitsSideways, game, openGame, readOn, startHarness, type Harness } from './helpers.ts';
+import { DESKTOP, DOOR_KEYS, PHONE, PHONE_390, begin, beginThroughForm, botPlay, clippedText, controlBoxes, controlProblems, doctorAndResume, fastPace, fitsSideways, game, openGame, readOn, startHarness, type Harness } from './helpers.ts';
 
 let harness: Harness;
 before(async () => {
@@ -16,6 +16,111 @@ before(async () => {
 });
 after(async () => {
   await harness.close();
+});
+
+// The rule the tests below measure every screen by, tried on pages made for
+// the purpose: it must find two controls that share a place, and it must not
+// take a control that has scrolled out of sight for one that is in the way.
+test('the measure itself: controls that can be seen and pressed in one place are found; one scrolled under a bar is not in the way', async () => {
+  const context = await harness.browser.newContext({ viewport: { width: 360, height: 400 } });
+  const page = await context.newPage();
+  const show = (body: string): Promise<void> => page.setContent(`<!doctype html><html><head><style>
+    body { margin: 0; font: 14px sans-serif; }
+    button { position: absolute; width: 60px; height: 60px; padding: 0; border: 1px solid #000; background: #ddd; }
+    .bar { height: 60px; background: #eee; position: relative; }
+    .scroller { position: relative; height: 240px; overflow-y: auto; }
+    .tall { position: relative; height: 900px; }
+    .head { position: sticky; top: 0; z-index: 2; height: 60px; }
+    .paper { background: #eee; }
+  </style></head><body>${body}</body></html>`);
+  /** The boxes of two controls as the page has them, whole: whether those lie on each other, seen or not. */
+  const wholeBoxesMeet = (a: string, b: string): Promise<boolean> =>
+    page.evaluate(
+      ([first, second]) => {
+        const ra = (document.getElementById(first as string) as HTMLElement).getBoundingClientRect();
+        const rb = (document.getElementById(second as string) as HTMLElement).getBoundingClientRect();
+        return Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left) > 1.5 && Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top) > 1.5;
+      },
+      [a, b],
+    );
+
+  // Two buttons that share a corner, and a third that stands clear.
+  await show('<button id="a" style="left: 20px; top: 20px">One</button><button id="b" style="left: 60px; top: 60px">Two</button><button id="c" style="left: 200px; top: 20px">Three</button>');
+  assert.deepEqual(await controlProblems(page, 44), ['button. "One" overlaps button. "Two"'], 'two buttons on each other are reported, once, and the third is left alone');
+  // Buttons that only touch are not on each other.
+  await show('<button id="a" style="left: 20px; top: 20px">One</button><button id="b" style="left: 80px; top: 20px">Two</button>');
+  assert.deepEqual(await controlProblems(page, 44), []);
+
+  // A bar with a button, and under it a page that scrolls: a button of the page that has gone half under the bar.
+  const underBar = '<div class="bar"><button id="top" style="left: 20px; top: 0">Bar</button></div><div class="scroller"><div class="tall"><button id="low" style="left: 20px; top: 100px">Page</button></div></div>';
+  await show(underBar);
+  assert.deepEqual(await controlProblems(page, 44), [], 'before the page is scrolled nothing is in the way');
+  await page.locator('.scroller').evaluate((node) => (node.scrollTop = 130));
+  assert.equal(await wholeBoxesMeet('top', 'low'), true, 'scrolled, the two whole boxes lie on each other (which is all the measure used to look at)');
+  assert.deepEqual(await controlProblems(page, 44), [], 'but the part of the page button that can be seen is clear of the bar');
+  const scrolled = await controlBoxes(page);
+  assert.deepEqual(
+    scrolled.map((box) => [box.name, box.y, box.h, box.fullH]),
+    [
+      ['button. "Bar"', 0, 60, 60],
+      ['button. "Page" (part)', 60, 30, 60],
+    ],
+    'the part that can be seen is what the scrolling page shows of it; its size is still its whole size',
+  );
+  // Half out of sight it is no smaller a thing to press: only a control that is small is reported as small.
+  assert.deepEqual(await controlProblems(page, 61), ['button. "Bar" is 60 by 60', 'button. "Page" (part) is 60 by 60']);
+  // Scrolled wholly out, it is not on the screen at all.
+  await page.locator('.scroller').evaluate((node) => (node.scrollTop = 200));
+  assert.deepEqual((await controlBoxes(page)).map((box) => box.name), ['button. "Bar"']);
+
+  // A head that stays at the top of its own scrolling page, as the head of Settings does, with a button in it.
+  const stickyHead = (ground: string): string =>
+    `<div class="scroller"><div class="tall"><div class="head ${ground}"><button id="done" style="left: 20px; top: 0">Done</button></div><button id="option" style="left: 20px; top: 200px">Option</button></div></div>`;
+  await show(stickyHead('paper'));
+  await page.locator('.scroller').evaluate((node) => (node.scrollTop = 170));
+  assert.equal(await wholeBoxesMeet('done', 'option'), true);
+  assert.deepEqual(await controlProblems(page, 44), [], 'a button under a head of paper is hidden by the paper, not by the button in the head');
+  // The same head with no ground of its own hides nothing: both buttons are then to be seen in one place, and that is reported.
+  await show(stickyHead(''));
+  await page.locator('.scroller').evaluate((node) => (node.scrollTop = 170));
+  assert.deepEqual(await controlProblems(page, 44), ['button. "Done" overlaps button. "Option"'], 'a bar that can be seen through is no excuse');
+
+  // A sheet of paper laid over a button hides it; a button on that sheet is not on the one beneath. Without the sheet it is.
+  const laidOver = (ground: string): string =>
+    `<button id="under" style="left: 40px; top: 40px">Under</button><div class="${ground}" style="position: absolute; left: 0; top: 0; width: 300px; height: 300px"><button id="over" style="left: 60px; top: 60px">Over</button></div>`;
+  await show(laidOver('paper'));
+  assert.deepEqual(await controlProblems(page, 44), []);
+  await show(laidOver(''));
+  assert.deepEqual(await controlProblems(page, 44), ['button. "Under" overlaps button. "Over"']);
+
+  // A screen that has just come under a press takes none for a moment, and what takes no press the browser does not
+  // find at any point: asked then, it would have nothing in the way anywhere. The measure waits for the screen.
+  const takesNoPress = (body: string): string => `<div id="screen" style="pointer-events: none">${body}</div>`;
+  const takesThemAgain = (): Promise<void> =>
+    page.evaluate(() => {
+      window.setTimeout(() => ((document.getElementById('screen') as HTMLElement).style.pointerEvents = ''), 300);
+    });
+  await show(takesNoPress(stickyHead('')));
+  await page.locator('.scroller').evaluate((node) => (node.scrollTop = 170));
+  await takesThemAgain();
+  assert.deepEqual(await controlProblems(page, 44), ['button. "Done" overlaps button. "Option"'], 'two controls on each other are found on a screen that was taking no press when it was measured');
+  await show(takesNoPress(stickyHead('paper')));
+  await page.locator('.scroller').evaluate((node) => (node.scrollTop = 170));
+  await takesThemAgain();
+  assert.deepEqual(await controlProblems(page, 44), [], 'and once it takes them again the browser is asked as before: the paper hides the option');
+  // A screen that never takes a press again cannot be asked at all. Then the seen parts alone are gone by, and
+  // the option under the paper is reported: that it could not be asked is never taken for nothing being in the way.
+  await show(takesNoPress(stickyHead('paper')));
+  await page.locator('.scroller').evaluate((node) => (node.scrollTop = 170));
+  assert.deepEqual(await controlProblems(page, 44), ['button. "Done" overlaps button. "Option"']);
+  await show(takesNoPress('<button id="a" style="left: 20px; top: 20px">One</button><button id="b" style="left: 60px; top: 60px">Two</button><button id="c" style="left: 200px; top: 20px">Three</button>'));
+  assert.deepEqual(await controlProblems(page, 44), ['button. "One" overlaps button. "Two"']);
+
+  // A control smaller than a thumb is reported with its size.
+  await show('<button id="a" style="left: 20px; top: 20px; width: 30px; height: 40px">Small</button>');
+  assert.deepEqual(await controlProblems(page, 44), ['button. "Small" is 30 by 40']);
+  assert.deepEqual(await controlProblems(page, 24), []);
+  await context.close();
 });
 
 /** Text that is hard to read: under 4.5 to 1 against what it stands on (3 to 1 for large or bold display type is not relied on). */
@@ -246,27 +351,36 @@ test('the wide layout: notes in the margin beside their lines, a sheet of about 
       const l = line?.getBoundingClientRect();
       return { beside: l ? Math.abs(n.top - l.top) < 1.5 : false, left: l ? n.right <= l.left + 0.5 : false, width: n.width, voices: note.querySelectorAll('.e-voice').length, sameRow: line ? note.style.gridRow === line.style.gridRow : false };
     });
-    // The longest line of narration, counted in characters.
+    // The lines of narration as they are printed, each counted in characters: the blank a line is broken at is not
+    // printed and is not counted. A full line is any line of a paragraph but its last.
     let longest = 0;
+    const full: number[] = [];
     for (const p of document.querySelectorAll<HTMLElement>('.sheet .page > .e-narr')) {
       const text = p.firstChild;
       if (!text || text.nodeType !== Node.TEXT_NODE) continue;
       const range = document.createRange();
-      const length = (text.textContent ?? '').length;
+      const whole = text.textContent ?? '';
       let lineTop = -1;
-      let count = 0;
-      for (let i = 0; i < length; i++) {
+      let line = '';
+      const lines: string[] = [];
+      for (let i = 0; i < whole.length; i++) {
         range.setStart(text, i);
         range.setEnd(text, i + 1);
         const r = range.getClientRects()[0];
         if (!r) continue;
         if (Math.abs(r.top - lineTop) > 4) {
+          if (line) lines.push(line);
           lineTop = r.top;
-          count = 0;
+          line = '';
         }
-        count++;
-        longest = Math.max(longest, count);
+        line += whole[i];
       }
+      if (line) lines.push(line);
+      lines.forEach((one, i) => {
+        const printed = one.replace(/\s+$/, '').length;
+        longest = Math.max(longest, printed);
+        if (i < lines.length - 1) full.push(printed);
+      });
     }
     const column = (document.querySelector('.sheet .page > .e-narr') as HTMLElement).getBoundingClientRect();
     return {
@@ -276,6 +390,8 @@ test('the wide layout: notes in the margin beside their lines, a sheet of about 
       order: [picture.top, strap.top, topbar.top],
       notes,
       longest,
+      fullLines: full.length,
+      measure: full.reduce((sum, n) => sum + n, 0) / Math.max(1, full.length),
       column: { left: column.left, width: column.width },
       overlaps: Array.from(document.querySelectorAll<HTMLElement>('.sheet .page > .notes')).filter((note, i, all) => all.slice(i + 1).some((other) => other.getBoundingClientRect().top < note.getBoundingClientRect().bottom - 0.5 && other.getBoundingClientRect().bottom > note.getBoundingClientRect().top + 0.5)).length,
       voicesOutside: document.querySelectorAll('.sheet .page > .e-voice').length,
@@ -299,9 +415,20 @@ test('the wide layout: notes in the margin beside their lines, a sheet of about 
   }
   assert.equal(layout.overlaps, 0, 'no note lies on another');
 
-  // The sheet's measure.
-  assert.ok(layout.longest <= 66, `no line of the sheet is longer than about 62 characters (the longest has ${layout.longest})`);
-  assert.ok(layout.longest >= 50, `and it is not a narrow strip either (${layout.longest})`);
+  // The sheet's measure: how many characters a full line holds, one line with another.
+  //
+  // This used to take the longest line on the page for the measure and ask that it have no more than 66
+  // characters; and it counted the blank a line is broken at, so that a line of 66 was 67. It was never reached
+  // (the test failed above, at the notes) and so was never found wrong. The longest line says what happens to be
+  // written on the page, not how wide the column is: a line of narrow letters holds more than a line of wide ones.
+  // Set in this column, the whole script has full lines of 61.5 characters on the average and of up to 71, and one
+  // in thirty has more than 66. So it is the average that is asked for, within four of 62 either way: the old 66
+  // above, now asked of the right thing, and below, 58 where the longest line had only to reach 50. Of the longest
+  // line it is asked only that it stay inside what a line of print may ever be, 75.
+  assert.ok(layout.fullLines >= 20, `there are full lines enough to take an average of (${layout.fullLines})`);
+  assert.ok(layout.measure <= 66, `a line of the sheet holds about 62 characters, not more (${layout.measure.toFixed(1)} on the average)`);
+  assert.ok(layout.measure >= 58, `and it is not a narrow strip either (${layout.measure.toFixed(1)})`);
+  assert.ok(layout.longest <= 75, `no line is longer than a line of print should be (the longest has ${layout.longest})`);
 
   // The speaker's card is tucked under the black elastic.
   await botPlay(page, 2, 600, `document.querySelector('.strap:not(.empty) .strap-card') !== null`);
@@ -340,6 +467,78 @@ test('the wide layout: notes in the margin beside their lines, a sheet of about 
   await context.close();
 });
 
+// The tests above look at the bar in whatever chapter the game happens to be in, and the first chapters have
+// short names. The eighth has a long one, "Advocate, Manufacturer, Painter", and its line in the bar was cut off:
+// on a phone by a letter, and in the right-hand column of a wide page 920 across by half a word. So every
+// chapter's line is looked at here, at every size of text, at the widths a page is shown at.
+test('the month and the chapter in the bar are never cut off: every chapter, at every size of text, on phones and on wide pages', async () => {
+  const { page, context, errors } = await openGame(harness, PHONE, 'e2e&seed=1', fastPace);
+  await begin(page);
+  await readOn(page);
+  const chapters = await game<string[]>(page, 'Object.keys(g.story.chapters)');
+  assert.ok(chapters.length > 3);
+  const WIDTHS: readonly (readonly [number, number])[] = [
+    [320, 640],
+    [360, 740],
+    [390, 844],
+    [900, 700],
+    [920, 640],
+    [1280, 800],
+  ];
+  const cut: string[] = [];
+  let lines = 0;
+  for (const id of chapters) {
+    // The game as it would be taken up again in that chapter: the bar is then filled in as a resumed game's is.
+    await doctorAndResume(page, `state.chapter = ${JSON.stringify(id)};`);
+    await readOn(page);
+    const name = await game<string>(page, `g.engine.tell(g.story.chapters[${JSON.stringify(id)}].name)`);
+    for (const [width, height] of WIDTHS) {
+      await page.setViewportSize({ width, height });
+      for (const size of [-1, 0, 1, 2]) {
+        const bar = await page.evaluate((text) => {
+          // The size of text as Settings would set it; the page fits its names again whenever it changes width.
+          document.documentElement.dataset['text'] = String(text);
+          window.dispatchEvent(new Event('resize'));
+          const when = document.querySelector('.topbar .bar-when') as HTMLElement;
+          const box = when.getBoundingClientRect();
+          const bar = (document.querySelector('.topbar') as HTMLElement).getBoundingClientRect();
+          const button = (document.querySelector('.topbar .bar-settings') as HTMLElement).getBoundingClientRect();
+          // The words themselves, measured: they must lie inside the line's box, and the box inside the bar and clear of the button.
+          const range = document.createRange();
+          range.selectNodeContents(when);
+          const words = range.getBoundingClientRect();
+          return {
+            text: when.textContent ?? '',
+            has: when.clientWidth,
+            needs: when.scrollWidth,
+            wordsInside: words.left >= box.left - 0.5 && words.right <= box.right + 0.5,
+            insideBar: box.left >= bar.left - 0.5 && box.right <= bar.right + 0.5,
+            clearOfButton: box.right <= button.left + 0.5 || box.left >= button.right - 0.5 || box.bottom <= button.top + 0.5 || box.top >= button.bottom - 0.5,
+            type: parseFloat(getComputedStyle(when).fontSize),
+            rows: Math.round(box.height / parseFloat(getComputedStyle(when).lineHeight)),
+          };
+        }, size);
+        lines++;
+        const where = `"${bar.text}" at ${width} wide, text ${size}`;
+        assert.ok(bar.text.endsWith(name) && /^Month \d+ of twelve · /.test(bar.text), `${where}: the bar says the month and the chapter`);
+        if (bar.needs > bar.has + 1 || !bar.wordsInside) cut.push(`${where}: needs ${bar.needs}, has ${bar.has}`);
+        if (!bar.insideBar || !bar.clearOfButton) cut.push(`${where}: the line is not inside the bar, or lies on the Settings button`);
+        // On a phone it is one line, in type made smaller to fit but still to be read (fitText goes no lower than six
+        // tenths of 10.5 pixels). In the column of a wide page it keeps its size and takes more lines instead: three
+        // at the most as the text usually is, four at the largest in the narrowest column.
+        if (bar.type < 6.3) cut.push(`${where}: set in type of ${bar.type} pixels`);
+        const most = width < 900 ? 1 : size <= 0 ? 3 : 4;
+        if (bar.rows > most) cut.push(`${where}: takes ${bar.rows} lines`);
+      }
+    }
+    await page.setViewportSize(PHONE.viewport as { width: number; height: number });
+  }
+  assert.equal(lines, chapters.length * WIDTHS.length * 4);
+  assert.deepEqual(cut, [], 'no chapter’s line in the bar is cut off');
+  assert.deepEqual(errors, [], 'no console errors');
+  await context.close();
+});
+
 test('what a screen reader is given: the sheet as a log read in order, pictures with their descriptions, names for everything pressed', async () => {
   const { page, context, errors } = await openGame(harness, PHONE, 'e2e&seed=5');
   await begin(page);
@@ -352,12 +551,25 @@ test('what a screen reader is given: the sheet as a log read in order, pictures 
     const added: string[] = [];
     (window as unknown as { added: string[] }).added = added;
     const pageNode = document.querySelector('.sheet .page') as HTMLElement;
+    // The last thing the page was given, as the records tell it: a line, or the box of margin notes that goes with one.
+    let last: Node | null = pageNode.lastElementChild;
     new MutationObserver((records) => {
+      // The records are handed over after the event, and many clicks' worth at once: by then a line that was added
+      // last has others after it. So where a line stood when it arrived is read from its record (nothing came after
+      // it: nextSibling was null), and not from the page as it is by now, which is what this used to look at and
+      // why it took every line but the newest for one put in the middle.
       for (const record of records) {
         for (const node of record.addedNodes) {
-          if (!(node instanceof HTMLElement) || !node.classList.contains('e')) continue;
-          // Added last, never put in above something already read.
-          added.push(node.nextElementSibling === null || node.parentElement !== pageNode ? 'end' : 'middle');
+          if (!(node instanceof HTMLElement)) continue;
+          const atEnd = record.nextSibling === null;
+          if (record.target === pageNode) {
+            // Added last, never put in above something already read (a box for notes is not a line, but it too must come last).
+            if (node.classList.contains('e') || !atEnd) added.push(atEnd ? 'end' : 'middle');
+            if (atEnd) last = node;
+          } else if (node.classList.contains('e')) {
+            // A voice's note goes into the box of the line it follows: the last thing on the page, and the note last in it.
+            added.push(atEnd && record.target === last ? 'end' : 'middle');
+          }
         }
       }
     }).observe(pageNode, { childList: true, subtree: true });
@@ -398,7 +610,9 @@ test('what a screen reader is given: the sheet as a log read in order, pictures 
 
   // The page has one main landmark and a language.
   assert.equal(await page.locator('main').count(), 1);
-  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  // English, and, as index.html has said since the first build, British English (the game's spelling throughout).
+  // This used to ask for "en" exactly, and was never reached to be found wrong: the test failed before it, above.
+  assert.match(await page.evaluate(() => document.documentElement.lang), /^en(-GB)?$/, 'the page says it is in English');
 
   // The meters and the file are told in words.
   assert.match((await page.locator('.topbar .meter').first().getAttribute('aria-label')) ?? '', /^[A-Z][a-z]+: \d+ of \d+$/);

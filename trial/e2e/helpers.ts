@@ -417,12 +417,82 @@ export async function botPlay(page: Page, seed: number, most: number, until = 'f
 
 // ---------------------------------------------------------------- measuring the page
 
-/** Controls that can be pressed and can be seen, with where they are. */
-export function controlBoxes(page: Page): Promise<{ name: string; x: number; y: number; w: number; h: number }[]> {
-  return page.evaluate(() => {
-    const out: { name: string; x: number; y: number; w: number; h: number }[] = [];
+/** What the measure takes for a control: the things on a page that are pressed. */
+const CONTROLS = 'button, label.set-option, input[type="range"], textarea';
+/** How long the measure waits for a screen that takes no press to take one again, in milliseconds (the app lets a screen settle for 400). */
+const SETTLED_WITHIN_MS = 1500;
+
+/** A control that can be pressed and of which something can be seen. */
+export interface ControlBox {
+  /** What it is, for a message: its tag, its first class and the start of its name; "(part)" when only part of it shows. */
+  readonly name: string;
+  /**
+   * The part of it that can be seen: what is left of its box inside the
+   * window and inside every scrolling box it is in. What has scrolled out
+   * under the bar above the page or the tabs below it is not on the screen.
+   */
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  /** Its whole width and height, seen or not: what a thumb is given once it has been scrolled to. */
+  readonly fullW: number;
+  readonly fullH: number;
+  /** The controls further down the list (by their place in it) that can be seen and pressed in the same place as this one. */
+  readonly on: readonly number[];
+}
+
+/**
+ * Controls that can be pressed and can be seen, with where they are and
+ * which of them lie on each other.
+ *
+ * Two controls lie on each other where the parts of them that can be seen
+ * share more than a pixel and a half each way, and at some point of that
+ * shared ground both are really there to be seen: neither is under a layer
+ * with a ground of its own that belongs to neither (the head of Settings,
+ * which stays at the top of its page while the options scroll away under it,
+ * is paper: an option under it is no more on the screen than one that has
+ * scrolled out of the page). What the browser has at a point, from the top
+ * down, is asked of the browser itself. Two controls painted one over the
+ * other with nothing between them are reported, whichever is on top: that is
+ * the fault this looks for.
+ *
+ * The browser does not find at a point what takes no press there, and a
+ * screen that has just come under a press takes none for a moment (the app
+ * lets it settle). So the measure first waits for every control to take a
+ * press again; and a control that still takes none cannot be asked about, and
+ * is counted as lying on any other whose seen part shares ground with its
+ * own. Not being able to ask must never read as "nothing is in the way".
+ */
+export async function controlBoxes(page: Page): Promise<ControlBox[]> {
+  await page
+    .waitForFunction(
+      (controls) =>
+        !Array.from(document.querySelectorAll<HTMLElement>(controls)).some((node) => {
+          if (node.closest('[inert]') || node.closest('[hidden]') || node.getClientRects().length === 0) return false;
+          const style = getComputedStyle(node);
+          return style.visibility !== 'hidden' && style.pointerEvents === 'none';
+        }),
+      CONTROLS,
+      { timeout: SETTLED_WITHIN_MS },
+    )
+    .catch(() => undefined);
+  return page.evaluate((controls) => {
+    interface Found {
+      node: HTMLElement;
+      name: string;
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+      fullW: number;
+      fullH: number;
+      /** It takes no press: the browser does not find it at any point. */
+      deaf: boolean;
+    }
+    const found: Found[] = [];
     const view = { w: document.documentElement.clientWidth, h: document.documentElement.clientHeight };
-    for (const node of document.querySelectorAll<HTMLElement>('button, label.set-option, input[type="range"], textarea')) {
+    for (const node of document.querySelectorAll<HTMLElement>(controls)) {
       if (node.closest('[inert]') || node.closest('[hidden]')) continue;
       const style = getComputedStyle(node);
       if (style.visibility === 'hidden' || style.display === 'none') continue;
@@ -444,27 +514,75 @@ export function controlBoxes(page: Page): Promise<{ name: string; x: number; y: 
       }
       if (x1 - x0 < 2 || y1 - y0 < 2) continue;
       const whole = x1 - x0 >= r.width - 1 && y1 - y0 >= r.height - 1;
-      out.push({ name: `${node.tagName.toLowerCase()}.${node.className.toString().split(' ')[0] ?? ''} "${(node.getAttribute('aria-label') ?? node.textContent ?? '').trim().slice(0, 30)}"${whole ? '' : ' (part)'}`, x: r.left, y: r.top, w: r.width, h: r.height });
+      found.push({
+        node,
+        name: `${node.tagName.toLowerCase()}.${node.className.toString().split(' ')[0] ?? ''} "${(node.getAttribute('aria-label') ?? node.textContent ?? '').trim().slice(0, 30)}"${whole ? '' : ' (part)'}`,
+        x0,
+        y0,
+        x1,
+        y1,
+        fullW: r.width,
+        fullH: r.height,
+        deaf: style.pointerEvents === 'none',
+      });
     }
-    return out;
-  });
+
+    /** True for a layer that has a ground of its own: what lies under it cannot be seen through it. */
+    const hides = (layer: Element): boolean => {
+      const style = getComputedStyle(layer);
+      const parts = (style.backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+      const alpha = parts.length > 3 ? (parts[3] ?? 1) : parts.length === 3 ? 1 : 0;
+      return alpha >= 0.9 && parseFloat(style.opacity) >= 0.9;
+    };
+    /** True when, at this point, both controls are there to be seen: the browser has both, and nothing foreign with a ground of its own above the lower one. */
+    const bothAt = (a: Found, b: Found, x: number, y: number): boolean => {
+      let metA = false;
+      let metB = false;
+      for (const layer of document.elementsFromPoint(x, y)) {
+        const inA = a.node.contains(layer);
+        const inB = b.node.contains(layer);
+        metA ||= inA;
+        metB ||= inB;
+        if (metA && metB) return true;
+        if (!inA && !inB && hides(layer)) return false;
+      }
+      return false;
+    };
+    const SPREAD = [0.1, 0.3, 0.5, 0.7, 0.9];
+    const on: number[][] = found.map(() => []);
+    for (let i = 0; i < found.length; i++) {
+      for (let k = i + 1; k < found.length; k++) {
+        const a = found[i] as Found;
+        const b = found[k] as Found;
+        const x0 = Math.max(a.x0, b.x0);
+        const y0 = Math.max(a.y0, b.y0);
+        const x1 = Math.min(a.x1, b.x1);
+        const y1 = Math.min(a.y1, b.y1);
+        if (x1 - x0 <= 1.5 || y1 - y0 <= 1.5) continue;
+        // One that takes no press cannot be asked about: the two are then counted by their seen parts alone.
+        if (a.deaf || b.deaf || SPREAD.some((fy) => SPREAD.some((fx) => bothAt(a, b, x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy)))) (on[i] as number[]).push(k);
+      }
+    }
+    return found.map((box, i) => ({ name: box.name, x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0, fullW: box.fullW, fullH: box.fullH, on: on[i] as number[] }));
+  }, CONTROLS);
 }
 
-/** Pairs of controls that lie on top of each other, and controls smaller than `least` either way. */
+/**
+ * Pairs of controls that lie on top of each other, and controls smaller than
+ * `least` either way. A control is measured whole (one half scrolled out of
+ * its page is no smaller for that), and is compared with the others by the
+ * part of it that can be seen (see controlBoxes).
+ */
 export async function controlProblems(page: Page, least: number): Promise<string[]> {
   const boxes = await controlBoxes(page);
   const problems: string[] = [];
   for (const box of boxes) {
-    if (least > 0 && (box.w < least - 0.5 || box.h < least - 0.5)) problems.push(`${box.name} is ${Math.round(box.w)} by ${Math.round(box.h)}`);
+    if (least > 0 && (box.fullW < least - 0.5 || box.fullH < least - 0.5)) problems.push(`${box.name} is ${Math.round(box.fullW)} by ${Math.round(box.fullH)}`);
   }
-  for (let i = 0; i < boxes.length; i++) {
-    for (let k = i + 1; k < boxes.length; k++) {
-      const a = boxes[i];
+  for (const a of boxes) {
+    for (const k of a.on) {
       const b = boxes[k];
-      if (!a || !b) continue;
-      const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-      const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-      if (overlapX > 1.5 && overlapY > 1.5) problems.push(`${a.name} overlaps ${b.name}`);
+      if (b) problems.push(`${a.name} overlaps ${b.name}`);
     }
   }
   return problems;

@@ -4,7 +4,8 @@
    (panel-head, panel-title, set-legend, small-button, typed, who, card).
    Designed at 360 pixels wide first; from 900 pixels the accused's card stands
    in a column of its own at the left. Nothing here moves: there is no
-   animation to switch off. Also here: the one line the Archive gained. */
+   animation to switch off. Also here: the one line the Archive gained, and
+   how the cover's line about the game in progress is broken. */
 
 /* ---------------------------------------------------------------- the screen */
 
@@ -53,7 +54,9 @@
   color: var(--stamp-red);
   font-weight: bold;
 }
-.creation-name { font-size: clamp(12px, calc(var(--text) * 0.86), 16px); white-space: normal; overflow-wrap: anywhere; }
+/* A name is never wrapped: the longest is set in smaller type until it fits on its line (creation.ts), so
+   that the line under it, which says how the accused is addressed, stays above the band. */
+.creation-name { font-size: clamp(12px, calc(var(--text) * 0.86), 16px); }
 .creation-line { color: var(--graphite); font-style: italic; font-size: clamp(13px, calc(var(--text) * 0.9), 17px); }
 
 /* The leaf: ruled paper that scrolls with what is written on it. */
@@ -76,7 +79,9 @@
   overscroll-behavior: contain;
 }
 .creation-leaf { padding-top: var(--rule); overflow-wrap: break-word; }
-.creation-title { margin-bottom: 0; }
+/* The heading of a leaf stands in two rules. Where the leaf is too narrow for it, its second line is one rule
+   under the first, not two, and the two lines are of a length. */
+.creation-title { margin-bottom: 0; padding: calc(var(--rule) / 2) 0; line-height: var(--rule); text-wrap: balance; }
 .creation-title:focus { outline: none; }
 .creation-title:focus-visible { outline: 2px solid var(--deep-violet); outline-offset: 2px; }
 /* The office's own sentences: typed. */
@@ -93,7 +98,13 @@
   background: var(--paper);
 }
 .creation-buttons { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.creation-back { margin-top: 0; margin-bottom: 0; }
+/* "Back to the cover" may need two lines in large type: they are set close, as one label. */
+.creation-back { margin-top: 0; margin-bottom: 0; padding-top: 4px; padding-bottom: 4px; line-height: 1.35; }
+/* A leaf has just turned, and the two buttons say something else: until the turn has been seen they take no
+   press from a finger or a mouse (creation.ts). The same for "Begin again" on the cover, which appears under
+   the press that asked for it (cover.ts). */
+.creation-foot.settling button,
+.cover-begin.settling { pointer-events: none; }
 .creation-next {
   min-height: 44px;
   min-width: 128px;
@@ -110,6 +121,8 @@
 }
 .creation-next:hover { background: var(--blue-black); }
 .creation-refused { margin-bottom: 4px; color: var(--stamp-red); font-family: var(--mono); font-size: 0.86em; }
+/* It is in the page from the start, so that what is written into it is spoken; while it says nothing it takes no room. */
+.creation-refused:empty { margin: 0; }
 
 /* ---------------------------------------------------------------- questions and answers
 
@@ -164,8 +177,9 @@
 
 /* ---------------------------------------------------------------- leaf 1: particulars */
 
-/* The two fields side by side on one line of the form, and under them, right across, what the form says about each. */
-.fields { display: grid; grid-template-columns: minmax(0, 1fr) 5.6em; column-gap: 22px; margin-bottom: var(--rule); }
+/* The two fields side by side on one line of the form, and under them, right across, what the form says about each.
+   The surname has the room its one letter and its label need, and the forename all the rest. */
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) 4.8em; column-gap: 16px; margin-bottom: var(--rule); }
 .field { display: contents; }
 .field-label { grid-row: 1; border-bottom: 0; line-height: var(--rule); }
 .field-input { grid-row: 2; }
@@ -188,6 +202,9 @@
   border-radius: 0;
   font-family: var(--mono);
   font-size: 1.15em;
+  /* Never so large that the longest forename (sixteen characters) is not all in sight on a narrow leaf: what
+     is left of the leaf's width beside the surname, shared among sixteen characters of this type. */
+  font-size: min(1.15em, calc((100cqw - 56px - 4.8em) / 9.8));
 }
 .field-letter { text-align: center; }
 .field-input[aria-invalid="true"] { border-bottom-color: var(--stamp-red); border-bottom-style: double; border-bottom-width: 4px; }
@@ -224,6 +241,12 @@
   box-shadow: 1px 2px 0 rgba(22, 19, 15, 0.22);
 }
 .head-face svg { display: block; width: 100%; height: 100%; }
+/* The office's heads are framed closer on the sheet than on the card. It is by the face that one head is told
+   from the next (the skull, the jaw, the eyes, the nose, the mouth), and on a sheet the hair, the hat and the
+   dress are the same on all sixteen: so the sheet gives its room to the face and lets the shoulders go. The
+   card at the head of the leaf shows the whole of whichever is chosen. The sketchbook's own heads are shown
+   as they were drawn. */
+.heads-office .head-face svg { transform: scale(1.35); transform-origin: 50% 32%; }
 /* The head that is chosen: a heavy frame, the card lifted a little, and the crossed box at its corner. */
 .head-card .answer-box { position: absolute; left: -5px; top: -6px; z-index: 1; display: none; box-shadow: 1px 1px 0 rgba(22, 19, 15, 0.3); }
 .head-card .answer-input:checked + .answer-box { display: block; }
@@ -290,7 +313,10 @@
 .answer-input:checked ~ .disposition-words .disposition-name { font-weight: bold; }
 .answer-input:checked ~ .disposition-words .disposition-about { color: var(--ink); }
 
-/* What is left to place stays in sight while the points are placed further down the leaf. */
+/* What is left to place stays in sight while the points are placed further down the leaf. Whatever the
+   keyboard brings into view on this leaf is brought clear of that line, with room for the ring of its focus:
+   the line is two rules high. */
+.creation[data-leaf="3"] .creation-page { scroll-padding-top: calc(var(--rule) * 2 + 8px); scroll-padding-bottom: 8px; }
 .creation-left {
   position: sticky; top: 0; z-index: 5;
   margin: 0 calc(var(--pad) * -1) var(--rule);
@@ -331,6 +357,10 @@
 .creation-leaf .creation-group-name { flex: 1; min-width: 0; margin: 0; border-bottom: 0; line-height: var(--rule); letter-spacing: 0.1em; }
 .stepper { flex: none; display: flex; align-items: center; gap: 2px; }
 .stepper-button { width: 44px; padding: 0; font-size: 1.1em; letter-spacing: 0; }
+/* At its limit a button stays where it is and keeps the focus, but has the look of one that cannot be pressed,
+   and refuses the press (creation.ts). */
+.stepper-button[aria-disabled="true"] { color: var(--graphite); border-style: dashed; cursor: default; }
+.stepper-button[aria-disabled="true"]:hover { background: transparent; }
 .creation-score { min-width: 1.3em; text-align: center; font-size: 1.5em; font-weight: bold; }
 .creation-group-about { color: var(--graphite); font-size: 0.9em; font-style: italic; }
 .creation-voices { margin: 0; }
@@ -347,6 +377,10 @@
 .voice-words { display: block; min-width: 0; }
 .voice-pick .voice-name { white-space: normal; }
 .voice-numbers { display: block; }
+/* Each sentence about a voice's numbers is kept whole where it can be: in a narrow column the line breaks
+   between two of them, and never leaves the end of one alone on a line. Where a column is too narrow even for
+   one sentence, its two lines are of a length. */
+.voice-number { display: inline-block; max-width: 100%; text-wrap: balance; }
 .voice-pick .voice-about { display: block; }
 .answer-input:checked ~ .voice-words .voice-name,
 .answer-input:checked ~ .voice-words .voice-numbers { font-weight: bold; }
@@ -361,6 +395,14 @@
 /* ---------------------------------------------------------------- the archive: whose file it was */
 
 .frame-whose { font-size: 0.74em; }
+
+/* ---------------------------------------------------------------- the cover: the line under Resume
+
+   Whose file it is, the month, the chapter and the leaves. Each is kept whole where it can be, so that the
+   line breaks between two of them, and its two lines are of a length. */
+
+.cover-button-note { text-wrap: balance; }
+.cover-note-part { display: inline-block; max-width: 100%; }
 
 /* ---------------------------------------------------------------- a wider page */
 
@@ -401,6 +443,8 @@
   .wardrobe-group { border-top: 1px solid var(--graphite); }
   .q-disposition .answers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@media (min-width: 1100px) {
+/* The three groups of voices side by side: from the width at which a third of the leaf still holds the longest
+   sentence about a voice's numbers ("Can be taught to 6.") on one line, in the largest type. */
+@media (min-width: 1140px) {
   .creation-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 26px; align-items: start; }
 }

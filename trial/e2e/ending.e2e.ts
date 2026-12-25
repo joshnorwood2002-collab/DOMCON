@@ -1,8 +1,9 @@
 // A whole game, played by clicking at random under a fixed seed until it
 // ends: the ending's name under the last picture, the Reading typed leaf by
 // leaf (and skippable), the three accounts, Close the file; then the Archive,
-// with the ending in its frame, the sixth frame empty, and one legend for
-// each game completed.
+// with the ending in its frame, the last frame (actual acquittal) empty, and
+// one legend for each game completed. The script has six endings, so the
+// Archive has seven frames.
 
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -19,11 +20,12 @@ after(async () => {
 
 test('a game played at random to its ending: the last picture, the Reading leaf by leaf, the accounts, Close the file, the Archive and its legend', async () => {
   const { page, context, errors, externalRequests } = await openGame(harness, PHONE, 'e2e&seed=11', fastPace);
-  // Before any game: five empty frames and a sixth, and no legend.
+  // Before any game: an empty frame for each of the six endings and one more, and no legend.
   await page.getByRole('button', { name: 'Archive' }).click();
   const endings = await game<{ id: string; name: string; about: string }[]>(page, 'Object.values(g.story.endings)');
-  assert.equal(endings.length, 5);
-  assert.equal(await page.locator('.archive .frame').count(), 6);
+  assert.equal(endings.length, 6);
+  assert.deepEqual(endings.map((e) => e.id), ['like_a_dog', 'not_fetched', 'advocates_client', 'apparent_acquittal', 'protraction', 'taken_on']);
+  assert.equal(await page.locator('.archive .frame').count(), endings.length + 1);
   assert.equal(await page.locator('.archive .frame.reached').count(), 0);
   assert.equal(await page.locator('.archive .legend').count(), 0);
   assert.equal(await page.locator('.archive .acquittal-none').innerText(), 'It is known only from legends. None has been told yet.');
@@ -37,6 +39,8 @@ test('a game played at random to its ending: the last picture, the Reading leaf 
   const ending = endings.find((e) => e.id === played.ending) as { id: string; name: string; about: string };
   const leaves = await game<{ text: string }[]>(page, 'g.state().file');
   assert.ok(leaves.length > 0);
+  // The caption as the Archive is to keep it: printed for the accused of this game.
+  const told = await game<string>(page, `g.engine.tell(${JSON.stringify(ending.about)}, g.state().who)`);
 
   // The ending is named under the last picture, which is open, and nothing else can be done.
   assert.equal(await page.locator('.sheet .ending-name').innerText(), ending.name);
@@ -84,21 +88,22 @@ test('a game played at random to its ending: the last picture, the Reading leaf 
   await page.getByRole('button', { name: 'Begin', exact: true }).waitFor();
   assert.equal(await page.getByRole('button', { name: /^Resume/ }).count(), 0, 'there is nothing left to resume');
 
-  // The Archive: the ending in its frame, the sixth frame empty, and one legend.
+  // The Archive: the ending in its frame, the last frame empty, and one legend.
   await page.getByRole('button', { name: 'Archive' }).click();
-  assert.equal(await page.locator('.archive .frame').count(), 6);
+  assert.equal(await page.locator('.archive .frame').count(), endings.length + 1);
   const reached = page.locator('.archive .frame.reached');
   assert.equal(await reached.count(), 1);
   assert.equal(await reached.locator('.frame-name').innerText(), ending.name);
-  assert.equal(await reached.locator('.frame-about').innerText(), ending.about);
+  assert.equal(await reached.locator('.frame-about').innerText(), told, 'the caption as it was printed for the accused of that game');
+  assert.doesNotMatch(told, /[{}]/);
   const today = new Date();
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   assert.match(await reached.locator('.frame-when').first().innerText(), new RegExp(`^\\d{1,2} (${months[today.getUTCMonth()]}|${months[(today.getUTCMonth() + 11) % 12]}|${months[(today.getUTCMonth() + 1) % 12]}) \\d{4}\\. ${leaves.length} lea(f|ves)\\.$`), 'the date, and the leaves');
   // The frame stands where the script lists the ending.
   assert.equal(await page.locator('.archive .frame').nth(endings.indexOf(ending)).locator('.frame-name').innerText(), ending.name);
-  const sixth = page.locator('.archive .frame').nth(5);
-  assert.equal((await sixth.locator('.frame-plate').innerText()).toUpperCase(), 'ACTUAL ACQUITTAL');
-  assert.equal(await sixth.locator('.frame-mat').evaluate((node) => (node as HTMLElement).innerText.trim()), 'This frame is empty.', 'the sixth frame has nothing in it but those words for a screen reader');
+  const last = page.locator('.archive .frame').nth(endings.length);
+  assert.equal((await last.locator('.frame-plate').innerText()).toUpperCase(), 'ACTUAL ACQUITTAL');
+  assert.equal(await last.locator('.frame-mat').evaluate((node) => (node as HTMLElement).innerText.trim()), 'This frame is empty.', 'the last frame has nothing in it but those words for a screen reader');
   assert.deepEqual(await page.locator('.archive .legend').allInnerTexts(), [LEGENDS[0]], 'one game completed, one legend');
   assert.ok(await fitsSideways(page));
   await page.getByRole('button', { name: 'Back' }).click();
@@ -131,9 +136,9 @@ test('the legends accumulate, one for each game completed, in their order, and t
     );
     await page.getByRole('button', { name: 'Archive' }).click();
     assert.deepEqual(await page.locator('.archive .legend').allInnerTexts(), LEGENDS.slice(0, Math.min(6, completed)), `${completed} completed`);
-    assert.equal(await page.locator('.archive .frame').count(), 6);
+    assert.equal(await page.locator('.archive .frame').count(), ids.length + 1);
     assert.equal(await page.locator('.archive .frame.reached').count(), Math.min(2, completed), 'an ending reached twice still has one frame');
-    assert.equal(await page.locator('.archive .frame.acquittal-frame.empty').count(), 1, 'the sixth frame is always empty');
+    assert.equal(await page.locator('.archive .frame.acquittal-frame.empty').count(), 1, 'the frame of actual acquittal is always empty');
     if (completed >= 3) assert.match(await page.locator('.archive .frame.reached').first().innerText(), /Reached (two|three|four|five) times\./);
     assert.ok(await fitsSideways(page));
     await page.getByRole('button', { name: 'Back' }).click();
@@ -142,7 +147,7 @@ test('the legends accumulate, one for each game completed, in their order, and t
   await page.evaluate(() => window.localStorage.setItem('matter-of-k.archive', '[{"id":"<b>no</b>","date":3,"leaves":"x"}, 7, {"id":"no_such_ending","date":"never","leaves":-4}]'));
   await page.getByRole('button', { name: 'Archive' }).click();
   assert.equal(await page.locator('.archive .frame.reached').count(), 0);
-  assert.equal(await page.locator('.archive .frame').count(), 6);
+  assert.equal(await page.locator('.archive .frame').count(), ids.length + 1);
   assert.deepEqual(errors, []);
   await context.close();
 });

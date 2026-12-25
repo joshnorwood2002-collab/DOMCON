@@ -152,6 +152,15 @@ test('every drawn plate is in the catalogue and has exactly its anchors, inside 
   for (const id of ['cover', 'bedroom', 'offices']) assert.ok(seen.has(id), `${id} is drawn`);
 });
 
+test('every plate of the catalogue is drawn: none is left as its description on a ruled page', () => {
+  const drawn = new Set(PLATES.map((p) => p.id));
+  assert.deepEqual(CATALOGUE.map((e) => e.id).filter((id) => !drawn.has(id)), []);
+  for (const entry of CATALOGUE) {
+    const svg = art.scene(entry.id, [], { inverted: false, closeness: 0 });
+    assert.ok(!svg.includes('<text'), `${entry.id}: the picture is a drawing, with nothing written across it`);
+  }
+});
+
 test('sceneAnchors lists every plate with every anchor, drawn or not', () => {
   const all = art.sceneAnchors();
   assert.deepEqual(Object.keys(all), CATALOGUE.map((e) => e.id));

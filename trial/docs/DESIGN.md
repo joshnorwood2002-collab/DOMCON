@@ -337,7 +337,10 @@ attempted.
 | 7 | Unheard-of | 3% | 8% | 17% | 28% | 42% |
 | 9 | Reserved to Higher Officials | 0% | 0% | 3% | 8% | 17% |
 
-Even difficulties take the name of the odd one below them.
+Even difficulties take the name of the odd one below them. Difficulty 99, which
+a script writes for a check that is not meant to be passable, is called
+Reserved to the Highest Court. A chance of exactly nothing is shown as
+"nil (0%)".
 
 - An **Application** can be made again. Failed, it is stamped ADJOURNED and
   reopens when K.'s total for it has gone up (the voice has grown, or a
@@ -556,7 +559,7 @@ is walked into, in the town, in the last Interim of the year.
 
 **Actual acquittal** exists only in legend. It is an empty frame among the
 endings. At the painter's there is always the choice *Apply for actual
-acquittal: Hearing, Reserved to the Highest Court, 0%*; it rolls real dice,
+acquittal: Hearing, Reserved to the Highest Court, nil (0%)*; it rolls real dice,
 fails, and adds a leaf. Each completed game adds one more legend of an old
 acquittal to the frame, each contradicting the last.
 

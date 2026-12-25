@@ -3,7 +3,7 @@
 // (out into a box to be copied, in by pasting: there is no download, since
 // the page may be shown in a frame that forbids one), and "Actual acquittal:
 // destroy the file", which asks twice within the page before it erases
-// everything.
+// everything, and says beforehand what everything is.
 
 import { openDialog } from './dialog.ts';
 import { button, clear, el } from './dom.ts';
@@ -24,7 +24,7 @@ export interface SettingsDeps {
   importSave(text: string): void;
   /** True when a game in progress would be lost by importing another. */
   hasGame(): boolean;
-  /** Erases the save, the settings and the archive. */
+  /** Erases the save, the settings, the archive and whoever was last entered on the form of a new game. */
   destroy(): void;
   /** Set when the notebook is open: a button to shut it and go back to the cover. */
   readonly onShutNotebook?: () => void;
@@ -275,7 +275,7 @@ export function openSettings(deps: SettingsDeps): void {
         role: 'alert',
         text:
           step === 1
-            ? 'In an actual acquittal the file is destroyed: the game in progress, the settings, and the archive of endings reached. Nothing remains.'
+            ? 'In an actual acquittal the file is destroyed: the game in progress, the settings, the archive of endings reached, and the accused last entered. Nothing remains.'
             : 'Asked a second time, as is required. It cannot be undone.',
       }),
       el('div', 'set-buttons', go, leave),
