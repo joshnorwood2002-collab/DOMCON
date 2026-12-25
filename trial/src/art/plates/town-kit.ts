@@ -7,8 +7,8 @@
 import type { Look } from '../../contracts.ts';
 import { drawFigure } from '../figure.ts';
 import type { HatchStyle, Pt, Rng } from '../pen.ts';
-import { WIDTH, clipToRect, grow, mix, oval } from '../pen.ts';
-import type { Stage } from '../plate.ts';
+import { WIDTH, clipToRect, grow, lerp, mix, oval, strip } from '../pen.ts';
+import type { Room, Stage } from '../plate.ts';
 import { ADULT, PLATE_H, PLATE_W } from '../plate.ts';
 
 /** A point of a four-cornered shape (top left, top right, bottom right, bottom left): u across, v down. */
@@ -235,4 +235,61 @@ export function cobbles(st: Stage, count: number, spot: (r: Rng) => Pt, size: (p
     const s = size(p);
     st.pen.curve([[p[0] - s, p[1]], [p[0], p[1] - s * 0.34], [p[0] + s, p[1]]], false, { passes: 1, w: WIDTH.fine, over: 0, o, ink: st.court ? 'paper' : 'ink' });
   }
+}
+
+/**
+ * Board walls: the joints between upright boards on the back wall and both
+ * side walls of a room. Ink lines in the day manner; in the Court's, lines of
+ * bare paper rubbed out of the dark. Call it straight after st.room(), before
+ * doors and windows, which then stand in front of it.
+ */
+export function boarding(st: Stage, room: Room, across: number): void {
+  st.wall(() => {
+    const r = st.rnd.fork('boarding');
+    const lines: [Pt, Pt][] = [];
+    for (let i = 1; i < across; i++) {
+      const u = (i + r.range(-0.12, 0.12)) / across;
+      lines.push([room.on('back', u, 0.02), room.on('back', u, room.H - 0.02)]);
+    }
+    const step = (room.XR - room.XL) / across;
+    for (const wall of ['left', 'right'] as const) {
+      for (let Z = room.ZB - step; Z > room.ZN * 0.45; Z -= step * r.range(0.9, 1.1)) {
+        const a = (room.ZB - Z) / (room.ZB - room.ZN);
+        const lo = room.on(wall, a, 0.02);
+        const hi = room.on(wall, a, room.H - 0.02);
+        if (lo[0] < -40 || lo[0] > PLATE_W + 40) break;
+        // Cut at the edge of the page.
+        const t0 = hi[1] < 14 ? (14 - hi[1]) / (lo[1] - hi[1]) : 0;
+        const t1 = lo[1] > PLATE_H - 14 ? (PLATE_H - 14 - hi[1]) / (lo[1] - hi[1]) : 1;
+        lines.push([mix(hi, lo, t1), mix(hi, lo, t0)]);
+      }
+    }
+    if (st.court) st.pen.eraseAll(lines.map(([a, b]) => strip(a, b, 1.3, 1.3)));
+    else for (const [a, b] of lines) st.pen.line(a, mix(a, b, r.range(0.86, 1)), { passes: 1, w: WIDTH.fine, wob: 1, o: 0.7 });
+    void lerp;
+  });
+}
+
+/**
+ * A line that is light: in the Court's manner it is rubbed out of the dark
+ * (a rib of a vault, the edge of something seen without a lamp), in the day
+ * manner it is an ordinary thin line. `w` is its width when rubbed out.
+ */
+export function ghost(st: Stage, points: readonly Pt[], w = 1.4, closed = false): void {
+  if (points.length < 2) return;
+  const pts = closed ? [...points, points[0] as Pt] : points;
+  if (st.court) {
+    const strips: Pt[][] = [];
+    for (let i = 0; i + 1 < pts.length; i++) strips.push(strip(pts[i] as Pt, pts[i + 1] as Pt, w, w));
+    st.pen.eraseAll(strips);
+  } else st.pen.poly(pts, false, { passes: 1, w: WIDTH.fine, o: 0.7 });
+}
+
+/** Several ghost lines at once: one rubbing-out for all of them. */
+export function ghosts(st: Stage, lines: readonly (readonly Pt[])[], w = 1.4): void {
+  if (st.court) {
+    const strips: Pt[][] = [];
+    for (const pts of lines) for (let i = 0; i + 1 < pts.length; i++) strips.push(strip(pts[i] as Pt, pts[i + 1] as Pt, w, w));
+    st.pen.eraseAll(strips);
+  } else for (const pts of lines) st.pen.poly(pts, false, { passes: 1, w: WIDTH.fine, o: 0.7 });
 }

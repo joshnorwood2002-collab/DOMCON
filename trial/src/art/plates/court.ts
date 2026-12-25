@@ -8,8 +8,8 @@
 
 import { drawFigure } from '../figure.ts';
 import type { Pt } from '../pen.ts';
-import { WIDTH, grow, mix, oval, strip } from '../pen.ts';
-import type { Plate, Stage } from '../plate.ts';
+import { WIDTH, grow, mix, oval } from '../pen.ts';
+import type { Plate } from '../plate.ts';
 import { ADULT, door, lamp, spot, stairs, stand, washingLine, windowOn } from '../plate.ts';
 import type { Dab } from './court_kit.ts';
 import { alongX, alongZ, band, barrow, dabHead, dabShape, inQuad, onWall, subQuad, wallClock, washtub } from './court_kit.ts';
@@ -230,11 +230,22 @@ const stairwell: Plate = {
     // Doors standing open: one at the back of the landing, with a lit kitchen in it; one in the wall beside us.
     const left = door(st, room, { wall: 'back', at: alongX(room, -1.16), w: 0.58, open: 0.72, beyond: 'light' });
     st.wall(() => {
-      // What can be seen of the room through it: its far wall, a table, somebody at a stove.
-      pen.line(inQuad(left, 0, 0.7), inQuad(left, 1, 0.7), { passes: 1, w: WIDTH.fine, over: 0 });
-      pen.scribble(subQuad(left, 0.52, 0.72, 0.36, 0.72), { gap: 1.6, angle: -80, w: WIDTH.fine });
-      pen.scribble(oval(inQuad(left, 0.62, 0.3)[0], inQuad(left, 0.62, 0.3)[1], 5, 6.5, 7), { gap: 1.3, w: WIDTH.line });
-      pen.poly([inQuad(left, 0.12, 0.62), inQuad(left, 0.42, 0.62), inQuad(left, 0.4, 0.96)], false, { passes: 2, w: WIDTH.fine });
+      // In the doorway a man in his shirtsleeves is shaving at a glass hung on the frame.
+      pen.line(inQuad(left, 0.3, 0.72), inQuad(left, 1, 0.72), { passes: 1, w: WIDTH.fine, over: 0 });
+      const head: Dab = { c: inQuad(left, 0.6, 0.2), r: 9.5 };
+      const body: Pt[] = [inQuad(left, 0.4, 1), inQuad(left, 0.42, 0.42), inQuad(left, 0.5, 0.33), inQuad(left, 0.72, 0.33), inQuad(left, 0.8, 0.42), inQuad(left, 0.8, 1)];
+      pen.eraseAll([body, dabShape(head)], band(st));
+      pen.poly(body, false, { passes: 3 });
+      pen.scribble(subQuad(left, 0.42, 0.8, 0.66, 1), { gap: 1.8, angle: -82, w: WIDTH.line });
+      for (const u of [0.5, 0.7]) pen.line(inQuad(left, u, 0.35), inQuad(left, u, 0.66), { passes: 2, w: WIDTH.line, over: 0 });
+      dabHead(st, head);
+      // The lather, the arm, the razor.
+      pen.curve([[head.c[0] - 8, head.c[1] + 3], [head.c[0] - 4, head.c[1] + 12], [head.c[0] + 6, head.c[1] + 11]], false, { passes: 3, w: WIDTH.bold, ink: 'paper' });
+      pen.poly([inQuad(left, 0.44, 0.44), inQuad(left, 0.3, 0.36), [head.c[0] - 9, head.c[1] + 6]], false, { passes: 3, w: WIDTH.bold });
+      const glass = subQuad(left, 0.06, 0.24, 0.12, 0.3);
+      pen.erase(glass, band(st));
+      pen.poly(glass, true, { passes: 3 });
+      pen.hatch(glass, { gap: 3, angle: -40, w: WIDTH.fine });
       // Something a child has drawn on the wall in chalk.
       const c = room.on('back', alongX(room, 0.45), 1.35);
       pen.curve(oval(c[0], c[1], 6, 7, 7), true, { passes: 1, w: WIDTH.fine, ink: 'graphite' });
@@ -242,7 +253,16 @@ const stairwell: Plate = {
       pen.poly([[c[0] - 7, c[1] + 38], [c[0], c[1] + 24], [c[0] + 8, c[1] + 38]], false, { passes: 1, w: WIDTH.fine, ink: 'graphite' });
       pen.line([c[0], c[1] + 7], [c[0], c[1] + 24], { passes: 1, w: WIDTH.fine, ink: 'graphite' });
     });
-    door(st, room, { wall: 'right', at: alongZ(room, 3.22), span: 0.17, open: 0.55, beyond: 'dark' });
+    const right = door(st, room, { wall: 'right', at: alongZ(room, 3.22), span: 0.17, open: 0.2, beyond: 'dark' });
+    st.wall(() => {
+      // Behind this one a curtain has been drawn.
+      const curtain: Pt[] = [inQuad(right, 0.02, 0.06), inQuad(right, 0.98, 0.06), inQuad(right, 0.95, 0.97), inQuad(right, 0.7, 0.99), inQuad(right, 0.4, 0.96), inQuad(right, 0.05, 0.98)];
+      st.clear(curtain);
+      st.shade(curtain, 0.2, { angle: -86 });
+      pen.poly(curtain, true, { passes: 2 });
+      for (const u of [0.18, 0.36, 0.52, 0.7, 0.86]) pen.line(inQuad(right, u, 0.07), inQuad(right, u + 0.02, 0.95), { passes: 1, w: WIDTH.fine, wob: 2.4 });
+      pen.line(inQuad(right, -0.04, 0.055), inQuad(right, 1.04, 0.055), { passes: 4, w: WIDTH.bold });
+    });
 
     // The well of the flight going down: a slot in the floor, darker the further down it goes.
     const pit: Pt[] = [st.P(X0, 0, ZM), st.P(X1, 0, ZM), st.P(X1, 0, ZF), st.P(X0, 0, ZF)];
@@ -351,8 +371,9 @@ const usherRoom: Plate = {
     door_landing: spot(598, 300),
     attic_stair: spot(835, 330),
     note: spot(686, 248),
-    middle: stand(545, 552, USHER_HORIZON),
+    middle: stand(436, 548, USHER_HORIZON),
   },
+  stand: { middle: { facing: -1 } },
   draw(st) {
     const pen = st.pen;
     st.view({ vp: [520, USHER_HORIZON], depth: 900, skew: -0.008, splay: -0.01 });
@@ -412,8 +433,8 @@ const usherRoom: Plate = {
     // The washtub, in the light of the window.
     washtub(st, [268, 530]);
     // A bucket beside it.
-    st.item(512, () => {
-      const b: Pt = [420, 512];
+    st.item(556, () => {
+      const b: Pt = [112, 556];
       const shape: Pt[] = [[b[0] - 24, b[1] - 44], [b[0] + 24, b[1] - 44], [b[0] + 18, b[1]], [b[0] - 18, b[1]]];
       st.clear(shape);
       st.shade(shape, 0.4, { angle: -80 });
@@ -424,9 +445,5 @@ const usherRoom: Plate = {
   },
 };
 
-void strip;
-void mix;
-
 export const courtPlates: readonly Plate[] = [street, stairwell, usherRoom, ...courtPlatesMore];
 
-export type { Stage };

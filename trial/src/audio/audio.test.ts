@@ -19,7 +19,7 @@ test('the script cues are exactly the named sounds of LOOK.md, in its order', ()
   const end = sound.indexOf('and those the interface plays itself');
   assert.ok(start > 0 && end > start);
   assert.deepEqual([...SCRIPT_CUES], ticked(sound.slice(start, end)));
-  assert.equal(SCRIPT_CUES.length, 23);
+  assert.equal(SCRIPT_CUES.length, 30);
 });
 
 test('the interface cues are exactly those LOOK.md says the interface plays', () => {
@@ -33,7 +33,7 @@ test('cues() answers with every name once, and the same list each time', () => {
   const names = audio.cues();
   assert.deepEqual([...names], [...SCRIPT_CUES, ...INTERFACE_CUES]);
   assert.equal(new Set(names).size, names.length);
-  assert.equal(names.length, 28);
+  assert.equal(names.length, 35);
   assert.equal(audio.cues(), names);
   assert.equal(names, CUE_NAMES);
 });
@@ -94,7 +94,7 @@ test('every plate in LOOK.md has a room tone, and the list holds no plate LOOK.m
   assert.ok(start > 0 && end > start);
   const rows = look.slice(start, end).split('\n').filter((line) => /^\| `/.test(line));
   const plates = rows.map((line) => (/^\| `([a-z_]+)`/.exec(line) as RegExpExecArray)[1] as string);
-  assert.equal(plates.length, 33);
+  assert.equal(plates.length, 38);
   assert.deepEqual(Object.keys(PLATE_AMBIENCE).sort(), [...plates].sort());
   // What LOOK.md marks "Court." is what takes a closeness.
   const courtPlates = rows.filter((line) => /^\| `[a-z_]+` \| Court\. /.test(line)).map((line) => (/^\| `([a-z_]+)`/.exec(line) as RegExpExecArray)[1] as string);

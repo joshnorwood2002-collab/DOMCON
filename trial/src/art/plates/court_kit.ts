@@ -110,6 +110,8 @@ export interface Stander {
   back?: boolean;
   badge?: boolean;
   bald?: boolean;
+  /** Tilt of the head in radians. */
+  tilt?: number;
 }
 
 /**
@@ -127,23 +129,29 @@ export function crowdRow(st: Stage, people: readonly Stander[], spec: { tone?: n
     if (spec.gaps?.includes(i) && i < people.length - 1) groups.push([]);
   });
   const dabs: Dab[] = [];
+  const feet: number[] = [];
   const masses: { mass: Pt[]; faces: Pt[][] }[] = [];
   for (const g of groups) {
     const top: Pt[] = [];
     const faces: Pt[][] = [];
+    const mine: Dab[] = [];
     for (const p of g) {
       const r = p.e * 0.058;
       const c: Pt = [p.x, p.y - p.e * 1.07 * (p.tall ?? 1) + r * 1.2];
-      const d: Dab = { c, r, hat: p.hat, beard: p.beard, back: p.back, badge: p.badge, bald: p.bald };
+      const d: Dab = { c, r, hat: p.hat, beard: p.beard, back: p.back, badge: p.badge, bald: p.bald, tilt: p.tilt };
+      mine.push(d);
       dabs.push(d);
+      feet.push(spec.foot ?? p.y);
       faces.push(dabShape(d));
       top.push([c[0] - r * 2.5, c[1] + r * 2.7], [c[0] - r * 1.25, c[1] + r * 1.6], [c[0] + r * 1.25, c[1] + r * 1.6], [c[0] + r * 2.5, c[1] + r * 2.7]);
     }
     const a = g[0] as Stander;
     const b = g[g.length - 1] as Stander;
+    const da = mine[0] as Dab;
+    const db = mine[mine.length - 1] as Dab;
     const fa = spec.foot ?? a.y;
     const fb = spec.foot ?? b.y;
-    const mass: Pt[] = [[a.x - a.e * 0.17, a.y - a.e * 0.78], ...top, [b.x + b.e * 0.17, b.y - b.e * 0.78], [b.x + b.e * 0.19, fb], [a.x - a.e * 0.19, fa]];
+    const mass: Pt[] = [[a.x - a.e * 0.17, da.c[1] + da.r * 3.7], ...top, [b.x + b.e * 0.17, db.c[1] + db.r * 3.7], [b.x + b.e * 0.19, fb], [a.x - a.e * 0.19, fa]];
     masses.push({ mass, faces });
   }
   pen.eraseAll([...masses.map((m) => m.mass), ...dabs.map(dabShape)], band(st));
@@ -152,8 +160,8 @@ export function crowdRow(st: Stage, people: readonly Stander[], spec: { tone?: n
     pen.poly(m.mass, true, { passes: 2 });
   }
   // The gaps between coats: an upright here and there.
-  people.forEach((p, i) => {
-    if (i % 2 === 0) pen.line([p.x + p.e * 0.14, p.y - p.e * 0.8], [p.x + p.e * 0.16, spec.foot ?? p.y], { passes: 1, w: WIDTH.line, wob: 2 });
+  dabs.forEach((d, i) => {
+    if (i % 2 === 0) pen.line([d.c[0] + d.r * 2.5, d.c[1] + d.r * 3.4], [d.c[0] + d.r * 2.8, feet[i] as number], { passes: 1, w: WIDTH.line, wob: 2 });
   });
   for (const d of dabs) dabHead(st, d);
 }
@@ -220,9 +228,9 @@ export function chairAt(st: Stage, X: number, lift: number, Z: number, s: number
 }
 
 /** A book or a pile of paper lying on a box's top: u and k say where (across, and away), `thick` is its thickness on the page. Clears and draws. */
-export function slabOn(st: Stage, top: Box, u0: number, u1: number, k0: number, k1: number, thick: number, tone: number): Pt[] {
+export function slabOn(st: Stage, top: Box, u0: number, u1: number, k0: number, k1: number, thick: number, tone: number, raise = 0): Pt[] {
   const pen = st.pen;
-  const base: Pt[] = [top.c(u0, 1, k1), top.c(u1, 1, k1), top.c(u1, 1, k0), top.c(u0, 1, k0)];
+  const base: Pt[] = ([top.c(u0, 1, k1), top.c(u1, 1, k1), top.c(u1, 1, k0), top.c(u0, 1, k0)] as Pt[]).map((p) => [p[0], p[1] - raise] as Pt);
   const lid = base.map((p) => [p[0], p[1] - thick] as Pt);
   const front: Pt[] = [lid[3] as Pt, lid[2] as Pt, base[2] as Pt, base[3] as Pt];
   const side: Pt[] = [lid[2] as Pt, lid[1] as Pt, base[1] as Pt, base[2] as Pt];
@@ -388,10 +396,10 @@ export function hatRail(st: Stage, room: Room, wall: Wall, a: number, b: number,
       const at = mix(p0, p1, (i + 0.5) / n);
       const [x, y] = [at[0], at[1] + e * 0.05];
       let shape: Pt[] = [];
-      if (kind === 'b') shape = [[x - e * 0.13, y + e * 0.1], [x - e * 0.085, y + e * 0.085], [x - e * 0.075, y - e * 0.02], [x, y - e * 0.065], [x + e * 0.075, y - e * 0.02], [x + e * 0.085, y + e * 0.085], [x + e * 0.13, y + e * 0.1]];
-      else if (kind === 't') shape = [[x - e * 0.13, y + e * 0.11], [x - e * 0.07, y + e * 0.1], [x - e * 0.08, y - e * 0.1], [x + e * 0.08, y - e * 0.1], [x + e * 0.07, y + e * 0.1], [x + e * 0.13, y + e * 0.11]];
-      else if (kind === 'p') shape = [[x - e * 0.16, y + e * 0.09], [x - e * 0.08, y + e * 0.06], [x - e * 0.07, y - e * 0.03], [x + e * 0.07, y - e * 0.04], [x + e * 0.08, y + e * 0.06], [x + e * 0.16, y + e * 0.1]];
-      else if (kind === 'c') shape = [[x - e * 0.03, y], [x + e * 0.03, y], [x + e * 0.12, y + e * 0.12], [x + e * 0.14, y + e * 0.62], [x - e * 0.13, y + e * 0.6], [x - e * 0.12, y + e * 0.12]];
+      if (kind === 'b') shape = [[x - e * 0.2, y + e * 0.13], [x - e * 0.11, y + e * 0.1], [x - e * 0.1, y - e * 0.04], [x - e * 0.05, y - e * 0.1], [x + e * 0.05, y - e * 0.1], [x + e * 0.1, y - e * 0.04], [x + e * 0.11, y + e * 0.1], [x + e * 0.2, y + e * 0.14]];
+      else if (kind === 't') shape = [[x - e * 0.19, y + e * 0.14], [x - e * 0.1, y + e * 0.12], [x - e * 0.11, y - e * 0.16], [x + e * 0.11, y - e * 0.16], [x + e * 0.1, y + e * 0.12], [x + e * 0.19, y + e * 0.15]];
+      else if (kind === 'p') shape = [[x - e * 0.23, y + e * 0.11], [x - e * 0.11, y + e * 0.07], [x - e * 0.09, y - e * 0.06], [x + e * 0.09, y - e * 0.07], [x + e * 0.11, y + e * 0.07], [x + e * 0.23, y + e * 0.13]];
+      else if (kind === 'c') shape = [[x - e * 0.03, y], [x + e * 0.03, y], [x + e * 0.14, y + e * 0.13], [x + e * 0.16, y + e * 0.72], [x - e * 0.15, y + e * 0.7], [x - e * 0.14, y + e * 0.13]];
       if (shape.length > 0) shapes.push({ kind, at, shape });
     }
     pen.line(mix(p0, p1, -0.03), mix(p0, p1, 1.03), { passes: 3, w: WIDTH.bold });
@@ -399,43 +407,80 @@ export function hatRail(st: Stage, room: Room, wall: Wall, a: number, b: number,
       const at = mix(p0, p1, (i + 0.5) / n);
       pen.line(at, [at[0] + 1, at[1] + e * 0.05], { passes: 2, w: WIDTH.bold, over: 0 });
     }
-    pen.eraseAll(shapes.map((s) => s.shape), band(st));
+    pen.eraseAll(shapes.map((s) => s.shape), band(st, 1.5));
     for (const s of shapes) {
+      const brimL = s.shape[0] as Pt;
+      const brimR = s.shape[s.shape.length - 1] as Pt;
       if (s.kind === 'p') st.shade(s.shape, 0.2, { angle: -60 });
-      else pen.tone(s.shape, s.kind === 'c' ? 0.8 : 0.92, { angle: s.kind === 'c' ? -84 : -55 });
-      pen.poly(s.shape, s.kind === 'c', { passes: 2, w: WIDTH.line });
-      if (s.kind === 'c') pen.line([s.at[0], s.at[1] + e * 0.14], [s.at[0] + 2, s.at[1] + e * 0.6], { passes: 1, w: WIDTH.fine, ink: 'paper' });
+      else pen.scribble(s.shape.slice(1, -1), { gap: 2.2, angle: s.kind === 'c' ? -84 : -55, w: WIDTH.line });
+      if (s.kind === 'c') {
+        pen.scribble(s.shape, { gap: 3, angle: -84, w: WIDTH.line });
+        pen.poly(s.shape, true, { passes: 3, w: WIDTH.line });
+        pen.line([s.at[0], s.at[1] + e * 0.16], [s.at[0] + 2, s.at[1] + e * 0.68], { passes: 1, w: WIDTH.line, ink: 'paper' });
+      } else {
+        pen.poly(s.shape.slice(1, -1), false, { passes: 3, w: WIDTH.line });
+        // The brim: one hard line, wider than the crown.
+        pen.line(brimL, brimR, { passes: 4, w: WIDTH.bold, over: 2 });
+        if (s.kind !== 'p') pen.line([(s.shape[1] as Pt)[0], (s.shape[1] as Pt)[1] - e * 0.03], [(s.shape[s.shape.length - 2] as Pt)[0], (s.shape[s.shape.length - 2] as Pt)[1] - e * 0.03], { passes: 1, w: WIDTH.fine, ink: 'paper', over: 0 });
+      }
     }
   });
 }
 
-/** Tobacco smoke: threads that rise from the places given and lie in drifts under the ceiling at `top`. */
+/** A ribbon along a run of points, `w` wide in the middle and coming to nothing at both ends. */
+function ribbon(points: readonly Pt[], w: number): Pt[] {
+  const up: Pt[] = [];
+  const down: Pt[] = [];
+  const n = points.length;
+  for (let i = 0; i < n; i++) {
+    const a = points[Math.max(0, i - 1)] as Pt;
+    const b = points[Math.min(n - 1, i + 1)] as Pt;
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const k = (Math.sin((i / (n - 1)) * Math.PI) * 0.85 + 0.15) * w * 0.5;
+    const p = points[i] as Pt;
+    up.push([p[0] - ((b[1] - a[1]) / d) * k, p[1] + ((b[0] - a[0]) / d) * k]);
+    down.unshift([p[0] + ((b[1] - a[1]) / d) * k, p[1] - ((b[0] - a[0]) / d) * k]);
+  }
+  return up.concat(down);
+}
+
+/**
+ * Tobacco smoke: threads that rise from the places given and lie in drifts
+ * under the ceiling at `top`. It is rubbed out of whatever is behind it, the
+ * way a hand makes smoke with the side of an eraser, and then a line or two
+ * is put back.
+ */
 export function smoke(st: Stage, from: readonly Pt[], top: number, order: number, span: readonly [number, number]): void {
   st.item(order, () => {
     const pen = st.pen;
     const r: Rng = st.rnd.fork('smoke');
+    const threads: Pt[][] = [];
     for (const f of from) {
       const pts: Pt[] = [];
-      const n = 7;
+      const n = 8;
       let x = f[0];
-      const lean = r.range(-0.25, 0.25);
+      const lean = r.range(-0.3, 0.3);
       for (let i = 0; i <= n; i++) {
         const t = i / n;
-        const y = f[1] + (top + 14 - f[1]) * t;
-        x += lean * 22 + Math.sin(t * 7 + f[0]) * (4 + t * 16);
+        const y = f[1] + (top + 20 - f[1]) * t;
+        x += lean * 9 + Math.sin(t * 5 + f[0]) * (2 + t * 7);
         pts.push([x, y]);
       }
-      pen.curve(pts, false, { passes: 2, w: WIDTH.fine, ink: 'graphite', o: 0.62, wob: 2.4, over: 6 });
+      threads.push(pts);
     }
-    // The drifts: long slack lines, one over another.
-    for (let k = 0; k < 6; k++) {
-      const y = top + 8 + k * 9 + r.range(-3, 3);
-      const x0 = span[0] + r.range(0, 120);
-      const x1 = span[1] - r.range(0, 120);
+    // The drifts: long slack bands, one over another.
+    const drifts: Pt[][] = [];
+    for (let k = 0; k < 3; k++) {
+      const y = top + 12 + k * 15 + r.range(-4, 4);
+      const x0 = span[0] + r.range(0, 160);
+      const x1 = span[1] - r.range(0, 160);
       const pts: Pt[] = [];
-      for (let i = 0; i <= 6; i++) pts.push([x0 + ((x1 - x0) * i) / 6, y + Math.sin(i * 1.7 + k) * 6 + r.gauss() * 2]);
-      pen.curve(pts, false, { passes: 1, w: WIDTH.fine, ink: 'graphite', o: 0.62, wob: 2 });
+      for (let i = 0; i <= 8; i++) pts.push([x0 + ((x1 - x0) * i) / 8, y + Math.sin(i * 1.3 + k * 2) * 7 + r.gauss() * 2]);
+      drifts.push(pts);
     }
+    pen.eraseAll([...threads.map((t) => ribbon(t, 5)), ...drifts.map((d) => ribbon(d, 8))]);
+    for (const t of threads) pen.curve(t, false, { passes: 1, w: WIDTH.fine, ink: 'graphite', wob: 2.2, over: 5 });
+    for (const d of drifts) pen.curve(d, false, { passes: 1, w: WIDTH.fine, ink: 'graphite', wob: 2 });
   });
 }
 
@@ -447,9 +492,10 @@ export function carpet(st: Stage, X0: number, X1: number, Z0: number, Z1: number
   st.wall(() => {
     const pen = st.pen;
     const holes = st.lights;
-    const style: HatchStyle = { angle: 28, holes, gap: 1.1 };
+    const style: HatchStyle = { angle: 28, holes, gap: st.court ? 7 : 4.6, w: WIDTH.fine };
     if (st.court) pen.erase(q);
-    st.shade(q, tone, style);
+    pen.scribble(q, style);
+    if (!st.court && tone > 0.3) pen.scribble(q, { ...style, angle: -62, gap: 9 });
     pen.poly(q, true, { passes: 3, w: WIDTH.line });
     pen.poly(subQuad(q, 0.07, 0.93, 0.1, 0.9), true, { passes: 2, w: WIDTH.fine });
     pen.poly(subQuad(q, 0.13, 0.87, 0.19, 0.81), true, { passes: 1, w: WIDTH.fine });

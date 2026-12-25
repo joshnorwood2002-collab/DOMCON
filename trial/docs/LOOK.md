@@ -276,7 +276,8 @@ last night: almost nothing.
 
 `knock` `bell` `door` `door_slam` `laugh` `spoon` `footsteps` `stairs` `crowd`
 `applause` `shriek` `gramophone` `telephone` `tram` `plate` `whip` `match`
-`rain` `harmonium` `piano` `clock` `window` `faint`
+`rain` `harmonium` `piano` `clock` `window` `faint` `fair_organ` `ship_horn`
+`castle_hum` `leaves` `train` `violin` `bounce`
 
 and those the interface plays itself: `type` (a typewriter key, for file
 lines only), `pencil` (a voice's note), `page` (a calendar leaf), `stamp`,

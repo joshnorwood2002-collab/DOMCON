@@ -452,6 +452,7 @@ An option can be a dice check. K. rolls one die and the Court rolls one:
 * CHECK procurist 3 "I am the senior clerk of a bank. Stand up when you speak to me." TAG rank
   MOD +2 IF dressed "He is properly dressed"
   MOD -1 IF !ate_breakfast "They have eaten his breakfast"
+  MOD +2 "He is a superior here"
   PASS
     WILLEM: Sir.
   FAIL
@@ -469,6 +470,9 @@ An option can be a dice check. K. rolls one die and the Court rolls one:
   ever.
 - `MOD +n IF condition "reason"` lines come first. Reasons are shown to the
   player, so write them as facts about K.'s situation, in the third person.
+  A slip that always applies is written without the `IF`:
+  `MOD +2 "He is a superior here"`. The reason is always the last thing on the
+  line.
 - `PASS` and `FAIL` must both be present. Lines after them, at the same depth,
   follow either outcome.
 - Nothing passes or fails automatically. A check can be impossible (0%) and

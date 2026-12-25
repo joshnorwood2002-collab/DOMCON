@@ -220,6 +220,63 @@ export function pencilRoom(story: Story, state: GameState): { used: number; tota
   return { used, total: Math.max(0, story.rules.pencilSlots) };
 }
 
+// ---------------------------------------------------------------- numbers in text
+
+/**
+ * The value of anything a condition can read as a number, by its name alone:
+ * one of the engine's own numbers, a voice's rating, what a meter holds, a
+ * counter. Null when the story has nothing of that name.
+ */
+export function numberNamed(story: Story, state: GameState, id: Id): number | null {
+  if (lookup(SPECIAL_NAMES, id) !== undefined) return specialNumber(story, state, id);
+  if (lookup(story.voices, id)) return effectiveRating(story, state, id);
+  if (lookup(story.meters, id)) return numberIn(state.meters, id);
+  if (lookup(story.counters, id)) return numberIn(state.counters, id);
+  return null;
+}
+
+/** Nothing is "none"; the rest are the numbers a sentence spells out. */
+const NUMBER_WORDS: readonly string[] = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+
+/** A number as a sentence prints it: in words up to twelve, in figures above (and for anything that is not a plain count). */
+export function numberInWords(n: number): string {
+  return (Number.isInteger(n) ? NUMBER_WORDS[n] : undefined) ?? String(n);
+}
+
+/** `{name}` or `{name:form}`, as story/parse.ts checks them when the script is compiled. */
+const NUMBER_IN_TEXT = /\{([a-z][a-z0-9_]*)(?::([a-z][a-z0-9_]*))?\}/g;
+
+/**
+ * True when a word put in at this point of the text begins a sentence: it
+ * stands first, or what comes before it ends in a full stop, a question mark
+ * or an exclamation mark. Quotation marks, brackets and emphasis in between
+ * are looked through. The stop after an initial (K.) ends nothing.
+ */
+function beginsSentence(text: string, at: number): boolean {
+  const before = text.slice(0, at).replace(/[\s"'\u201C\u201D\u2018\u2019*_([]+$/, '');
+  if (before === '') return true;
+  if (!/[.!?]$/.test(before)) return false;
+  return !/(^|[^\p{L}\p{N}])\p{Lu}\.$/u.test(before);
+}
+
+/**
+ * The text with its numbers filled in: `{doors_tried}` becomes "three" (or
+ * "Three" where it begins a sentence, "none" for nothing, "14" above twelve)
+ * and `{doors_tried:figures}` becomes "3". The numbers are the ones a
+ * condition would read at this moment. Braces that name nothing the story
+ * counts, or a form there is not, are left as they are written.
+ */
+export function fillNumbers(story: Story, state: GameState, text: string): string {
+  if (!text.includes('{')) return text;
+  return text.replace(NUMBER_IN_TEXT, (written: string, name: string, form: string | undefined, at: number) => {
+    const n = numberNamed(story, state, name);
+    if (n === null || (form !== undefined && form !== 'figures')) return written;
+    if (form === 'figures') return String(n);
+    const word = numberInWords(n);
+    return beginsSentence(text, at) ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+  });
+}
+
 // ---------------------------------------------------------------- conditions
 
 /** The value of an expression as a number. Conditions count as 1 when they hold and 0 when they do not. */
@@ -325,7 +382,7 @@ export interface CheckOdds {
 
 export function checkOdds(story: Story, state: GameState, check: CheckDef): CheckOdds {
   const rating = effectiveRating(story, state, check.voice);
-  const mods = check.mods.map((mod) => ({ reason: mod.reason, n: mod.n, active: evalExpr(story, state, mod.cond) }));
+  const mods = check.mods.map((mod) => ({ reason: fillNumbers(story, state, mod.reason), n: mod.n, active: evalExpr(story, state, mod.cond) }));
   const bonus = mods.reduce((total, mod) => (mod.active ? total + mod.n : total), rating);
   return { rating, mods, bonus, chance: successChance(bonus, check.difficulty) };
 }
@@ -393,13 +450,13 @@ export function placeView(story: Story, state: GameState): PlaceView | null {
     if (spot.once && used) continue;
     if (spot.cond && !evalExpr(story, state, spot.cond)) continue;
     taken.add(spot.anchor);
-    const view = { key: spot.key, anchor: spot.anchor, label: spot.label, usedBefore: used };
+    const view = { key: spot.key, anchor: spot.anchor, label: fillNumbers(story, state, spot.label), usedBefore: used };
     spots.push(spot.character === undefined ? view : { ...view, character: spot.character });
   }
   const ways: WayView[] = [];
   for (const way of def.ways) {
     if (way.cond && !evalExpr(story, state, way.cond)) continue;
-    ways.push({ key: way.key, anchor: way.anchor, label: way.label, to: way.to });
+    ways.push({ key: way.key, anchor: way.anchor, label: fillNumbers(story, state, way.label), to: way.to });
   }
   return { id: def.id, name: def.name, about: def.about, art: art?.id ?? '', spots, ways };
 }

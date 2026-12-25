@@ -5,6 +5,7 @@
 // plate is written and ./first.ts for three finished ones.
 
 import type { Plate } from '../plate.ts';
+import { cathedralPlates } from './town-cathedral.ts';
 import { painterPlates } from './town-painter.ts';
 
-export const townPlates: readonly Plate[] = [...painterPlates];
+export const townPlates: readonly Plate[] = [...painterPlates, ...cathedralPlates];

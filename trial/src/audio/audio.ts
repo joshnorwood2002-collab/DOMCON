@@ -18,6 +18,8 @@ export const SCRIPT_CUES = [
   'knock', 'bell', 'door', 'door_slam', 'laugh', 'spoon', 'footsteps', 'stairs', 'crowd',
   'applause', 'shriek', 'gramophone', 'telephone', 'tram', 'plate', 'whip', 'match',
   'rain', 'harmonium', 'piano', 'clock', 'window', 'faint',
+  // The town K. walks out into on an evening of his own.
+  'fair_organ', 'ship_horn', 'castle_hum', 'leaves', 'train', 'violin', 'bounce',
 ] as const;
 
 /** Sounds the interface plays itself. */
@@ -28,7 +30,11 @@ export type CueName = (typeof SCRIPT_CUES)[number] | (typeof INTERFACE_CUES)[num
 export const CUE_NAMES: readonly CueName[] = [...SCRIPT_CUES, ...INTERFACE_CUES];
 
 /** The kinds of room tone. */
-export const FAMILIES = ['silence', 'lodging', 'bank', 'tenement', 'court', 'advocate', 'cathedral', 'night'] as const;
+export const FAMILIES = [
+  'silence', 'lodging', 'bank', 'tenement', 'court', 'advocate', 'cathedral', 'night',
+  // The town: each of its five places has an air of its own, named as its plate is.
+  'streets', 'inn', 'fair', 'quay', 'landing',
+] as const;
 export type Family = (typeof FAMILIES)[number];
 
 export interface Ambience {
@@ -86,6 +92,12 @@ export const PLATE_AMBIENCE: Readonly<Record<string, Ambience>> = {
   bridge: plain('night'),
   quarry: plain('night'),
   dream: plain('night'),
+  // The town on an evening of his own. None of it is the Court's, whatever is said of the hill.
+  streets: plain('streets'),
+  inn: plain('inn'),
+  fair: plain('fair'),
+  quay: plain('quay'),
+  landing: plain('landing'),
 };
 
 const SILENCE: Ambience = plain('silence');

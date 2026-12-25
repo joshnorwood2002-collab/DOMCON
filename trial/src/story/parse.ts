@@ -628,7 +628,113 @@ function settableFlag(c: Ctx, where: SourceRef, id: string): boolean {
   return true;
 }
 
+// ================================================================ numbers in text
+
+/**
+ * What stands between the braces of a number printed in a text: a name, and
+ * perhaps a form after a colon. The engine fills these in when the text is
+ * shown (fillNumbers in engine/rules.ts reads the same shape), so here they
+ * are only checked, and the text is compiled as it was written.
+ */
+const NUMBER_IN_TEXT = /^([a-z][a-z0-9_]*)(?::([a-z][a-z0-9_]*))?$/;
+
+/** The one form there is besides the plain one: `{name:figures}`. */
+const NUMBER_FORMS: readonly string[] = ['figures'];
+
+interface Braces {
+  /** Every `{name}` and `{name:form}`, as written. */
+  readonly numbers: { readonly name: string; readonly form: string | null; readonly raw: string }[];
+  /** A brace that belongs to none of them, and what it was probably meant to be (when that can be guessed). */
+  readonly stray: { readonly meant: string | null } | null;
+}
+
+function bracesIn(c: Ctx, text: string): Braces {
+  const numbers: Braces['numbers'] = [];
+  let stray: Braces['stray'] = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (ch !== '{' && ch !== '}') continue;
+    const end = ch === '{' ? text.indexOf('}', i + 1) : -1;
+    const inner = end < 0 ? null : text.slice(i + 1, end);
+    const match = inner === null ? null : NUMBER_IN_TEXT.exec(inner);
+    if (match?.[1] !== undefined) {
+      numbers.push({ name: match[1], form: match[2] ?? null, raw: text.slice(i, end + 1) });
+      i = end;
+      continue;
+    }
+    // A capital letter or a space is the usual slip: say what the braces would have to hold.
+    const tidy = inner === null ? null : NUMBER_IN_TEXT.exec(inner.trim().toLowerCase());
+    const meant = tidy?.[1] !== undefined && isNumberName(c, tidy[1]) && (tidy[2] === undefined || NUMBER_FORMS.includes(tidy[2])) ? `{${tidy[0]}}` : null;
+    stray ??= { meant };
+  }
+  return { numbers, stray };
+}
+
+/**
+ * Checks the numbers a text prints. `{doors_tried}` must name something a
+ * condition could read as a number, and `{doors_tried:figures}` is the only
+ * other form. A brace that is part of neither is left in the text, with a
+ * warning, since that is how it will be printed.
+ */
+function numbersInText(c: Ctx, where: SourceRef, text: string): void {
+  if (!text.includes('{') && !text.includes('}')) return;
+  const { numbers, stray } = bracesIn(c, text);
+  for (const number of numbers) {
+    if (!isNumberName(c, number.name)) {
+      const elsewhere = KINDS.filter((kind) => c.names[kind].has(number.name)).map((kind) => A_KIND[kind]);
+      const itIs = elsewhere.length > 0 ? `"${number.name}" is ${elsewhere.join(' and ')}, and` : `Nothing that is counted is called "${number.name}", and`;
+      reportMissing(
+        c,
+        where,
+        number.name,
+        `${number.raw} cannot be printed. ${itIs} only a number can be printed in a text: a voice, a meter, a counter, or one of ${list(SPECIALS)}.${didYouMean(number.name, numberNames(c))}`,
+      );
+    } else if (number.form !== null && !NUMBER_FORMS.includes(number.form)) {
+      error(
+        c,
+        where,
+        `${number.raw} cannot be printed: there is no form called "${number.form}".${didYouMean(number.form, NUMBER_FORMS)} {${number.name}} prints the number in words up to twelve and in figures above; {${number.name}:figures} prints it in figures always.`,
+      );
+    }
+  }
+  if (stray) {
+    warning(
+      c,
+      where,
+      `This text has a brace that is not part of a number, so it will be printed as it stands.${stray.meant ? ` Did you mean ${stray.meant}?` : ''} A number is printed by {name} or {name:figures}: the name of a voice, a meter, a counter or one of ${list(SPECIALS)}, in lowercase, with nothing else between the braces.`,
+    );
+  }
+}
+
+/** Text that is shown while the story is played, where a number may be printed: checked, trimmed and typeset. */
+function live(c: Ctx, where: SourceRef, text: string): string {
+  numbersInText(c, where, text);
+  return prose(text);
+}
+
+/**
+ * Text that describes something and is always the same (a name, an ABOUT, a
+ * PROMPT): the interface reads it straight from the story, so no number can
+ * be printed in it, and a writer who tries is told.
+ */
+function fixed(c: Ctx, where: SourceRef, text: string): string {
+  if (text.includes('{')) {
+    const first = bracesIn(c, text).numbers[0];
+    if (first) {
+      warning(
+        c,
+        where,
+        `${first.raw} will be printed as it stands, braces and all: a number can be printed only in what a node says and offers (its lines, labels, titles and reasons) and in the labels of a location's SPOT and WAY lines, not in a description that is always the same.`,
+      );
+    }
+  }
+  return prose(text);
+}
+
 // ================================================================ conditions
+
+/** The condition of something that has none of its own, and what stands in for one that could not be read: it always holds. */
+const ALWAYS: Expr = { k: 'num', v: 1 };
 
 class ConditionProblem extends Error {
   /** Set when the problem is a reference to an id, so that it can be reported once for the whole script. */
@@ -1033,7 +1139,7 @@ function parseSpeakerLine(c: Ctx, ln: Ln): Op | null {
       gate = { voice: who.id, threshold, below: parts[1] === '<' };
     }
   }
-  const text = prose(match[3] ?? '');
+  const text = live(c, ln, match[3] ?? '');
   if (text === '') error(c, ln, `${upper}: has no text after the colon. A line is written whole on one line.`);
   return gate ? { op: 'line', who, text, gate } : { op: 'line', who, text };
 }
@@ -1083,14 +1189,20 @@ function parseCheckLines(c: Ctx, n: NodeCtx, owner: Ln, what: 'ROLL' | 'CHECK', 
       const n1 = signedNumber(toks[1]?.k === 'word' ? toks[1].v : undefined);
       const reason = toks[toks.length - 1];
       const ifTok = toks[2];
-      if (n1 === null || n1 === 0 || !isWord(ifTok, 'IF') || !ifTok || !reason || reason.k !== 'str' || toks.length < 5) {
-        error(c, kid, 'A modifier is written MOD +1 IF condition "reason": a number other than zero, a condition, and a reason in quotation marks that the player will read.');
+      // The number and then the reason, with nothing between them: a slip that always applies.
+      const always = toks.length === 3;
+      if (n1 === null || n1 === 0 || !reason || reason.k !== 'str' || !ifTok || (!always && (!isWord(ifTok, 'IF') || toks.length < 5))) {
+        const late = ifTok?.k === 'str' && toks.some((tok) => isWord(tok, 'IF')) ? ' Here the IF comes after the reason: the reason is always last.' : '';
+        error(
+          c,
+          kid,
+          `A modifier is written MOD +1 IF condition "reason", or MOD +1 "reason" for one that always applies: a number other than zero, a condition if there is one, and a reason in quotation marks that the player will read.${late}`,
+        );
         continue;
       }
-      const source = kid.text.slice(ifTok.end, reason.at).trim();
-      const cond = parseCondition(c, kid, source);
+      const cond: Expr = always ? ALWAYS : parseCondition(c, kid, kid.text.slice(ifTok.end, reason.at).trim());
       if (reason.v.trim() === '') error(c, kid, 'This modifier has an empty reason. The player is shown the reason, so write it as a fact about K.\'s situation.');
-      mods.push({ n: n1, cond, reason: prose(reason.v) });
+      mods.push({ n: n1, cond, reason: live(c, kid, reason.v) });
       c.at[`${checkKey}#m${mods.length}`] = ref(kid);
     } else if (word === 'PASS' || word === 'FAIL') {
       if (kid.text !== word) error(c, kid, `${word} stands alone on its line. What happens then goes on the lines indented beneath it.`);
@@ -1229,7 +1341,7 @@ function parseOption(c: Ctx, n: NodeCtx, ln: Ln): Opt | null {
   c.at[key] = ref(ln);
   const head: OptionHead = {
     key,
-    label: prose(label),
+    label: live(c, ln, label),
     action,
     ...(split?.cond ? { cond: split.cond } : {}),
     once: flags.ONCE,
@@ -1267,7 +1379,7 @@ function parseRoll(c: Ctx, n: NodeCtx, ln: Ln): Stmt | null {
   c.at[key] = ref(ln);
   const numbers = checkNumbers(c, ln, voice.v, difficulty.v, 'ROLL');
   const lines = parseCheckLines(c, n, ln, 'ROLL', key);
-  const def: CheckDef = { key, voice: numbers.voice, difficulty: numbers.difficulty, title: prose(title.v), mods: lines.mods };
+  const def: CheckDef = { key, voice: numbers.voice, difficulty: numbers.difficulty, title: live(c, ln, title.v), mods: lines.mods };
   return { t: 'roll', ln, def, pass: lines.pass, fail: lines.fail, passLn: lines.passLn, failLn: lines.failLn };
 }
 
@@ -1784,7 +1896,7 @@ function readDeclarations(c: Ctx, roots: readonly Ln[]): Decl[] {
     const rest = kind === 'node' ? [] : toks.slice(hasName ? 3 : 2);
     if (kind === 'voice' && rest.some((tok) => isWord(tok, 'UNROLLED'))) c.unrolled.add(idTok.v);
     if (kind === 'counter' && rest.some((tok) => isWord(tok, 'HABIT'))) c.habits.add(idTok.v);
-    decls.push({ kind, ln, id: idTok.v, name: hasName ? prose(nameTok.v) : '', rest });
+    decls.push({ kind, ln, id: idTok.v, name: hasName ? fixed(c, ln, nameTok.v) : '', rest });
   }
   return decls;
 }
@@ -1868,9 +1980,9 @@ function noMore(c: Ctx, decl: Decl, from: number): void {
   }
 }
 
-function about(details: Map<string, Detail>, key = 'ABOUT'): string {
+function about(c: Ctx, details: Map<string, Detail>, key = 'ABOUT'): string {
   const detail = details.get(key);
-  return detail ? prose(detail.value) : '';
+  return detail ? fixed(c, detail.ln, detail.value) : '';
 }
 
 function readRules(c: Ctx, decl: Decl): Rules {
@@ -1924,7 +2036,7 @@ function readRules(c: Ctx, decl: Decl): Rules {
 function readGroup(c: Ctx, decl: Decl): GroupDef {
   noMore(c, decl, 0);
   const { details } = readDetails(c, decl.ln, 'a GROUP', ['ABOUT']);
-  return { id: decl.id, name: decl.name, about: about(details) };
+  return { id: decl.id, name: decl.name, about: about(c, details) };
 }
 
 function readVoice(c: Ctx, decl: Decl): VoiceDef {
@@ -1975,7 +2087,7 @@ function readVoice(c: Ctx, decl: Decl): VoiceDef {
     if (!/^\S+$/.test(capped.value)) error(c, capped.ln, 'CAPPED names one meter, the one this voice can never be rated above: CAPPED: standing.');
     else if (known(c, capped.ln, 'meter', capped.value)) cap = capped.value;
   }
-  return { id: decl.id, name: decl.name, group: groupId, about: about(details), locked, unrolled, ...(cap !== undefined ? { cap } : {}), ...(growth ? { grows: growth } : {}) };
+  return { id: decl.id, name: decl.name, group: groupId, about: about(c, details), locked, unrolled, ...(cap !== undefined ? { cap } : {}), ...(growth ? { grows: growth } : {}) };
 }
 
 function readMeter(c: Ctx, decl: Decl): MeterDef {
@@ -2004,7 +2116,7 @@ function readMeter(c: Ctx, decl: Decl): MeterDef {
       c.at[`meter:${decl.id}.zero`] = ref(ln);
     }
   }
-  return { id: decl.id, name: decl.name, about: about(details), base: base ?? 0, ...(voice !== undefined ? { voice } : {}), ...(zero !== undefined ? { zero } : {}) };
+  return { id: decl.id, name: decl.name, about: about(c, details), base: base ?? 0, ...(voice !== undefined ? { voice } : {}), ...(zero !== undefined ? { zero } : {}) };
 }
 
 /** Reads a counter. Its FEEDS line is handed back too, so that feeding in a circle can be reported on the right line once every counter has been read. */
@@ -2032,7 +2144,7 @@ function readCounter(c: Ctx, decl: Decl): { counter: CounterDef; feedsAt: Ln | n
     else if (known(c, feedsLine.ln, 'counter', feedsLine.value)) feeds = feedsLine.value;
   }
   return {
-    counter: { id: decl.id, name: decl.name === '' ? nameFromId(decl.id) : decl.name, about: about(details), kind, ...(feeds !== undefined ? { feeds } : {}) },
+    counter: { id: decl.id, name: decl.name === '' ? nameFromId(decl.id) : decl.name, about: about(c, details), kind, ...(feeds !== undefined ? { feeds } : {}) },
     feedsAt: feeds !== undefined && feedsLine ? feedsLine.ln : null,
   };
 }
@@ -2087,7 +2199,7 @@ function readItem(c: Ctx, decl: Decl): ItemDef {
   return {
     id: decl.id,
     name: decl.name,
-    about: about(details),
+    about: about(c, details),
     bonus: bonus ? parseModifiers(c, bonus.ln, 'BONUS', bonus.value) : [],
     ...(effects ? { use: effects } : {}),
   };
@@ -2129,12 +2241,12 @@ function readIdea(c: Ctx, decl: Decl): IdeaDef {
   return {
     id: decl.id,
     name: decl.name,
-    prompt: about(details, 'PROMPT'),
+    prompt: about(c, details, 'PROMPT'),
     endless,
     during: during ? parseModifiers(c, during.ln, 'WHILE', during.value) : [],
-    result: about(details, 'RESULT'),
+    result: about(c, details, 'RESULT'),
     after: after ? parseModifiers(c, after.ln, 'AFTER', after.value) : [],
-    ...(entry ? { entry: prose(entry.value) } : {}),
+    ...(entry ? { entry: fixed(c, entry.ln, entry.value) } : {}),
   };
 }
 
@@ -2160,19 +2272,19 @@ function readCharacter(c: Ctx, decl: Decl): CharacterDef {
       }
     }
   }
-  return { id: decl.id, name: decl.name, role: about(details, 'ROLE'), look };
+  return { id: decl.id, name: decl.name, role: about(c, details, 'ROLE'), look };
 }
 
 function readTask(c: Ctx, decl: Decl): TaskDef {
   noMore(c, decl, 0);
   const { details } = readDetails(c, decl.ln, 'a TASK', ['ABOUT']);
-  return { id: decl.id, name: decl.name, about: about(details) };
+  return { id: decl.id, name: decl.name, about: about(c, details) };
 }
 
 function readEnding(c: Ctx, decl: Decl): EndingDef {
   noMore(c, decl, 0);
   const { details } = readDetails(c, decl.ln, 'an ENDING', ['ABOUT']);
-  return { id: decl.id, name: decl.name, about: about(details) };
+  return { id: decl.id, name: decl.name, about: about(c, details) };
 }
 
 function readChapter(c: Ctx, decl: Decl): { chapter: ChapterDef; numbered: boolean } {
@@ -2197,7 +2309,7 @@ function readChapter(c: Ctx, decl: Decl): { chapter: ChapterDef; numbered: boole
   };
   const position = read('NUMBER', 1, 999, 'the position of the chapter in the story, a whole number from 1');
   const month = read('MONTH', 1, 12, 'the month of the year-long trial the chapter falls in, from 1 to 12');
-  return { chapter: { id: decl.id, name: decl.name, number: position ?? 1, date: about(details, 'DATE'), month: month ?? 1 }, numbered: position !== null };
+  return { chapter: { id: decl.id, name: decl.name, number: position ?? 1, date: about(c, details, 'DATE'), month: month ?? 1 }, numbered: position !== null };
 }
 
 /** One sentence in which the Court's world intrudes. It has no id: the engine knows it by its place among the others. */
@@ -2213,7 +2325,7 @@ function readCoincidence(c: Ctx, decl: Decl, ordinal: number): CoincidenceDef {
   if (!details.has('TEXT') && decl.ln.kids.length === 0 && !decl.ln.shaky) {
     error(c, decl.ln, 'This COINCIDENCE has no TEXT line. Its one sentence goes beneath it, indented two spaces: TEXT: Somewhere below, a gramophone began the same record again.');
   }
-  return { key, text: about(details, 'TEXT'), ...(split?.cond ? { cond: split.cond } : {}) };
+  return { key, text: about(c, details, 'TEXT'), ...(split?.cond ? { cond: split.cond } : {}) };
 }
 
 function readBuild(c: Ctx, decl: Decl): BuildDef {
@@ -2225,7 +2337,7 @@ function readBuild(c: Ctx, decl: Decl): BuildDef {
   const line = details.get('RATINGS');
   if (!line) {
     error(c, decl.ln, `The build "${decl.id}" has no RATINGS line. A build gives a rating to every voice: RATINGS: procedure 4, ledger 4, lungs 2.`);
-    return { id: decl.id, name: decl.name, about: about(details), ratings };
+    return { id: decl.id, name: decl.name, about: about(c, details), ratings };
   }
   for (const part of line.value.split(',')) {
     const words = part.trim().split(/\s+/).filter((w) => w !== '');
@@ -2248,7 +2360,7 @@ function readBuild(c: Ctx, decl: Decl): BuildDef {
   if (missing.length > 0) {
     error(c, line.ln, `The build "${decl.id}" must give a rating to every voice, and it leaves out ${list(missing)}. (A voice that starts at nothing is rated 0.)`);
   }
-  return { id: decl.id, name: decl.name, about: about(details), ratings };
+  return { id: decl.id, name: decl.name, about: about(c, details), ratings };
 }
 
 function readLocation(c: Ctx, decl: Decl): LocationDef {
@@ -2314,7 +2426,7 @@ function readLocation(c: Ctx, decl: Decl): LocationDef {
       const knownCharacter = character === undefined || known(c, ln, 'character', character);
       if (!known(c, ln, 'node', node.v) || !knownCharacter) continue;
       const key = `${decl.id}#s${spots.length + 1}`;
-      spots.push({ key, anchor: anchor.v, label: prose(label.v), ...(character !== undefined ? { character } : {}), node: node.v, ...cond, once });
+      spots.push({ key, anchor: anchor.v, label: live(c, ln, label.v), ...(character !== undefined ? { character } : {}), node: node.v, ...cond, once });
       c.at[key] = ref(ln);
     } else {
       const anchor = toks[1];
@@ -2332,7 +2444,7 @@ function readLocation(c: Ctx, decl: Decl): LocationDef {
       if (label.v.trim() === '') error(c, ln, 'This way out has an empty label.');
       if (!known(c, ln, 'location', to.v)) continue;
       const key = `${decl.id}#w${ways.length + 1}`;
-      ways.push({ key, anchor: anchor.v, label: prose(label.v), to: to.v, ...cond });
+      ways.push({ key, anchor: anchor.v, label: live(c, ln, label.v), to: to.v, ...cond });
       c.at[key] = ref(ln);
     }
   }
@@ -2341,7 +2453,7 @@ function readLocation(c: Ctx, decl: Decl): LocationDef {
   } else if (!plainArt) {
     error(c, decl.ln, `Every ART line of the location "${decl.id}" has an IF, so there may be no picture to show. End the list with a plain ART line that has no condition.`);
   }
-  return { id: decl.id, name: decl.name, about: about(details), art, enter, spots, ways, source: ref(decl.ln) };
+  return { id: decl.id, name: decl.name, about: about(c, details), art, enter, spots, ways, source: ref(decl.ln) };
 }
 
 function readNode(c: Ctx, decl: Decl): { node: NodeDef; lines: number[] } {

@@ -241,7 +241,7 @@ export function submissionPanel(engine: Engine, actions: PanelActions): HTMLElem
   });
   for (const idea of pencilled) {
     const rub = button('small-button rub-out', 'Rub out', () => actions.dropIdea(idea.id));
-    rub.setAttribute('aria-label', `Rub out: ${idea.name}`);
+    rub.setAttribute('aria-label', `Rub it out: ${idea.name}`);
     doc.appendChild(
       el(
         'section',

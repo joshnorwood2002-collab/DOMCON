@@ -1,7 +1,6 @@
-// Packs the build into one self-contained HTML file with the styles and the
-// script inlined. Useful wherever only a single file can be shared or hosted.
-// The file has no <html>, <head> or <body> tags of its own, so it can be
-// opened directly in a browser or dropped into a host that supplies them.
+// Packs the build into one self-contained HTML page with the styles and the
+// script inlined: a whole document, for wherever only a single file can be
+// shared or hosted. It asks for nothing from outside itself.
 //
 //   node scripts/single-file.ts [output.html]
 
@@ -16,6 +15,21 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function attribute(text: string): string {
+  return escapeHtml(text).replace(/"/g, '&quot;');
+}
+
+/**
+ * What a host that indexes its pages should know about this one: what it is,
+ * what one does in it, how it looks, and what else it might be called.
+ */
+const SEARCH =
+  "In the Matter of K. is a narrative role-playing game after Franz Kafka's The Trial, played in the browser. " +
+  'You play Josef K., a bank clerk arrested on his thirtieth birthday: you read, choose what he says and does, ' +
+  'roll dice against the Court and hear twelve inner voices through a year of chapters. ' +
+  'It looks like a ruled pocket notebook with ballpoint drawings. ' +
+  'Also: Kafka game, The Trial RPG, interactive fiction, text adventure, a game in the manner of Disco Elysium.';
+
 export async function buildSingleFile(output: string): Promise<number> {
   const config = await loadConfig();
   const dist = await buildGame({ zip: false });
@@ -23,19 +37,30 @@ export async function buildSingleFile(output: string): Promise<number> {
   // A closing script tag inside the bundle would end the inline script early.
   const js = (await readFile(path.join(dist, 'game.js'), 'utf8')).replace(/<\/script/gi, '<\\/script');
   const html = [
+    '<!DOCTYPE html>',
+    '<html lang="en">',
+    '<head>',
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>${escapeHtml(config.title)}</title>`,
-    `<meta name="description" content="${escapeHtml(config.description).replace(/"/g, '&quot;')}">`,
+    `<meta name="claude:search" content="${attribute(SEARCH)}">`,
+    `<meta name="description" content="${attribute(config.description)}">`,
+    `<meta name="theme-color" content="${attribute(config.themeColor)}">`,
     '<style>',
     // One deliberate look: ink and paper, whatever theme the host uses.
     `:root { color-scheme: dark; background: ${config.themeColor}; }`,
     'html, body { height: 100%; margin: 0; }',
     css.replace(/<\/style/gi, '<\\/style'),
     '</style>',
+    '</head>',
+    '<body>',
     '<div id="app"></div>',
     `<noscript>${escapeHtml(config.title)} needs JavaScript to run.</noscript>`,
     '<script>',
     js,
     '</script>',
+    '</body>',
+    '</html>',
     '',
   ].join('\n');
   await mkdir(path.dirname(output), { recursive: true });

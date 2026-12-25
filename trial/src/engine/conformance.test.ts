@@ -960,6 +960,49 @@ test('a chosen check rolls with the modifiers that apply, runs its branch and th
   }
 });
 
+test('a MOD with no IF is a slip that always applies: shown as applying, counted in the chance and in the roll', () => {
+  const g = play(`
+NODE t.begin
+  > move t.room
+  CHOICE
+    * CHECK reason 5 [Read the notice.] FINAL
+      MOD +2 "He is a superior here"
+      MOD -1 IF tired "He is tired"
+      PASS
+        NARRATOR: Read.
+      FAIL
+        NARRATOR: Swims.
+      LOOP
+    * "Yawn." ONCE
+      > set tired
+      LOOP
+    * "Leave."
+      ROLL lungs 3 "Get out"
+        MOD -1 "The stairs are steep"
+        PASS
+        FAIL
+      EXIT
+`);
+  assert.deepEqual(option(g.e, 't.begin#o1').check?.mods, [
+    { reason: 'He is a superior here', n: 2, active: true },
+    { reason: 'He is tired', n: -1, active: false },
+  ]);
+  assert.equal(option(g.e, 't.begin#o1').check?.chance, brute(4 + 2, 5));
+  g.e.choose('t.begin#o2');
+  assert.equal(option(g.e, 't.begin#o1').check?.chance, brute(4 + 2 - 1, 5));
+  const r = checksOf(g.e.choose('t.begin#o1'))[0];
+  assert.ok(r);
+  assert.deepEqual(r.mods, [
+    { reason: 'He is a superior here', n: 2 },
+    { reason: 'He is tired', n: -1 },
+  ]);
+  assert.equal(r.total, 4 + 2 - 1 + r.dice[0]);
+  const forced = checksOf(g.e.choose('t.begin#o3'))[0];
+  assert.ok(forced);
+  assert.deepEqual(forced.mods, [{ reason: 'The stairs are steep', n: -1 }]);
+  assert.equal(forced.total, 2 - 1 + forced.dice[0]);
+});
+
 const CLIMB = `
 NODE t.begin
   > move t.room

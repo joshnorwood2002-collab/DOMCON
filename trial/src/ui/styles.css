@@ -221,7 +221,8 @@ ol, ul { list-style: none; }
 .mark.way .mark-dot { border-radius: 4px 6px 3px 5px; }
 .mark.before .mark-dot { border-style: dashed; box-shadow: none; }
 .mark:focus-visible { outline: none; }
-.mark:focus-visible .mark-dot { outline: 2px solid var(--deep-violet); outline-offset: 2px; }
+/* On a dark plate the ring needs paper under it to be seen. */
+.mark:focus-visible .mark-dot { outline: 3px solid var(--deep-violet); outline-offset: 2px; box-shadow: 0 0 0 2px var(--paper); }
 
 /* ---------------------------------------------------------------- the sheet */
 

@@ -927,7 +927,14 @@ test('flow: MOD after PASS or FAIL, and other lines out of place under a check',
 
 test('flow: a malformed MOD', () => {
   const mod = (line: string): string => inNode('ROLL reason 9 "Try"', `  ${line}`, '  PASS', '  FAIL', 'EXIT');
-  onlyError(mod('MOD +1 "An apple"'), 3, /A modifier is written MOD \+1 IF condition "reason"/);
+  onlyError(mod('MOD +1'), 3, /A modifier is written MOD \+1 IF condition "reason", or MOD \+1 "reason" for one that always applies/);
+  onlyError(mod('MOD "An apple"'), 3, /A modifier is written/);
+  onlyError(mod('MOD +0 "An apple"'), 3, /A modifier is written/);
+  onlyError(mod('MOD +1 has(apple) "An apple"'), 3, /A modifier is written/);
+  onlyError(mod('MOD +1 IF "An apple"'), 3, /A modifier is written/);
+  onlyError(mod('MOD +1 "An apple" "Another"'), 3, /A modifier is written/);
+  onlyError(mod('MOD +1 "An apple" IF has(apple)'), 3, /Here the IF comes after the reason: the reason is always last/);
+  onlyError(mod('MOD +1 ""'), 3, /empty reason/);
   onlyError(mod('MOD IF has(apple) "An apple"'), 3, /A modifier is written/);
   onlyError(mod('MOD +0 IF has(apple) "An apple"'), 3, /A modifier is written/);
   onlyError(mod('MOD +1 IF has(apple)'), 3, /A modifier is written/);
@@ -939,6 +946,38 @@ test('flow: a malformed MOD', () => {
   assert.equal(roll.check.mods[0]?.n, -2);
   assert.equal(roll.check.mods[0]?.reason, 'It is complicated');
   assert.equal(roll.check.mods[0]?.cond.k, 'and');
+});
+
+test('flow: a MOD with no IF is a slip that always applies', () => {
+  const story = compiled(
+    inNode(
+      'ROLL reason 9 "Try"',
+      '  MOD +2 "He is a superior here"',
+      '  MOD -1 IF has(apple) "An apple"',
+      '  PASS',
+      '  FAIL',
+      'CHOICE',
+      '  * CHECK reason 3 "Ask" FINAL',
+      '    MOD -2 "It is \\"late\\" -- very"',
+      '    PASS',
+      '    FAIL',
+      'EXIT',
+    ),
+  );
+  const ops = node(story, 'a.begin').ops;
+  const roll = ops[0];
+  assert.ok(roll && roll.op === 'roll');
+  // The condition of a slip that has none is one that always holds, so nothing that reads a CheckMod needs to know the difference.
+  assert.deepEqual(roll.check.mods[0], { n: 2, cond: { k: 'num', v: 1 }, reason: 'He is a superior here' });
+  assert.equal(roll.check.mods[1]?.cond.k, 'call');
+  const asked = ops.find((op) => op.op === 'choice');
+  assert.ok(asked && asked.op === 'choice');
+  assert.deepEqual(asked.options[0]?.check?.mods, [{ n: -2, cond: { k: 'num', v: 1 }, reason: 'It is \u201Clate\u201D \u2014 very' }]);
+  // Each MOD line is still found by its own key, whichever form it has.
+  const at = originsOf(story)?.at ?? {};
+  assert.equal(at['a.begin#c1#m1']?.line, 3);
+  assert.equal(at['a.begin#c1#m2']?.line, 4);
+  assert.equal(at['a.begin#c2#m1']?.line, 9);
 });
 
 test('flow: a CHOICE with no options', () => {

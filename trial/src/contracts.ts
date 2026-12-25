@@ -76,7 +76,11 @@ export type Effect =
   | { readonly fx: 'faircopy' }
   | { readonly fx: 'sound'; readonly cue: Id };
 
-/** One conditional bonus or penalty on a check, shown to the player with its reason. */
+/**
+ * One conditional bonus or penalty on a check, shown to the player with its reason.
+ * A slip the script writes with no condition (`MOD +2 "He is a superior here"`)
+ * has one that always holds: `{ k: 'num', v: 1 }`.
+ */
 export interface CheckMod {
   readonly n: number;
   readonly cond: Expr;
