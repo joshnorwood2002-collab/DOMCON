@@ -25,10 +25,11 @@ function attribute(text: string): string {
  */
 const SEARCH =
   "In the Matter of K. is a narrative role-playing game after Franz Kafka's The Trial, played in the browser. " +
-  'You play Josef K., a bank clerk arrested on his thirtieth birthday: you read, choose what he says and does, ' +
-  'roll dice against the Court and hear twelve inner voices through a year of chapters. ' +
+  'You make your own accused on a form (a name, a drawn portrait, points placed on twelve inner voices), ' +
+  'are arrested on the morning of a thirtieth birthday, and play the year that follows: you read, choose what is said and done, ' +
+  "roll dice against the Court, and on free evenings walk out into a town from Kafka's other stories. There are six endings. " +
   'It looks like a ruled pocket notebook with ballpoint drawings. ' +
-  'Also: Kafka game, The Trial RPG, interactive fiction, text adventure, a game in the manner of Disco Elysium.';
+  'Also: Kafka game, The Trial RPG, interactive fiction, text adventure, character creation, a game in the manner of Disco Elysium.';
 
 export async function buildSingleFile(output: string): Promise<number> {
   const config = await loadConfig();
