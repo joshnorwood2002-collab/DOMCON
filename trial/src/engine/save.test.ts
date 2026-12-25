@@ -450,8 +450,8 @@ test('every field replaced by every kind of junk: the save loads safely or is re
     { all_a_joke: 'held', whole_life: null },
   ];
   const fields = Object.keys(doc().state);
-  assert.equal(fields.length, 28, 'every field of GameState is covered');
-  for (const field of ['attempts', 'coincidences']) assert.ok(fields.includes(field), field);
+  assert.equal(fields.length, 31, 'every field of GameState is covered');
+  for (const field of ['attempts', 'coincidences', 'who', 'scores', 'signature']) assert.ok(fields.includes(field), field);
   let loaded = 0;
   let refused = 0;
   for (const field of fields) {

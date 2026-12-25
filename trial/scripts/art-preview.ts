@@ -3,6 +3,8 @@
 //   node scripts/art-preview.ts                  every plate, the heads and the cover
 //   node scripts/art-preview.ts --only id,id     only these plates
 //   node scripts/art-preview.ts --heads          only the sheet of heads, the cover figure and the marks
+//   node scripts/art-preview.ts --self           only the sheets of protagonists: thirty made-up ones, one look on
+//                                                 twenty-four face words, and the newer hair and headgear at each turn
 //
 // Each plate is drawn at 1000x600 and at 360x216 (a phone), in its own manner,
 // the other manner ("inverted"), and in the Court's manner at closeness 0 and
@@ -15,7 +17,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import type { FigureOnStage, Look } from '../src/contracts.ts';
+import type { Appearance, FigureOnStage, Look } from '../src/contracts.ts';
 import { CATALOGUE, LOOK_VOCABULARY } from '../src/art/catalogue.ts';
 import { drawFigure } from '../src/art/figure.ts';
 import { createArt } from '../src/art/index.ts';
@@ -61,6 +63,45 @@ const HEADS: readonly { id: string; look: string }[] = [
   { id: 'nobody', look: '' },
 ];
 
+/**
+ * Thirty protagonists a player might make, for the sheet that is looked at
+ * before anything about them is changed: a different face word each, every
+ * kind of hair and headgear, each turn of the head, every wash and ground,
+ * every medium, and women, men and people who are neither in no order.
+ */
+const SELVES: readonly { face: string; look: string }[] = [
+  { face: 'k', look: 'build=slight age=young hair=cropped dress=suit' },
+  { face: 'anna', look: 'build=slight age=young hair=bob dress=blouse' },
+  { face: '3', look: 'age=young hair=curls dress=jumper turn=three_quarter' },
+  { face: 'marta', look: 'age=middle hair=plait dress=dress ground=hatch' },
+  { face: '7', look: 'age=young hair=tousled dress=shirt eyes=hollow ground=red' },
+  { face: 'otto', look: 'build=stout age=middle hair=quiff face=moustache dress=frock_coat extra=spectacles' },
+  { face: '11', look: 'build=tall age=young hair=bob dress=tunic turn=three_quarter skin=violet ground=violet medium=colour' },
+  { face: 'ruth', look: 'age=old hair=bun dress=dress extra=spectacles medium=pencil' },
+  { face: '14', look: 'age=young hair=curls dress=shirt medium=red' },
+  { face: 'lev', look: 'build=slight age=young hair=tousled dress=overcoat turn=profile' },
+  { face: '19', look: 'age=middle head=hood dress=overcoat eyes=shadowed ground=hatch' },
+  { face: 'ilse', look: 'build=small age=young hair=plait dress=apron turn=three_quarter' },
+  { face: '23', look: 'build=tall age=middle hair=bald dress=jumper eyes=staring' },
+  { face: 'jan', look: 'age=young hair=quiff dress=suit turn=three_quarter extra=earring' },
+  { face: '28', look: 'age=middle hair=cropped head=coif dress=tunic skin=graphite' },
+  { face: 'edda', look: 'age=young hair=long dress=dress extra=stripes ground=red' },
+  { face: '31', look: 'build=stout age=old hair=curls face=full_beard dress=tunic skin=blue ground=red' },
+  { face: 'noa', look: 'build=slight age=young hair=bob dress=jumper turn=profile extra=earring' },
+  { face: '36', look: 'age=young hair=short dress=shirt skin=red medium=red' },
+  { face: 'felix', look: 'age=middle hair=parted face=goatee dress=suit extra=spectacles turn=three_quarter' },
+  { face: '40', look: 'age=young hair=tousled dress=jumper eyes=staring turn=three_quarter medium=pencil' },
+  { face: 'mina', look: 'build=slight age=middle hair=plait dress=blouse turn=profile ground=violet' },
+  { face: '44', look: 'build=bent age=old hair=scribble face=whiskers dress=rags eyes=hollow' },
+  { face: 'sasha', look: 'age=young hair=curls head=bowler dress=overcoat' },
+  { face: '49', look: 'age=young head=hood dress=smock turn=three_quarter skin=violet medium=colour' },
+  { face: 'greta', look: 'build=stout age=middle hair=bob dress=apron extra=spectacles ground=hatch' },
+  { face: '52', look: 'build=small age=young hair=quiff dress=travelling_suit turn=profile eyes=shadowed' },
+  { face: 'pavel', look: 'build=tall age=middle hair=short face=stubble dress=shirt eyes=shadowed ground=flames' },
+  { face: '57', look: 'age=young hair=bun head=kerchief dress=apron extra=earring' },
+  { face: 'vera', look: 'build=slight age=young hair=plait head=coif dress=tunic turn=three_quarter ground=red' },
+];
+
 function parseLook(text: string): Look {
   const look: Record<string, string> = {};
   for (const pair of text.split(/\s+/)) {
@@ -95,13 +136,14 @@ async function main(): Promise<void> {
   const onlyAt = args.indexOf('--only');
   const only = onlyAt >= 0 ? new Set((args[onlyAt + 1] ?? '').split(',')) : null;
   const headsOnly = args.includes('--heads');
+  const selfOnly = args.includes('--self');
   const art = createArt();
   const anchors = art.sceneAnchors();
   const drawn = new Set(PLATES.map((p) => p.id));
   const shots: Shot[] = [];
   const report: string[] = [];
 
-  if (!headsOnly) {
+  if (!headsOnly && !selfOnly) {
     for (const entry of CATALOGUE) {
       if (only ? !only.has(entry.id) : !drawn.has(entry.id)) continue;
       const figures: FigureOnStage[] = entry.people.slice(0, 3).map((anchor, i) => {
@@ -127,7 +169,42 @@ async function main(): Promise<void> {
       void anchors;
     }
   }
-  if (!only) {
+  if (!only && (selfOnly || !headsOnly)) {
+    // The protagonist: what a player can make of themselves.
+    const made = (face: string, look: string): string => art.self({ face, drawing: null, look: parseLook(look) } satisfies Appearance);
+    const selves = SELVES.map((s) => made(s.face, s.look));
+    const page = sheet(selves, 6, 300, 400);
+    shots.push({ name: 'self', svg: page.svg, width: page.width, height: page.height });
+    const phone = sheet(selves, 10, 56, 75, 6);
+    shots.push({ name: 'self.phone', svg: phone.svg, width: phone.width, height: phone.height });
+    // One look on twenty-four face words: the sheet a player chooses a face from.
+    const words = Array.from({ length: 24 }, (_, i) => String(i + 1));
+    for (const [name, look] of [['plain', 'age=young hair=short dress=shirt'], ['bob', 'age=young hair=bob dress=blouse'], ['turned', 'hair=parted dress=suit turn=three_quarter']] as const) {
+      const faces = sheet(words.map((w) => made(w, look)), 8, 225, 300);
+      shots.push({ name: `self.faces.${name}`, svg: faces.svg, width: faces.width, height: faces.height });
+    }
+    // Everything a protagonist brought to the vocabulary, at each turn of the head.
+    const turns = LOOK_VOCABULARY['turn'] ?? [];
+    const rows: [string, string[]][] = [
+      ['hair', ['hair=curls', 'hair=tousled', 'hair=bob', 'hair=plait', 'hair=quiff']],
+      ['head', ['head=hood', 'head=coif', 'extra=spectacles', 'extra=earring hair=bob', 'extra=stripes']],
+      ['eyes', ['eyes=staring', 'eyes=hollow', 'eyes=shadowed', 'skin=red', 'medium=red hair=curls']],
+      ['dress', ['dress=jumper', 'dress=tunic', 'dress=shirt', 'ground=violet hair=bob', 'ground=red hair=tousled dress=jumper']],
+    ];
+    for (const [name, looks] of rows) {
+      const cells = turns.flatMap((turn) => looks.map((look, i) => made(name + i, `age=young dress=shirt ${look} turn=${turn}`)));
+      const grid = sheet(cells, looks.length, 240, 320);
+      shots.push({ name: `self.${name}`, svg: grid.svg, width: grid.width, height: grid.height });
+    }
+    // The same things on people standing, as they are met in a room.
+    const standing: Look[] = rows.flatMap(([, looks]) => looks.map((look) => parseLook(`age=young dress=shirt ${look}`)));
+    const pen = new Pen('figures/self');
+    const w = standing.length * 110 + 40;
+    pen.rule(40, 34, 0, w, 400);
+    standing.forEach((look, i) => drawFigure(pen, { x: 75 + i * 110, y: 370, scale: 300, character: 'self' + i, look, facing: i % 2 === 0 ? 1 : -1 }));
+    shots.push({ name: 'self.figures', svg: pen.svg(w, 400), width: w, height: 400 });
+  }
+  if (!only && !selfOnly) {
     const cards = HEADS.map((h) => art.portrait(h.id, parseLook(h.look)));
     const big = sheet(cards, 6, 300, 400);
     shots.push({ name: 'heads', svg: big.svg, width: big.width, height: big.height });

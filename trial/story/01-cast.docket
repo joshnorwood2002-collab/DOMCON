@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------- the lodging
 
 CHARACTER grubach "Frau Grubach"
-  ROLE: His landlady
+  ROLE: {His} landlady
   LOOK: build=stout age=old hair=bun dress=apron prop=stocking medium=pencil
 
 CHARACTER burstner "Fräulein Bürstner"
@@ -115,7 +115,7 @@ CHARACTER second_gentleman "The other gentleman"
 // ---------------------------------------------------------------- the advocate's house
 
 CHARACTER uncle "Uncle Karl"
-  ROLE: His uncle, from the country
+  ROLE: {His} uncle, from the country
   LOOK: build=stout age=old hair=scribble head=panama face=stubble dress=overcoat prop=cigar turn=profile
 
 CHARACTER huld "Advocate Huld"
@@ -160,7 +160,7 @@ CHARACTER elsa "Elsa"
   ROLE: She waits at table in a wine-house
   LOOK: build=medium age=young hair=scribble dress=dress turn=three_quarter
 
-CHARACTER mother "His mother"
+CHARACTER mother "{His} mother"
   ROLE: In a small town
   LOOK: build=bent age=old hair=bun head=shawl dress=dress medium=pencil
 

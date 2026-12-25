@@ -13,6 +13,8 @@
 import type {
   CheckDef,
   CheckResult,
+  Disposition,
+  Draft,
   Effect,
   Engine,
   GameEvent,
@@ -22,29 +24,36 @@ import type {
   Notice,
   Op,
   OptionView,
+  Particulars,
   Position,
+  Protagonist,
   Story,
   View,
 } from '../contracts.ts';
 import { pickIndex, rollDie, seedRng } from './rng.ts';
 import {
+  beginning,
+  ceilingOf,
   checkOdds,
   choiceAt,
   effectiveRating,
   evalExpr,
-  fillNumbers,
   isSet,
   lookup,
   meterMax,
   numberIn,
   offeredOptions,
+  ownProtagonist,
   pencilRoom,
   placeView,
+  printLive,
+  printText,
   ratingParts,
   stageOf,
+  tidyProtagonist,
 } from './rules.ts';
-import type { ChoiceOp, Offer } from './rules.ts';
-import { RECORD_MAX, blankState, cloneState, fillMeters, trimMeters } from './save.ts';
+import type { Beginning, ChoiceOp, Offer } from './rules.ts';
+import { RECORD_MAX, beginState, blankState, cloneState, draftOf, trimMeters } from './save.ts';
 
 // A script that goes round in circles without ever needing the player would
 // hang the page. No honest stretch of story comes near this many ops.
@@ -54,13 +63,18 @@ const MAX_STACK = 32;
 
 type LineOp = Extract<Op, { op: 'line' }>;
 
-/** The base rating of every voice for a new game: what the build says, and nothing for a voice it leaves out. Throws when there is no such build. */
-function startingRatings(story: Story, choice: NewGame): Record<Id, number> {
+/**
+ * The numbers a new game starts with: from the build alone (what it says for
+ * every voice, and nothing for a voice it leaves out), or from the build and
+ * the player's own disposition. Throws when there is no such build, or when
+ * the disposition is not one the story's rules of creation allow.
+ */
+function startingCharacter(story: Story, choice: NewGame): Beginning {
   const build = typeof choice.build === 'string' ? lookup(story.builds, choice.build) : undefined;
   if (!build) throw new Error(`start: there is no build "${String(choice.build)}"`);
-  const ratings: Record<Id, number> = {};
-  for (const id of Object.keys(story.voices)) ratings[id] = Math.max(0, Math.trunc(numberIn(build.ratings, id)));
-  return ratings;
+  const from = beginning(story, build.id, choice.disposition);
+  if (from.problems.length > 0) throw new Error(`start: the character cannot be played as it was made. ${from.problems.join(' ')}`);
+  return from;
 }
 
 export function createEngine(story: Story): Engine {
@@ -186,7 +200,8 @@ export function createEngine(story: Story): Engine {
       if (!def || !mine || mine.status !== 'mulling' || def.endless) continue;
       mine.status = 'held';
       notice({ kind: 'idea', id, what: 'matured' });
-      if (def.entry !== undefined) fileNote(def.entry);
+      // An entry is always the same text, so it prints no number; it does name whoever is accused.
+      if (def.entry !== undefined) fileNote(printText(story, state.who, def.entry));
     }
   }
 
@@ -297,7 +312,7 @@ export function createEngine(story: Story): Engine {
       if (op.gate.below ? rating >= op.gate.threshold : rating < op.gate.threshold) return;
     }
     // A number the line prints is the number at the moment the line is read.
-    const text = fillNumbers(story, state, op.text);
+    const text = printLive(story, state, op.text);
     // Every line the file speaks is also a leaf of it.
     if (op.who.kind === 'file') {
       fileNote(text, op.gate);
@@ -321,9 +336,9 @@ export function createEngine(story: Story): Engine {
     }
     // Nothing is kept for a voice at zero, so that a state reads back from a save exactly as it was.
     delete state.attempts[voice];
-    const def = lookup(story.voices, voice);
     const base = numberIn(state.ratings, voice);
-    if (!def || def.locked || base >= story.rules.maxRating) return;
+    // A locked voice has a ceiling of nothing: it changes only through the story.
+    if (base >= ceilingOf(story, state, voice)) return;
     state.ratings[voice] = base + 1;
     notice({ kind: 'voice', id: voice, delta: 1, habit: true });
   }
@@ -342,7 +357,7 @@ export function createEngine(story: Story): Engine {
     const coincidence = open[drawn.index];
     if (!coincidence) return;
     state.coincidences[coincidence.key] = true;
-    emit({ t: 'coincidence', text: coincidence.text });
+    emit({ t: 'coincidence', text: printText(story, state.who, coincidence.text) });
   }
 
   /**
@@ -365,7 +380,7 @@ export function createEngine(story: Story): Engine {
     const result: CheckResult = {
       key: check.key,
       voice: check.voice,
-      title: offered ?? fillNumbers(story, state, check.title),
+      title: offered ?? printLive(story, state, check.title),
       difficulty: check.difficulty,
       dice: [k.die, court.die],
       rating: odds.rating,
@@ -558,7 +573,7 @@ export function createEngine(story: Story): Engine {
   function optionView(o: Offer): OptionView {
     const base = {
       key: o.def.key,
-      label: fillNumbers(story, state, o.def.label),
+      label: printLive(story, state, o.def.label),
       action: o.def.action,
       chosenBefore: isSet(state.chosen, o.def.key),
       door: o.def.door,
@@ -587,13 +602,14 @@ export function createEngine(story: Story): Engine {
 
     start(choice: NewGame): GameEvent[] {
       // Everything that can be wrong with the request is found before the old game is given up.
-      const ratings = startingRatings(story, choice);
+      const character = startingCharacter(story, choice);
       const previous = state;
       const fresh = blankState(story);
-      fresh.ratings = ratings;
+      // Whoever is accused is taken as given, tidied: nothing about them can stop a game.
+      fresh.who = choice.who === undefined ? ownProtagonist(story) : tidyProtagonist(story, choice.who);
       fresh.rng = seedRng(choice.seed);
       for (const id of choice.before) if (typeof id === 'string' && !fresh.before.includes(id)) fresh.before.push(id);
-      fillMeters(story, fresh);
+      beginState(story, fresh, character);
       state = fresh;
       out = [];
       collapsed = [];
@@ -639,7 +655,7 @@ export function createEngine(story: Story): Engine {
       const def = picked.def;
       return transact(() => {
         // The label as it was offered: its numbers are read before the pick changes anything.
-        const label = fillNumbers(story, state, def.label);
+        const label = printLive(story, state, def.label);
         emit({ t: 'echo', text: label, action: def.action });
         state.chosen[def.key] = true;
         if (def.door) {
@@ -697,14 +713,32 @@ export function createEngine(story: Story): Engine {
 
     spendPoint(voice: Id): boolean {
       return adjust(() => {
-        const def = lookup(story.voices, voice);
-        if (!def || def.locked || state.points < 1) return false;
+        if (state.points < 1) return false;
         const base = numberIn(state.ratings, voice);
-        if (base >= story.rules.maxRating) return false;
+        // The ceiling of a locked voice, or of one the story does not have, is nothing.
+        if (base >= ceilingOf(story, state, voice)) return false;
         state.points -= 1;
         state.ratings[voice] = base + 1;
         return true;
       });
+    },
+
+    ceiling(voice: Id): number {
+      return ceilingOf(story, state, voice);
+    },
+
+    tell(text: string, who?: Particulars): string {
+      // Somebody still being made on the form is tidied like anybody else, so that what is shown there is what a game would print.
+      const whom = who === undefined ? state.who : tidyProtagonist(story, who);
+      return printText(story, whom, typeof text === 'string' ? text : '');
+    },
+
+    tidy(who: unknown): Protagonist {
+      return tidyProtagonist(story, who);
+    },
+
+    draft(build: Id, disposition?: Disposition): Draft {
+      return draftOf(story, build, disposition);
     },
 
     stage(): number {

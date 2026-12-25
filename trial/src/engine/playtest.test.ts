@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { formatReport, verdict } from '../../scripts/playtest.ts';
+import { bracesInFixedTexts, formatReport, verdict } from '../../scripts/playtest.ts';
 import { sweep } from './bot.ts';
 import { choice, corridorStory, end, exit, fx, go, makeStory, opt, say } from './testkit.ts';
 
@@ -60,6 +60,44 @@ test('stuck runs and errors fail the playtest and are printed with the command t
   assert.match(text, /a\.cellar/);
 });
 
+test('a text shown with a brace still in it fails the playtest, and the run is printed with the command that replays it', () => {
+  const story = makeStory({
+    endings: ['out'],
+    nodes: { 'a.begin': [say('{She} rang, and {K}. answered.'), choice(opt('Leave {her} to it', [end('out')]))] },
+  });
+  const report = sweep(story, { runs: 12 });
+  assert.equal(report.finished, 12, 'the runs themselves are healthy');
+  assert.deepEqual(verdict(report, false), { ok: false, reasons: ['12 run(s) showed a text with a brace still in it'] });
+  const text = formatReport(story, report, 'a test', false);
+  assert.match(text, /BRACES: runs in which a text reached the player with a brace still in it \(12\)/);
+  assert.match(text, /after "start as plain", in the node a\.begin: "\{She\} rang, and K\. answered\."/);
+  assert.ok(text.includes('replay: node scripts/playtest.ts --seed 1 --policy explorer --build plain\n'), 'the story\u2019s own protagonist needs no --cast');
+  // The second round of the builds is played by somebody else, and says so.
+  assert.match(text, /seed 3, explorer, plain, played by a "she": /);
+  assert.ok(text.includes('replay: node scripts/playtest.ts --seed 3 --policy explorer --build plain --before out --cast she\n'));
+  assert.ok(text.includes('--cast they\n'));
+  // Written as the format has it, the same story is healthy for everybody.
+  const sound = makeStory({ endings: ['out'], nodes: { 'a.begin': [say('{He} rang, and {K}. answered.'), choice(opt('Leave {him} to it', [end('out')]))] } });
+  const clean = sweep(sound, { runs: 12 });
+  assert.deepEqual(verdict(clean, true), { ok: true, reasons: [] });
+  assert.doesNotMatch(formatReport(sound, clean, 'a test', false), /BRACES/);
+});
+
+test('the texts a story keeps are read for all three casts, since no run shows every one of them', () => {
+  const story = makeStory({ endings: ['out'], tasks: ['find'], characters: ['usher'], nodes: { 'a.begin': [end('out')] } });
+  assert.deepEqual(bracesInFixedTexts(story), []);
+  const named = (name: string, about: string): typeof story => ({
+    ...story,
+    endings: { out: { id: 'out', name, about } },
+    characters: { usher: { id: 'usher', name: '{Herr} {K}.\u2019s usher', role: 'Shows {him} out', look: {} } },
+  });
+  assert.deepEqual(bracesInFixedTexts(named('{K}. Goes', '{He} went, {a man|a woman|somebody} alone.')), []);
+  assert.deepEqual(bracesInFixedTexts(named('{k}. Goes', '{She} went after {leaves} leaves.')), [
+    'the name of the ending out: "{k}. Goes"',
+    'the about of the ending out: "{She} went after {leaves} leaves."',
+  ]);
+});
+
 test('content never reached fails only a strict playtest, and is listed with where it is written', () => {
   const story = makeStory({
     endings: ['out', 'acquitted'],
@@ -110,8 +148,41 @@ test('the command replays one run in full', () => {
   assert.equal(run('--fixture', '--seed', '3', '--policy', 'first').out, result.out);
 });
 
+test('the command replays a run as somebody else, and every text is printed for them', () => {
+  // A run in which the usher comes out to call the accused in.
+  const own = run('--fixture', '--seed', '2', '--policy', 'explorer');
+  const result = run('--fixture', '--seed', '2', '--policy', 'explorer', '--cast', 'she');
+  assert.equal(result.status, 0, result.err);
+  const played = /Replaying seed 2, policy explorer, played by (\S+) (\p{Lu})\. \(she, Herr\)\n/u.exec(result.out);
+  assert.ok(played, result.out.slice(0, 200));
+  const letter = played[2] ?? '';
+  // The usher asks for the accused by their letter, and what they say is set down under it.
+  assert.match(own.out, /The Usher: K\.\? He will see you now\./);
+  assert.notEqual(letter, 'K', 'somebody else');
+  assert.ok(result.out.includes(`The Usher: ${letter}.? He will see you now.`), 'a line of the script');
+  assert.ok(result.out.includes(`\n    ${letter}.: `), 'what the player says');
+  assert.doesNotMatch(result.out, /[{}]/);
+  assert.doesNotMatch(result.out, /with a brace still in it/);
+  // The game itself is the same game: the dice do not know who is playing.
+  const rolls = (out: string): string[] => out.split('\n').filter((line) => /\[(application|hearing|roll): /.test(line));
+  assert.deepEqual(rolls(result.out), rolls(own.out));
+  assert.equal(run('--fixture', '--seed', '2', '--policy', 'explorer', '--cast', 'she').out, result.out);
+  assert.equal(run('--fixture', '--seed', '2', '--policy', 'explorer', '--cast', 'own').out, own.out);
+});
+
 test('the command refuses arguments it does not understand, with exit status 2', () => {
-  for (const args of [['--bogus'], ['--runs'], ['--runs', 'many'], ['--runs', '0'], ['--seed', '3'], ['--policy', 'explorer'], ['--seed', '3', '--policy', 'clever'], ['--fixture', '--seed', '3', '--policy', 'first', '--build', 'nobody']]) {
+  for (const args of [
+    ['--bogus'],
+    ['--runs'],
+    ['--runs', 'many'],
+    ['--runs', '0'],
+    ['--seed', '3'],
+    ['--policy', 'explorer'],
+    ['--seed', '3', '--policy', 'clever'],
+    ['--fixture', '--seed', '3', '--policy', 'first', '--build', 'nobody'],
+    ['--fixture', '--seed', '3', '--policy', 'first', '--cast', 'it'],
+    ['--fixture', '--cast', 'she'],
+  ]) {
     const result = run(...args);
     assert.equal(result.status, 2, args.join(' '));
     assert.match(result.err, /^playtest: /);

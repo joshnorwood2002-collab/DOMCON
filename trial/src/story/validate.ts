@@ -300,14 +300,18 @@ export function validateStory(story: Story, env: ValidateEnv = {}, options: { st
   // ---------------------------------------------------------------- looks and sounds
   if (env.looks) {
     const vocabulary = env.looks;
-    for (const character of Object.values(story.characters)) {
-      const at = where.at(`character:${character.id}.look`, where.at(`character:${character.id}`));
-      for (const [key, value] of Object.entries(character.look)) {
+    // The protagonist the script is written about is drawn like anybody else, and from the same vocabulary.
+    const drawn = [
+      ...Object.values(story.characters).map((character) => ({ on: character.id, look: character.look, at: where.at(`character:${character.id}.look`, where.at(`character:${character.id}`)) })),
+      { on: 'the PROTAGONIST', look: story.protagonist.appearance.look, at: where.at('protagonist.look', where.at('protagonist')) },
+    ];
+    for (const { on, look, at } of drawn) {
+      for (const [key, value] of Object.entries(look)) {
         const values = has(vocabulary, key) ? vocabulary[key] : undefined;
         if (!values) {
-          warning(at, `The art does not know the LOOK key "${key}" (on ${character.id}), so it will be ignored.${didYouMean(key, Object.keys(vocabulary))} Run "npm run lint-story -- --looks" for the list.`);
+          warning(at, `The art does not know the LOOK key "${key}" (on ${on}), so it will be ignored.${didYouMean(key, Object.keys(vocabulary))} Run "npm run lint-story -- --looks" for the list.`);
         } else if (!values.includes(value)) {
-          warning(at, `The art does not know "${value}" for the LOOK key "${key}" (on ${character.id}), so it will be ignored.${didYouMean(value, values)} It knows ${values.join(', ')}.`);
+          warning(at, `The art does not know "${value}" for the LOOK key "${key}" (on ${on}), so it will be ignored.${didYouMean(value, values)} It knows ${values.join(', ')}.`);
         }
       }
     }

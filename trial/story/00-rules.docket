@@ -1,6 +1,7 @@
 // The frame of the game: the rules' numbers, the twelve voices in their three
-// groups, the two reserves, the accounts the Court keeps of K.'s conduct, and
-// the K. every game begins with. See docs/DESIGN.md.
+// groups, the two reserves, the accounts the Court keeps of the accused's
+// conduct, the protagonist the script is written about, and the rules by which
+// a player makes their own. See docs/DESIGN.md.
 
 RULES
   MAX_RATING: 6
@@ -12,29 +13,29 @@ RULES
 // ---------------------------------------------------------------- the voices
 
 GROUP bank "The Bank"
-  ABOUT: The mind he took to the office each morning: rank, reckoning, the hour, the speech.
+  ABOUT: The mind {he} took to the office each morning: rank, reckoning, the hour, the speech.
 
 GROUP lodging "The Lodging"
-  ABOUT: The mind he kept at home: who saw, who might help, breakfast, and what his hands had already done.
+  ABOUT: The mind {he} kept at home: who saw, who might help, breakfast, and what {his} hands had already done.
 
 GROUP attic "The Attic"
-  ABOUT: What the proceedings grew in him.
+  ABOUT: What the proceedings grew in {him}.
 
 VOICE procurist "The Procurist" IN bank
-  ABOUT: Knows his rank and everybody else's. Commands, refuses, dismisses. It believes that rank earned at the bank is legal tender in an attic, and it is never louder than his standing allows.
+  ABOUT: Knows {his} rank and everybody else's. Commands, refuses, dismisses. It believes that rank earned at the bank is legal tender in an attic, and it is never louder than {his} standing allows.
   CAPPED: standing
 
 VOICE ledger "The Ledger" IN bank
   ABOUT: Counts, compares, carries forward. It is exact and it is sure, and it believes that somewhere the books balance and a charge exists.
 
 VOICE appointment "The Appointment" IN bank
-  ABOUT: Knows the hour and what else he should be doing with it. It thinks a matter left early is a matter settled.
+  ABOUT: Knows the hour and what else {he} should be doing with it. It thinks a matter left early is a matter settled.
 
 VOICE plea "The Plea" IN bank
   ABOUT: Argues, distinguishes, addresses a room. It hears applause as agreement and believes that what is submitted is read.
 
 VOICE nightshirt "The Nightshirt" IN lodging
-  ABOUT: Knows who saw, and what he was wearing at the time. It would rather be presentable than free, and it is the only one of them that forgets nothing.
+  ABOUT: Knows who saw, and what {he} was wearing at the time. It would rather be presentable than free, and it is the only one of them that forgets nothing.
 
 VOICE intercessor "The Intercessor" IN lodging
   ABOUT: Sees who knows whom. To it every person is a corridor leading to another person.
@@ -46,7 +47,7 @@ VOICE twenty_hands "Twenty Hands" IN lodging
   ABOUT: Seizes, interrupts, pushes past, and reports afterwards. It takes haste for decision.
 
 VOICE stair "The Stair" IN attic
-  ABOUT: Flights, landings, doors, and the air on each floor. It finds the room nobody names and keeps him on his feet in it. It has only ever led upward.
+  ABOUT: Flights, landings, doors, and the air on each floor. It finds the room nobody names and keeps {him} on {his} feet in it. It has only ever led upward.
 
 VOICE window "The Window" IN attic UNROLLED
   ABOUT: Says who is watching, from where, and since when. It cannot tell a watcher from a witness, or either from help.
@@ -61,21 +62,21 @@ VOICE doorkeeper "The Doorkeeper" IN attic LOCKED UNROLLED
 
 // ---------------------------------------------------------------- the reserves
 
-METER breath "Breath" BASE 6
-  ABOUT: What the air of the Court's rooms takes from him. With little left, the thing that matters cannot be done, only the room left; with none, he is carried out.
+METER breath "Breath" BASE 4 GROUP attic
+  ABOUT: What the air of the Court's rooms takes from {him}. With little left, the thing that matters cannot be done, only the room left; with none, {he} is carried out.
   ZERO -> common.faint
 
 METER standing "Standing" BASE 6
-  ABOUT: His position at the bank and in the house. When it is gone, the Deputy Director relieves him of something he will not get back.
+  ABOUT: {His} position at the bank and in the house. When it is gone, the Deputy Director relieves {him} of something {he} will not get back.
   ZERO -> common.standing_lost
 
 // ---------------------------------------------------------------- the accounts of conduct
 
 COUNTER protest "Protest" CONDUCT
-  ABOUT: Times he told the Court what he thought of it.
+  ABOUT: Times {he} told the Court what {he} thought of it.
 
 COUNTER deference "Deference" CONDUCT
-  ABOUT: Times he did what was required.
+  ABOUT: Times {he} did what was required.
 
 COUNTER the_case "The Case" CONDUCT
   ABOUT: Evenings given to the proceedings.
@@ -92,22 +93,22 @@ COUNTER regard "Regard" CONDUCT
 // ---------------------------------------------------------------- his habits
 
 COUNTER rank "Rank" HABIT
-  ABOUT: Times he reminded somebody who he was.
+  ABOUT: Times {he} reminded somebody who {he} was.
   FEEDS: use
 
 COUNTER helper "Helper" HABIT
-  ABOUT: Times he found somebody to do it for him.
+  ABOUT: Times {he} found somebody to do it for {him}.
   FEEDS: use
 
 COUNTER haste "Haste" HABIT
-  ABOUT: Rooms he left early.
+  ABOUT: Rooms {he} left early.
 
 COUNTER oration "Oration" HABIT
   ABOUT: Speeches.
   FEEDS: protest
 
 COUNTER as_required "As required" HABIT
-  ABOUT: Times he simply complied.
+  ABOUT: Times {he} simply complied.
   FEEDS: deference
 
 // ---------------------------------------------------------------- bookkeeping
@@ -122,24 +123,74 @@ COUNTER nudges
   ABOUT: How many of the six early raises have been given (chapter 1).
 
 COUNTER privileges_lost
-  ABOUT: How many of his three privileges at the bank the Deputy Director has taken.
+  ABOUT: How many of {his} three privileges at the bank the Deputy Director has taken.
 
 COUNTER rounds
   ABOUT: Evenings spent with the painter on his round of the judges.
 
 COUNTER attended
-  ABOUT: Interims at which he reported to the magistrate.
+  ABOUT: Interims at which {he} reported to the magistrate.
 
 COUNTER uninvited
   ABOUT: Visits to the attics that nobody asked for.
 
 COUNTER legends
-  ABOUT: Legends of old acquittals he has been told.
+  ABOUT: Legends of old acquittals {he} has been told.
 
-// ---------------------------------------------------------------- the man
+// ---------------------------------------------------------------- the accused
 
-BUILD josef_k "Josef K."
+// The script is written about him, and a game is played by him when the
+// player has made nobody (the tests and the play-through bots do that).
+PROTAGONIST
+  FORENAME: Josef
+  LETTER: K
+  ADDRESS: herr
+  PRONOUNS: he
+  FACE: k
+  LOOK: build=slight age=young hair=cropped dress=suit
+
+ADDRESS herr "Herr"
+  SIR: sir
+
+ADDRESS frau "Frau"
+  SIR: madam
+
+ADDRESS fraulein "Fräulein"
+  SIR: Fräulein
+
+ADDRESS doktor "Doktor"
+  SIR: Doktor
+
+BUILD josef_k "{Josef} {K}."
   ABOUT: Thirty. Senior clerk of a large bank. Lodges in one room at Frau Grubach's.
   RATINGS: procurist 3, ledger 2, appointment 2, plea 3, nightshirt 2, intercessor 2, breakfast 2, twenty_hands 2, stair 2, window 2, accused 0, doorkeeper 1
+  SCORES: bank 2, lodging 2, attic 2
+
+// ---------------------------------------------------------------- making one's own
+
+// Seven points on the three groups, one to four on each. A voice begins at its
+// group's score and can be schooled two above it; the signature begins one
+// higher and goes one further. The Attic's score is also air (see Breath).
+CREATION
+  POINTS: 7
+  LOWEST: 1
+  HIGHEST: 4
+  REACH: 2
+  SIGNATURE: 1
+
+DISPOSITION official "The Official"
+  ABOUT: Rank, reckoning, the hour and the speech. At a desk nobody is surer. On a staircase nobody is shorter of breath.
+  SCORES: bank 4, lodging 2, attic 1
+  SIGNATURE: procurist
+
+DISPOSITION lodger "The Lodger"
+  ABOUT: Knows who saw, who knows whom, and the usual hour for things. Is somebody in a house and nobody at a bank.
+  SCORES: bank 1, lodging 4, attic 2
+  SIGNATURE: intercessor
+
+DISPOSITION climber "The Climber"
+  ABOUT: Finds the room nobody names and can breathe in it. Has no rank to speak of and makes no speeches.
+  SCORES: bank 2, lodging 1, attic 4
+  SIGNATURE: stair
 
 START -> arrest.begin

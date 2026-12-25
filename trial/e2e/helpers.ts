@@ -146,10 +146,48 @@ export function fitsSideways(page: Page): Promise<boolean> {
 
 // ---------------------------------------------------------------- from the cover into a game
 
-/** Begins a new game from the cover and waits for the first line. */
+/**
+ * Begins a new game as the story's own protagonist, Josef K., and waits for
+ * the first line. It goes through the test hook and not through the form a
+ * player fills in: the tests of the game itself are about what comes after.
+ */
 export async function begin(page: Page): Promise<void> {
   await page.getByRole('heading', { name: 'In the Matter of K.' }).waitFor();
-  await page.getByRole('button', { name: 'Begin', exact: true }).click();
+  await page.evaluate(() => window.__matterOfK?.begin());
+  await page.locator('.sheet .page .e').first().waitFor();
+}
+
+/** Somebody a test plays as: what the form would have handed over. */
+export interface Accused {
+  forename: string;
+  letter: string;
+  address: string;
+  pronouns: 'he' | 'she' | 'they';
+  /** A face drawn by code is chosen by any short word; the look is in the art's vocabulary. */
+  face?: string;
+  look?: Record<string, string>;
+  /** Scores for the groups of voices and a signature voice; left out, the story's ready-made character. */
+  disposition?: { scores: Record<string, number>; signature: string | null };
+}
+
+export const MARTA: Accused = { forename: 'Marta', letter: 'M', address: 'fraulein', pronouns: 'she' };
+export const ROBIN: Accused = { forename: 'Robin', letter: 'T', address: 'doktor', pronouns: 'they' };
+
+/** Begins a new game as somebody else, through the test hook, and waits for the first line. */
+export async function beginAs(page: Page, accused: Accused): Promise<void> {
+  await page.getByRole('heading', { name: 'In the Matter of K.' }).waitFor();
+  await page.evaluate((a) => {
+    window.__matterOfK?.begin({
+      who: {
+        forename: a.forename,
+        letter: a.letter,
+        address: a.address,
+        pronouns: a.pronouns,
+        appearance: { face: a.face ?? 'e2e', drawing: null, look: a.look ?? {} },
+      },
+      disposition: a.disposition ?? null,
+    });
+  }, accused);
   await page.locator('.sheet .page .e').first().waitFor();
 }
 

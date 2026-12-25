@@ -5,7 +5,8 @@
 
 Each entry in CUTS names a photo, how far to turn it so that the drawing stands
 upright, the box to cut (in the turned photo's pixels), and the character the
-drawing is cast as. The paper is brought to one cream tone so that pages
+drawing is cast as. An id that begins "face_" is not a character: it is a head
+the player may choose as their own protagonist's face. The paper is brought to one cream tone so that pages
 photographed under different lamps sit together on the game's sheet.
 
 The photographs and the cut portraits are the owner's own drawings and are kept
@@ -31,6 +32,35 @@ CUTS = [
     ("58c65141", 1, (949, 118, 1739, 1171), "magistrate"),
     ("77d58b14", 1, (328, 440, 916, 1224), "leni"),
     ("77d58b14", 1, (1075, 140, 1806, 1115), "uncle"),
+    # Heads a player may take as their own protagonist's face (ids face_01 and up).
+    ("2a182485", 0, (10, 770, 670, 1650), "face_01"),
+    ("2a182485", 0, (725, 745, 1415, 1665), "face_02"),
+    ("c6e69824", 0, (140, 440, 790, 1307), "face_03"),
+    ("c6e69824", 0, (790, 440, 1380, 1227), "face_04"),
+    ("5cfa91a5", 0, (180, 560, 660, 1200), "face_05"),
+    ("5cfa91a5", 0, (830, 500, 1370, 1220), "face_06"),
+    ("15cfbfbb", 0, (200, 500, 740, 1220), "face_07"),
+    ("15cfbfbb", 0, (790, 445, 1450, 1325), "face_08"),
+    ("8e88dd75", 0, (150, 535, 740, 1322), "face_09"),
+    ("8e88dd75", 0, (780, 545, 1330, 1278), "face_10"),
+    ("6af0cb68", 0, (165, 345, 740, 1112), "face_11"),
+    ("6af0cb68", 0, (775, 455, 1315, 1175), "face_12"),
+    ("018fc0a4", 0, (20, 410, 740, 1370), "face_13"),
+    ("018fc0a4", 0, (830, 560, 1512, 1469), "face_14"),
+    ("1a118b26", 0, (180, 470, 780, 1270), "face_15"),
+    ("1a118b26", 0, (810, 445, 1440, 1285), "face_16"),
+    ("5022a820", 0, (45, 440, 660, 1260), "face_17"),
+    ("5022a820", 0, (720, 480, 1290, 1240), "face_18"),
+    ("a6587eea", 0, (170, 350, 770, 1150), "face_19"),
+    ("a6587eea", 0, (780, 480, 1290, 1160), "face_20"),
+    ("8ee0bf5e", 0, (175, 470, 775, 1270), "face_21"),
+    ("8ee0bf5e", 0, (820, 425, 1240, 985), "face_22"),
+    ("8eecf7d0", 0, (770, 370, 1430, 1250), "face_23"),
+    ("137e7dea", 0, (265, 600, 595, 1040), "face_24"),
+    ("137e7dea", 0, (760, 520, 1460, 1453), "face_25"),
+    ("2cd9cb07", 0, (135, 500, 700, 1253), "face_26"),
+    ("a79e3cf6", 0, (125, 530, 755, 1370), "face_27"),
+    ("8be6e1bf", 0, (290, 500, 960, 1393), "face_28"),
 ]
 
 PAPER = (233, 225, 207)  # the game's paper colour

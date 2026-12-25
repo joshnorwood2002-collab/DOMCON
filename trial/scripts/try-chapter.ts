@@ -10,14 +10,18 @@
 //
 // It prints: every error in the folder (an error anywhere stops the story
 // compiling); the warnings in the chapter's own file; whether any game got
-// stuck or threw; which of the chapter's nodes and options no game reached;
-// and the chapter's size: words, checks by voice, file lines, habits, doors.
+// stuck or threw, or showed a text with a brace still in it (the games are
+// played by the story's own protagonist and by others, in turn); which of
+// the chapter's nodes and options no game reached; and the chapter's size:
+// words, checks by voice, file lines, habits, doors.
 //
-// Exit status: 0 when the chapter is clean and no game got stuck or threw.
+// Exit status: 0 when the chapter is clean, no game got stuck or threw, and
+// every text was printed without a brace left in it.
 
 import path from 'node:path';
 import type { Diagnostic, GameEvent, Op, Speaker, Story } from '../src/contracts.ts';
 import { playThrough, sweep } from '../src/engine/bot.ts';
+import { createEngine } from '../src/engine/engine.ts';
 import { loadStoryDir } from '../src/story/load.ts';
 import { parseStory } from '../src/story/parse.ts';
 import { validateStory, type ValidateEnv } from '../src/story/validate.ts';
@@ -44,23 +48,29 @@ async function registries(): Promise<ValidateEnv> {
   return env;
 }
 
-function speakerName(story: Story, who: Speaker): string {
-  if (who.kind === 'narrator') return '';
-  if (who.kind === 'k') return 'K.';
-  if (who.kind === 'file') return 'FILE';
-  if (who.kind === 'voice') return (story.voices[who.id]?.name ?? who.id).toUpperCase();
-  return story.characters[who.id]?.name ?? who.id;
+/** The game is read here as its own protagonist's, so the names the story keeps are printed for that one. */
+function teller(story: Story): (text: string) => string {
+  const engine = createEngine(story);
+  return (text) => engine.tell(text);
 }
 
-function show(story: Story, event: GameEvent): string | null {
+function speakerName(story: Story, tell: (text: string) => string, who: Speaker): string {
+  if (who.kind === 'narrator') return '';
+  if (who.kind === 'k') return `${story.protagonist.letter}.`;
+  if (who.kind === 'file') return 'FILE';
+  if (who.kind === 'voice') return tell(story.voices[who.id]?.name ?? who.id).toUpperCase();
+  return tell(story.characters[who.id]?.name ?? who.id);
+}
+
+function show(story: Story, tell: (text: string) => string, event: GameEvent): string | null {
   switch (event.t) {
     case 'line': {
-      const name = speakerName(story, event.who);
+      const name = speakerName(story, tell, event.who);
       const gate = event.gate ? ` [${event.gate.below ? '<' : ''}${event.gate.threshold}]` : '';
       return name === '' ? `    ${event.text}` : `  ${name}${gate}: ${event.text}`;
     }
     case 'echo':
-      return event.action ? `  > [${event.text}]` : `  > K.: "${event.text}"`;
+      return event.action ? `  > [${event.text}]` : `  > ${story.protagonist.letter}.: "${event.text}"`;
     case 'check': {
       const r = event.result;
       return `    (${r.final ? 'HEARING' : r.forced ? 'ROLL' : 'APPLICATION'} ${r.voice} ${r.difficulty}: ${r.total} against ${r.against} -> ${r.success ? 'GRANTED' : r.final || r.forced ? 'REFUSED' : 'ADJOURNED'}${r.matched ? ', dice matched' : ''})`;
@@ -68,11 +78,11 @@ function show(story: Story, event: GameEvent): string | null {
     case 'coincidence':
       return `    ~ ${event.text}`;
     case 'chapter':
-      return `\n=== ${story.chapters[event.id]?.name ?? event.id} ===`;
+      return `\n=== ${tell(story.chapters[event.id]?.name ?? event.id)} ===`;
     case 'place':
-      return `    @ ${story.locations[event.id]?.name ?? event.id}`;
+      return `    @ ${tell(story.locations[event.id]?.name ?? event.id)}`;
     case 'ending':
-      return `\n*** ENDING: ${story.endings[event.id]?.name ?? event.id} ***`;
+      return `\n*** ENDING: ${tell(story.endings[event.id]?.name ?? event.id)} ***`;
     case 'notice': {
       const n = event.notice;
       if (n.kind === 'meter') return `    (${n.id} ${n.delta > 0 ? '+' : ''}${n.delta})`;
@@ -158,6 +168,9 @@ async function main(): Promise<number> {
   for (const run of bad.slice(0, 12)) {
     console.log(`  seed ${run.seed} (${run.policy}): at ${run.where.node ?? run.where.location ?? 'nowhere'} in "${run.where.chapter ?? '-'}"; last did: ${run.lastAction ?? '-'}${run.error ? `; ${run.error}` : ''}`);
   }
+  // A brace is a fault of the text it stands in, whatever chapter the run was in when it stopped.
+  console.log(`  ${report.braces.length} game(s) showed a text with a brace still in it${report.braces.length > 0 ? ' (a word of the protagonist\'s or a number that was not printed):' : ''}`);
+  for (const run of report.braces.slice(0, 12)) console.log(`  seed ${run.seed} (${run.policy}, played by ${run.cast === 'own' ? "the story's own protagonist" : `a "${run.cast}"`}): ${run.error ?? ''}`);
   console.log(`  endings: ${Object.entries(report.endings).map(([id, n]) => `${id} ${n}`).join(', ')}`);
   const deadNodes = report.nodesNeverEntered.filter(mine);
   const deadOptions = report.optionsNeverPicked.filter((o) => mine(o.node));
@@ -167,18 +180,19 @@ async function main(): Promise<number> {
 
   if (readSeed !== undefined && Number.isInteger(readSeed)) {
     console.log(`\n================ ONE GAME, AS READ (seed ${readSeed}) ================`);
+    const tell = teller(story);
     playThrough(story, {
       seed: readSeed,
       policy: 'explorer',
       trace: (_action, events) => {
         for (const event of events) {
-          const text = show(story, event);
+          const text = show(story, tell, event);
           if (text !== null) console.log(text);
         }
       },
     });
   }
-  return bad.length > 0 || warnings.length > 0 ? 1 : 0;
+  return bad.length > 0 || report.braces.length > 0 || warnings.length > 0 ? 1 : 0;
 }
 
 main().then(

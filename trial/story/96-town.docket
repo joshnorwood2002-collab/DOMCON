@@ -19,9 +19,9 @@ NODE town.begin
   > add the_life 1
   > heal breath 2
   > move town.streets
-  NARRATOR: K. went out into the town and walked until the air in him had been changed.
+  NARRATOR: {K}. went out into the town and walked until the air in {him} had been changed.
   EXIT
 
 NODE town.home
-  NARRATOR: He went home by the long way.
+  NARRATOR: {He} went home by the long way.
   -> interim.evenings

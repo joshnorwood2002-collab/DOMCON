@@ -4,10 +4,15 @@
 // every ending be reached, is any node or option dead, and is there anywhere
 // a player can end up with nothing left to do that changes anything.
 //
-// Every run is decided by its seed, policy, build and the endings it is told
-// came before, so any run a sweep reports can be played again exactly.
+// Every run is decided by its seed, policy, build, the endings it is told
+// came before and who plays it, so any run a sweep reports can be played
+// again exactly.
+//
+// The bot also reads what it is shown, in one respect: a text that reaches
+// the player with a brace still in it was not printed properly (a word of
+// the protagonist's misspelt, a number that is not one), and the run says so.
 
-import type { Engine, GameEvent, GameState, Id, Story, View } from '../contracts.ts';
+import type { Disposition, Engine, GameEvent, GameState, Id, Pronouns, Protagonist, Story, View } from '../contracts.ts';
 import { createEngine } from './engine.ts';
 import { nextRandom, seedRng } from './rng.ts';
 
@@ -59,6 +64,10 @@ export interface BotOptions {
   readonly maxSteps?: number;
   /** Endings to pretend earlier games reached, for the script's `before_...` conditions. */
   readonly before?: readonly Id[];
+  /** Who is accused. Left out, the story's own protagonist. */
+  readonly who?: Protagonist;
+  /** The character made by hand that the game starts from. Left out, the build alone decides. */
+  readonly disposition?: Disposition;
   /** What this run plays towards. */
   readonly guide?: BotGuide;
   /** Called after every step with what the bot did, what came of it and the state it left, for a verbose replay. */
@@ -70,6 +79,9 @@ export interface BotRun {
   readonly policy: BotPolicy;
   readonly build: Id | null;
   readonly before: readonly Id[];
+  /** Who was accused, as the engine tidied them: the story's own protagonist when none was given. */
+  readonly who: Protagonist;
+  readonly disposition: Disposition | null;
   /** The ending reached, or null when the run stopped for another reason. */
   readonly ending: Id | null;
   /** Calls made that advanced the game: options picked, spots used, ways taken, items used. */
@@ -91,6 +103,28 @@ export interface BotRun {
   readonly locations: readonly Id[];
   readonly checksPassed: number;
   readonly checksFailed: number;
+  /**
+   * The first text shown to the player that still had a brace in it, with
+   * where it was shown; null when every text was printed clean. The run goes
+   * on all the same: this is a fault in the script, not in the game.
+   */
+  readonly braces: string | null;
+}
+
+/**
+ * The first piece of text anywhere in what the player is shown (the events of
+ * a step, a view, the leaves of the file) that has a brace in it, or null.
+ * Everything that reaches the player has been printed for their protagonist
+ * by then, so no brace should be left.
+ */
+export function braceIn(shown: unknown): string | null {
+  if (typeof shown === 'string') return shown.includes('{') || shown.includes('}') ? shown : null;
+  if (typeof shown !== 'object' || shown === null) return null;
+  for (const part of Array.isArray(shown) ? shown : Object.values(shown)) {
+    const found = braceIn(part);
+    if (found !== null) return found;
+  }
+  return null;
 }
 
 /**
@@ -144,6 +178,17 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
   let dice = seedRng(seed ^ 0x5bd1e995);
   let steps = 0;
   let lastAction: string | null = null;
+  let braces: string | null = null;
+  /** Reads what the player has just been shown, and keeps the first text with a brace in it. */
+  const read = (shown: unknown, where: () => string): void => {
+    if (braces !== null) return;
+    const found = braceIn(shown);
+    if (found !== null) braces = `${where()}: "${found}"`;
+  };
+  const whereabouts = (): string => {
+    const s = engine.state;
+    return s.at ? `in the node ${s.at.node}` : `at ${s.location ?? 'no location'}`;
+  };
 
   const random = (): number => {
     const r = nextRandom(dice);
@@ -183,11 +228,14 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
 
   const finish = (stopped: BotRun['stopped'], error: string | null): BotRun => {
     const s = engine.state;
+    read(s.file, () => 'on a leaf of the file');
     return {
       seed,
       policy,
       build,
       before,
+      who: s.who,
+      disposition: options.disposition ?? null,
       ending: s.ending,
       steps,
       lines: s.tally.lines,
@@ -200,6 +248,7 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
       locations: [...locations],
       checksPassed: s.tally.checksPassed,
       checksFailed: s.tally.checksFailed,
+      braces,
     };
   };
 
@@ -213,6 +262,7 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
       return error instanceof Error ? error.message : String(error);
     }
     for (const e of events) if (e.t === 'place') locations.add(e.id);
+    read(events, () => `after "${action}", ${whereabouts()}`);
     options.trace?.(action, events, engine.state);
     return events;
   };
@@ -272,7 +322,9 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
   };
 
   if (build === null) return finish('error', 'the story has no BUILD to play with');
-  const opening = act(`start as ${build}`, () => engine.start({ seed, before, build }));
+  const opening = act(`start as ${build}`, () =>
+    engine.start({ seed, before, build, ...(options.who === undefined ? {} : { who: options.who }), ...(options.disposition === undefined ? {} : { disposition: options.disposition }) }),
+  );
   if (typeof opening === 'string') return finish('error', opening);
   if (engine.state.location !== null) locations.add(engine.state.location);
 
@@ -284,6 +336,7 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
     if (view.mode === 'unstarted') return finish('error', 'the game is in no state to be played: nothing started');
     if (steps >= maxSteps) return finish('step-limit', null);
     if (idle >= STUCK_AFTER) return finish('stuck', `${STUCK_AFTER} steps in which nothing new was seen and nothing changed`);
+    read(view, () => `on the screen ${whereabouts()}`);
     housekeeping();
 
     let result: GameEvent[] | string;
@@ -345,12 +398,90 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
 
 // ---------------------------------------------------------------- sweeps
 
-/** Enough about a run to play it again: pass these to playThrough. */
+/**
+ * Who plays a run of a sweep. 'own' is the story's own protagonist with the
+ * build alone, as the story was written. 'she' and 'they' are somebody else:
+ * another name and letter, another form of address, and (where the story
+ * lets a character be made by hand) a disposition, by turns one of the
+ * ready-made ones and one placed at random.
+ */
+export type BotCast = 'own' | 'she' | 'they';
+
+export const CASTS: readonly BotCast[] = ['own', 'she', 'they'];
+
+/** Forenames for the protagonists a sweep makes up. Some are as long as a name may be, and some bring their own punctuation. */
+const FORENAMES: Readonly<Record<Exclude<BotCast, 'own'>, readonly string[]>> = {
+  she: ['Anna', 'Ottla', 'Felice', 'Marie-Therese', 'Wilhelmine Luise', "D'Arcy", 'Zo\u00EB'],
+  they: ['Robin', 'Alex', 'Sascha', 'Maximiliane Rosa', 'Jo', 'Ren\u00E9', 'Kim'],
+};
+
+const LETTERS: readonly string[] = Array.from('ABCDEFGHILMNOPRSTUVWZ\u00D6');
+
+function oneOf<T>(list: readonly T[], random: () => number): T | undefined {
+  return list[Math.min(list.length - 1, Math.floor(random() * list.length))];
+}
+
+/**
+ * A character made by hand at random, within the story's rules: every group
+ * is given the least, the remaining points are placed one at a time on
+ * groups that have room, and (more often than not) a voice is singled out.
+ */
+function randomDisposition(story: Story, random: () => number): Disposition | null {
+  const rules = story.creation;
+  if (!rules) return null;
+  const groups = Object.keys(story.groups);
+  const scores: Record<Id, number> = {};
+  for (const group of groups) scores[group] = rules.lowest;
+  for (let left = rules.points - groups.length * rules.lowest; left > 0; left--) {
+    const room = groups.filter((group) => (scores[group] ?? 0) < rules.highest);
+    const group = oneOf(room, random);
+    if (group === undefined) break;
+    scores[group] = (scores[group] ?? 0) + 1;
+  }
+  const open = Object.keys(story.voices).filter((id) => story.voices[id]?.locked === false);
+  const pick = Math.floor(random() * (open.length + 1));
+  return { scores, signature: open[pick] ?? null };
+}
+
+/**
+ * Who plays the run with this seed in this cast, and from what disposition.
+ * Decided by the seed alone, so a run a sweep reports can be played again:
+ * pass the result to playThrough.
+ */
+export function castFor(story: Story, cast: BotCast, seed: number): { who?: Protagonist; disposition?: Disposition } {
+  if (cast === 'own') return {};
+  // Dice of its own, so that who plays disturbs neither the game's dice nor the bot's.
+  let dice = seedRng(seed ^ 0x2545f491);
+  const random = (): number => {
+    const r = nextRandom(dice);
+    dice = r.state;
+    return r.value;
+  };
+  const pronouns: Pronouns = cast;
+  const own = story.protagonist;
+  const addresses = Object.keys(story.addresses);
+  // Somebody else's form of address where the story has another to give.
+  const others = addresses.filter((id) => id !== own.address);
+  const who: Protagonist = {
+    forename: oneOf(FORENAMES[cast], random) ?? own.forename,
+    letter: oneOf(LETTERS, random) ?? own.letter,
+    address: oneOf(others.length > 0 ? others : addresses, random) ?? own.address,
+    pronouns,
+    appearance: { face: `${cast}-${seed % 1000}`, drawing: null, look: own.appearance.look },
+  };
+  const ready = Object.values(story.dispositions);
+  const readyMade = ready.length > 0 && random() < 0.5 ? oneOf(ready, random) : undefined;
+  const disposition = readyMade ? { scores: readyMade.scores, signature: readyMade.signature } : randomDisposition(story, random);
+  return disposition ? { who, disposition } : { who };
+}
+
+/** Enough about a run to play it again: pass these to playThrough (and `cast`, with the seed, to castFor). */
 export interface RunRef {
   readonly seed: number;
   readonly policy: BotPolicy;
   readonly build: Id | null;
   readonly before: readonly Id[];
+  readonly cast: BotCast;
   readonly steps: number;
   readonly where: BotRun['where'];
   readonly lastAction: string | null;
@@ -368,6 +499,12 @@ export interface SweepReport {
   readonly stuck: readonly RunRef[];
   readonly errored: readonly RunRef[];
   readonly stepLimit: readonly RunRef[];
+  /**
+   * Runs in which a text reached the player with a brace still in it, however
+   * they stopped (so a run may be here and in a list above). `error` is the
+   * text and where it was shown.
+   */
+  readonly braces: readonly RunRef[];
   readonly nodesNeverEntered: readonly Id[];
   readonly optionsNeverPicked: readonly { readonly key: string; readonly node: Id; readonly label: string }[];
   readonly locationsNeverVisited: readonly Id[];
@@ -375,12 +512,13 @@ export interface SweepReport {
   readonly lines: { readonly average: number; readonly min: number; readonly max: number; readonly spread: number };
 }
 
-function ref(run: BotRun): RunRef {
+function ref(run: BotRun, cast: BotCast): RunRef {
   return {
     seed: run.seed,
     policy: run.policy,
     build: run.build,
     before: run.before,
+    cast,
     steps: run.steps,
     where: run.where,
     lastAction: run.lastAction,
@@ -393,7 +531,10 @@ function ref(run: BotRun): RunRef {
  * the seeds 1, 2, 3..., alternate between the explorer and the random policy
  * and use every build in turn. Every other round of the builds is played as a
  * later game: it is told that the endings reached so far in the sweep came
- * before, so that content only a returning player sees is reached too.
+ * before, so that content only a returning player sees is reached too. The
+ * rounds are also played by the three casts in turn: the first by the
+ * story's own protagonist, the second by a "she" and the third by a "they"
+ * (see BotCast), so that every text is printed for all three.
  */
 export function sweep(story: Story, options: { runs: number; maxSteps?: number }): SweepReport {
   const builds = Object.keys(story.builds);
@@ -407,13 +548,16 @@ export function sweep(story: Story, options: { runs: number; maxSteps?: number }
   const stuck: RunRef[] = [];
   const errored: RunRef[] = [];
   const stepLimit: RunRef[] = [];
+  const braces: RunRef[] = [];
   const lineCounts: number[] = [];
 
   for (let i = 0; i < options.runs; i++) {
     const round = Math.floor(i / (policies.length * Math.max(1, builds.length)));
     const build = builds[Math.floor(i / policies.length) % Math.max(1, builds.length)];
+    const cast = CASTS[round % CASTS.length] ?? 'own';
     const run = playThrough(story, {
       seed: i + 1,
+      ...castFor(story, cast, i + 1),
       policy: policies[i % policies.length] ?? 'random',
       ...(build === undefined ? {} : { build }),
       ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
@@ -425,9 +569,10 @@ export function sweep(story: Story, options: { runs: number; maxSteps?: number }
     if (run.stopped === 'ended' && run.ending !== null) {
       endings[run.ending] = (endings[run.ending] ?? 0) + 1;
       lineCounts.push(run.lines);
-    } else if (run.stopped === 'stuck') stuck.push(ref(run));
-    else if (run.stopped === 'step-limit') stepLimit.push(ref(run));
-    else errored.push(ref(run));
+    } else if (run.stopped === 'stuck') stuck.push(ref(run, cast));
+    else if (run.stopped === 'step-limit') stepLimit.push(ref(run, cast));
+    else errored.push(ref(run, cast));
+    if (run.braces !== null) braces.push({ ...ref(run, cast), error: run.braces });
   }
 
   const optionsNeverPicked: { key: string; node: Id; label: string }[] = [];
@@ -449,6 +594,7 @@ export function sweep(story: Story, options: { runs: number; maxSteps?: number }
     stuck,
     errored,
     stepLimit,
+    braces,
     nodesNeverEntered: Object.keys(story.nodes).filter((id) => !nodes.has(id)),
     optionsNeverPicked,
     locationsNeverVisited: Object.keys(story.locations).filter((id) => !visited.has(id)),

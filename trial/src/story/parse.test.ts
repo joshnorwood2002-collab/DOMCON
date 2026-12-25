@@ -696,7 +696,7 @@ test('text: lines, labels, titles, reasons and names are typeset; emphasis is le
       '    PASS',
       '    FAIL',
       '  EXIT',
-      'ITEM pear "K.\'s pear"',
+      'ITEM pear "{K}.\'s pear"',
       '  ABOUT: It\'s "ripe"...',
       'CHARACTER usher "The \\"Usher\\""',
       '  ROLE: Door -- and stairs',
@@ -715,7 +715,8 @@ test('text: lines, labels, titles, reasons and names are typeset; emphasis is le
   const roll = ops.find((op) => op.op === 'roll');
   assert.ok(roll && roll.op === 'roll');
   assert.equal(roll.check.title, 'Don\u2019t fall');
-  assert.equal(story.items['pear']?.name, 'K.\u2019s pear');
+  // The protagonist's letter stays in its braces in the story (the engine prints it); the apostrophe after its stop is still one.
+  assert.equal(story.items['pear']?.name, '{K}.\u2019s pear');
   assert.equal(story.items['pear']?.about, 'It\u2019s \u201Cripe\u201D\u2026');
   assert.equal(story.characters['usher']?.name, 'The \u201CUsher\u201D');
   assert.equal(story.characters['usher']?.role, 'Door \u2014 and stairs');
@@ -820,8 +821,19 @@ test('numbers in text: a description that is always the same cannot print one, a
   only('TASK count "Count to {defiance:figures}"\n  ABOUT: Count.', 'warning', 1, /\{defiance:figures\} will be printed as it stands/);
   only('IDEA tally "A Tally"\n  PROMPT: Count.\n  RESULT: Counted.\n  ENTRY: The accused counted {leaves} leaves.', 'warning', 4, /\{leaves\} will be printed as it stands/);
   only('COINCIDENCE\n  TEXT: A clerk counted to {defiance}.', 'warning', 2, /will be printed as it stands/);
-  // Braces of any other kind have always been plain text in a description, and still are.
-  compiled('ENDING gone "Gone {really}"\n  ABOUT: After { some } refusals.'.replace('{really}', '{Really}'));
+  // Braces of any other kind are printed as they stand in a description too, and now that the protagonist's
+  // words may be written there, the writer is told (once for each text).
+  const { story, diagnostics } = check('ENDING gone "Gone {really}"\n  ABOUT: After { some } refusals.'.replace('{really}', '{Really}'));
+  assert.ok(story, 'a stray brace does not stop the story compiling');
+  assert.deepEqual(
+    diagnostics.map((d) => [d.severity, d.line]),
+    [
+      ['warning', 1],
+      ['warning', 2],
+    ],
+  );
+  for (const d of diagnostics) assert.match(d.message, /This text has a brace that is not part of one of the protagonist's words, so it will be printed as it stands\./);
+  assert.equal(story.endings['gone']?.name, 'Gone {Really}');
 });
 
 test('layout: comments, blank lines, a byte-order mark and Windows line ends mean nothing', () => {

@@ -11,6 +11,10 @@ Everything on the sheet is in one of three registers, and they never mix.
 It reports what he did and what he told himself about it, and it endorses
 neither. It never addresses the player. It never says "you".
 
+(This page says "K." and "he" because the script is written about Josef K.
+The player's accused is somebody of their own making, so the script itself
+never writes those words outright: see "The protagonist's words" below.)
+
 > K. was satisfied with how he had behaved, and surprised not to be more satisfied.
 
 **The voices** speak to K. as "you", in the present tense. Each is sure of
@@ -91,6 +95,42 @@ the lines that follow must not repeat it.
 | THE ACCUSED | Hearsay with its chain of sources. Customs without reasons. "It is therefore established." | says of what |
 | THE DOORKEEPER | Courteous, tired. "Not now." What is and is not forbidden, which are different. | says no |
 
+## The protagonist's words
+
+The player makes their own accused: a forename, a letter, a form of address,
+and whether the file says he, she or they. Write the script about Josef K.,
+as this page does, and put every word that names him or stands for him in
+braces. The game prints the player's own in its place.
+
+| Write | Never |
+|---|---|
+| `{K}.` and `{K}.'s` | K. |
+| `{Josef} {K}.` | Josef K. |
+| `{Herr} {K}.` | Herr K. |
+| `{sir}` (said to him) | sir |
+| `{he}` `{him}` `{his}` `{himself}`, and `{hers}` for the "his" that stands alone | he, him, his, himself, when they are K.'s |
+| `{man\|woman\|person}`, `{nephew\|niece\|ward}`, `{gentleman\|lady\|visitor}` | man, nephew, gentleman, when they are said of K. |
+
+- Only K.'s words. The Inspector is "he" in plain letters. This is the one
+  thing the checker cannot check for you: read each "he" and ask whose it is.
+- A capital stays a capital: `{He} rang.`
+- No contractions on these words, and nothing that turns on the letters of
+  the name (nobody spells it out, nobody draws a J).
+- For somebody who is "they", `{he}` prints their letter ("T. rang"), so every
+  verb can stay as written. A general "he" that follows a three-way noun is
+  not K.'s letter, and needs its verb inside the form:
+
+      ACCUSED [1]: A {man|woman|person} is held to what {he has|she has|they have} heard.
+
+- A maxim aimed at K. is tailored to K. Men in general stay men.
+
+      WHIPPER: An accused {man|woman|person} is not to be touched while {his} proceedings last.
+
+- The same things happen to every accused. Nobody's dress, lovers or relations
+  change with the form; only the words do.
+
+The full list is in [STORY-FORMAT.md](STORY-FORMAT.md).
+
 ## Names and spellings
 
 Use these and no others.
@@ -160,10 +200,10 @@ whose failure is better than its success, and a file line as the punchline.
 NODE arrest.begin
   > chapter arrest
   > move arrest.bedroom
-  NARRATOR: Somebody must have slandered Josef K., because one morning, without his having done anything wrong, he was arrested.
-  NARRATOR: The cook, who brought his breakfast at eight every day, did not come. That had never happened before. From his pillow K. could see the old woman who lived opposite, watching him with a curiosity that was new to her.
+  NARRATOR: Somebody must have slandered {Josef} {K}., because one morning, without {his} having done anything wrong, {he} was arrested.
+  NARRATOR: The cook, who brought {his} breakfast at eight every day, did not come. That had never happened before. From {his} pillow {K}. could see the old woman who lived opposite, watching {him} with a curiosity that was new to her.
   APPOINTMENT [2]: Four minutes past eight. Something in this household has stopped working, and it is not you.
-  NARRATOR: Put out and hungry at once, he rang. There was a knock straight away, and a man came in whom he had never seen in the flat: slim, solidly built, in a close black suit with pleats, pockets, buckles, buttons and a belt, which looked extremely practical without one's knowing what it was for.
+  NARRATOR: Put out and hungry at once, {he} rang. There was a knock straight away, and a man came in whom {he} had never seen in the flat: slim, solidly built, in a close black suit with pleats, pockets, buckles, buttons and a belt, which looked extremely practical without one's knowing what it was for.
   FRANZ: You rang?
   CHOICE
     * "Who are you?" TAG rank
@@ -174,9 +214,9 @@ NODE arrest.begin
       BREAKFAST: Quite right. Take the first irregularity first.
       > raise breakfast 1
     * [Say nothing. See how long he is prepared to stand there.]
-      NARRATOR: He was prepared to stand there a good while. It was K. who ran out of silence.
+      NARRATOR: He was prepared to stand there a good while. It was {K}. who ran out of silence.
       > raise doorkeeper 1
-  NARRATOR: The man opened the door a hand's width and said to somebody in the next room: He wants Anna to bring him his breakfast. There was a short laugh. From the sound of it one could not tell how many people were laughing.
+  NARRATOR: The man opened the door a hand's width and said to somebody in the next room: {He} wants Anna to bring {him} {his} breakfast. There was a short laugh. From the sound of it one could not tell how many people were laughing.
   FRANZ: It can't be done.
   -> arrest.papers
 
@@ -185,21 +225,21 @@ NODE arrest.papers
   CHOICE
     * CHECK ledger 3 [Go to the desk and find your papers.]
       PASS
-        NARRATOR: The drawer was in order. K. laid his birth certificate on the night table. The man did not pick it up.
+        NARRATOR: The drawer was in order. {K}. laid {his} birth certificate on the night table. The man did not pick it up.
         FRANZ: What is that to us? We are the lowest there is. We can hardly tell one paper from another. We are paid to watch you ten hours a day, and that is all we know about it.
         FILE: The accused produced a certificate that had not been asked for.
       FAIL
-        NARRATOR: The drawer was in order, but his hand was not. What it brought out was his bicycle licence, and he had already held it out. The man read both sides with respect.
+        NARRATOR: The drawer was in order, but {his} hand was not. What it brought out was {his} bicycle licence, and {he} had already held it out. The man read both sides with respect.
         FRANZ: This permits you to ride a bicycle. Nobody is disputing that.
-        FILE: The accused established his right to ride a bicycle.
+        FILE: The accused established {his} right to ride a bicycle.
         > give bicycle_licence
     * "We shall see what Frau Grubach has to say about this." TAG helper
-      NARRATOR: He got out of bed and pulled on his trousers. Nobody stopped him, which was the first thing that day to go as he expected.
+      NARRATOR: {He} got out of bed and pulled on {his} trousers. Nobody stopped {him}, which was the first thing that day to go as {he} expected.
       > set invoked_grubach
     * [Walk past him and out by the front door.] DOOR
       DOORKEEPER: Not now. Nobody has said you may not. Nobody has said you may.
-      NARRATOR: He was in the hall in his nightshirt before the man had turned round. The front door was not locked. On the landing a second man, whom he had also never seen, looked up from a newspaper, folded it, and came back in with him.
-      FILE: The accused went as far as the landing and returned of his own accord.
+      NARRATOR: {He} was in the hall in {his} nightshirt before the man had turned round. The front door was not locked. On the landing a second man, whom {he} had also never seen, looked up from a newspaper, folded it, and came back in with {him}.
+      FILE: The accused went as far as the landing and returned of {his} own accord.
       > hurt standing 1
   -> arrest.next_room
 ```

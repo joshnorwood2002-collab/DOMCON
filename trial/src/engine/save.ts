@@ -7,10 +7,17 @@
 // are dropped, numbers are forced into the range the rules allow, and a save
 // that cannot be made sense of is refused (null) rather than half-loaded.
 // loadState never throws.
+//
+// A save has grown since format 2 began: it now also says who is accused
+// (`who`) and what the groups of voices were given when the character was
+// made (`scores`, `signature`). A save without them is an older one and is
+// read as the story's own protagonist's, so the format's number has not moved.
 
 import type {
   CheckMemory,
   CheckResult,
+  Disposition,
+  Draft,
   FileLeaf,
   GameEvent,
   GameState,
@@ -21,7 +28,8 @@ import type {
   Speaker,
   Story,
 } from '../contracts.ts';
-import { choiceAt, lookup, meterMax, numberIn, offeredOptions, pencilRoom } from './rules.ts';
+import { beginning, buildScores, ceilingOf, choiceAt, lookup, meterMax, numberIn, offeredOptions, ownProtagonist, pencilRoom, tidyProtagonist } from './rules.ts';
+import type { Beginning } from './rules.ts';
 
 /**
  * Bumped whenever the shape of a save changes in a way an older reader could
@@ -37,6 +45,7 @@ export const RECORD_MAX = 400;
 // they exist so that a doctored save cannot make arithmetic misbehave.
 const MAX_TEXT = 4_000_000;
 const MAX_RATING = 99;
+const MAX_SCORE = 99;
 const MAX_COUNT = 1_000_000_000;
 const MAX_ITEMS = 999;
 const MAX_LEAVES = 5000;
@@ -51,6 +60,9 @@ export function blankState(story: Story): GameState {
     story: story.version,
     before: [],
     rng: 0,
+    who: ownProtagonist(story),
+    scores: {},
+    signature: null,
     ratings: {},
     meters: {},
     counters: {},
@@ -80,8 +92,9 @@ export function blankState(story: Story): GameState {
 }
 
 /**
- * An independent copy. Events, leaves and positions are never changed once
- * made, so the copy shares them; everything the engine writes to is copied.
+ * An independent copy. Events, leaves, positions and the protagonist are
+ * never changed once made, so the copy shares them; everything the engine
+ * writes to is copied.
  */
 export function cloneState(s: GameState): GameState {
   const ideas: Record<Id, IdeaState> = {};
@@ -98,6 +111,9 @@ export function cloneState(s: GameState): GameState {
     story: s.story,
     before: s.before.slice(),
     rng: s.rng,
+    who: s.who,
+    scores: { ...s.scores },
+    signature: s.signature,
     ratings: { ...s.ratings },
     meters: { ...s.meters },
     counters: { ...s.counters },
@@ -157,6 +173,34 @@ export function trimMeters(story: Story, state: GameState): { id: Id; delta: num
 export function fillMeters(story: Story, state: GameState): void {
   for (const id of Object.keys(story.meters)) state.meters[id] = METER_CEILING;
   trimMeters(story, state);
+}
+
+/**
+ * Gives a state in which nothing has happened yet the numbers a game starts
+ * with (the ratings, the scores of the groups and the signature) and fills
+ * its meters. Used by the engine's start() on the real state and by draftOf()
+ * on one that is thrown away.
+ */
+export function beginState(story: Story, state: GameState, from: Beginning): void {
+  state.ratings = { ...from.ratings };
+  state.scores = { ...from.scores };
+  state.signature = from.signature;
+  fillMeters(story, state);
+}
+
+/**
+ * What a starting character would come to, for the form on which it is made:
+ * the ratings, how far each unlocked voice could be raised, what every meter
+ * would hold, the points still to place, and what is wrong with it. Nothing
+ * is changed: the sums are done on a state of their own.
+ */
+export function draftOf(story: Story, build: Id, disposition?: Disposition): Draft {
+  const from = beginning(story, build, disposition);
+  const state = blankState(story);
+  beginState(story, state, from);
+  const ceilings: Record<Id, number> = {};
+  for (const id of Object.keys(story.voices)) if (story.voices[id]?.locked === false) ceilings[id] = ceilingOf(story, state, id);
+  return { ratings: from.ratings, ceilings, meters: state.meters, left: from.left, problems: from.problems };
 }
 
 export function serializeState(state: GameState): string {
@@ -430,6 +474,28 @@ function read(story: Story, input: string): { state: GameState; revised: boolean
     if (id !== null && !state.before.includes(id)) state.before.push(id);
   }
   state.rng = int(own(raw, 'rng'), 0, 0xffffffff, 0);
+
+  // Who is accused. A save written before a player could make their own has
+  // nobody in it, and is the story's own protagonist's; anything else goes
+  // through the same tidying as a new game's.
+  const who = own(raw, 'who');
+  state.who = who === undefined ? ownProtagonist(story) : tidyProtagonist(story, who);
+
+  // The scores of the groups of voices. A save from before there were any
+  // gets those of the build it would have started from: the story's first
+  // build that gives scores (none, when no build does).
+  const scores = own(raw, 'scores');
+  if (isBag(scores)) {
+    for (const id of Object.keys(story.groups)) {
+      const n = own(scores, id);
+      if (typeof n === 'number' && Number.isFinite(n)) state.scores[id] = int(n, 0, MAX_SCORE, 0);
+    }
+  } else {
+    const build = Object.keys(story.builds).find((id) => story.builds[id]?.scores !== undefined);
+    if (build !== undefined) state.scores = buildScores(story, build);
+  }
+  const signature = known(story.voices, own(raw, 'signature'));
+  state.signature = signature !== null && lookup(story.voices, signature)?.locked === false ? signature : null;
 
   const ratings = bag(own(raw, 'ratings'));
   for (const id of Object.keys(story.voices)) state.ratings[id] = int(own(ratings, id), 0, MAX_RATING, 0);

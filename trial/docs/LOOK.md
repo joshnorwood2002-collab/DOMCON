@@ -180,6 +180,8 @@ A portrait is a card, three wide by four high.
 - Otherwise the head is drawn by code from the character's `LOOK`.
 - K. has the standing thin man of the cover; without that drawing he is a
   hatched bust with no face. He is the only one without a face.
+- The protagonist is whoever the player made, and has a face: see "The
+  protagonist's portrait" below.
 - Voices have no portraits. Each group has a small mark drawn in pen: the Bank
   a ruled square, the Lodging a key, the Attic a gable.
 
@@ -190,17 +192,72 @@ A portrait is a card, three wide by four high.
 | `build` | `slight` `medium` `stout` `tall` `bent` `small` |
 | `age` | `young` `middle` `old` |
 | `turn` | `front` `three_quarter` `profile` |
-| `hair` | `bald` `cropped` `short` `scribble` `long` `bun` `parted` |
+| `hair` | `bald` `cropped` `short` `scribble` `long` `bun` `parted` `curls` `tousled` `bob` `plait` `quiff` |
 | `face` | `clean` `stubble` `moustache` `goatee` `full_beard` `long_beard` `whiskers` |
-| `head` | `bare` `bowler` `top_hat` `cap` `peaked_cap` `panama` `shawl` `kerchief` |
-| `dress` | `nightshirt` `suit` `travelling_suit` `frock_coat` `overcoat` `uniform` `dress` `apron` `blouse` `robe` `cassock` `leather` `smock` `dressing_gown` `rags` |
+| `head` | `bare` `bowler` `top_hat` `cap` `peaked_cap` `panama` `shawl` `kerchief` `hood` `coif` |
+| `dress` | `nightshirt` `suit` `travelling_suit` `frock_coat` `overcoat` `uniform` `dress` `apron` `blouse` `robe` `cassock` `leather` `smock` `dressing_gown` `rags` `jumper` `tunic` `shirt` |
 | `prop` | `none` `cane` `notebook` `candle` `rod` `briefcase` `hat` `book` `lamp` `stocking` `tub` `handbag` `snuffbox` `papers` `crayon` `cigar` `tray` |
 | `pose` | `standing` `sitting` `bowed` `kneeling` `leaning` `arms_out` `carrying` `lying` |
-| `skin` | `paper` `violet` `blue` `graphite` |
-| `ground` | `none` `hatch` `red` `flames` |
-| `medium` | `pen` `pencil` `colour` |
+| `skin` | `paper` `violet` `blue` `graphite` `red` |
+| `ground` | `none` `hatch` `red` `flames` `violet` |
+| `medium` | `pen` `pencil` `colour` `red` |
+| `eyes` | `plain` `staring` `hollow` `shadowed` |
+| `extra` | `none` `spectacles` `earring` `stripes` |
 
 People who belong to the Court are drawn with red in the ground.
+
+Some of these want a word. `curls` are close curls, `tousled` a mop with locks
+down on the brow, `bob` hair cut level with the jaw and parted, `plait` hair
+drawn back into one plait over the shoulder, `quiff` the front hair swept up.
+A `coif` is a close netted cap with a strap under the chin and two cords. A
+`tunic` has a collar standing to the jaw and a row of studs; a `shirt` has no
+collar and laces at the throat. `skin=red` is a red pencil over the brow and
+the eyes that dies away toward the mouth. `medium=red` is the whole drawing in
+red ballpoint. `eyes=staring` leaves white all round a ringed iris,
+`eyes=hollow` blacks the sockets in, `eyes=shadowed` lays a band of shadow from
+temple to temple. `extra=stripes` is red drawn down the brow and the cheeks.
+
+### The protagonist's portrait
+
+The player makes the protagonist, and the card is made from what they chose:
+an `Appearance`, which is a face word, perhaps the id of a drawing, and a look.
+
+- **Faces.** A drawing whose id begins `face_` (`portraits/face_01.jpg`,
+  `face_02` and so on) is a face the player may take as it is. `faces()` lists
+  those ids in ascending order; without drawings it is empty.
+- **`self(appearance)`** gives the card. If `appearance.drawing` is one of
+  `faces()`, the card is that drawing. Otherwise the head is drawn by code from
+  `appearance.look`, with a face, and `appearance.face` settles everything the
+  look does not: how wide the jaw is and how long the chin, the weight and arch
+  of the brows, the size of the eyes, the breadth of the nose, the fullness of
+  the lips, the neck, and whether the face is one of the soft ones (lashes, no
+  shadow hatched on the chin) or one of the hard ones. The same word is always
+  the same face; two words are two faces. The cast is not drawn this way: their
+  heads keep the narrower range they always had, and K.'s own card stays
+  faceless.
+- **The wardrobe.** `wardrobe()` is what a creation form asks, in order, with a
+  name for each question and each answer. It is a selection from the table
+  above: nothing that is carried and no pose, and not the dress that belongs
+  to somebody's office (the robe, the cassock, the uniform, the leather, the
+  nightshirt and the dressing gown). A look may still use every word of the
+  table; the wardrobe is only what the form offers.
+
+| The form asks | Key | Answers, in order |
+|---|---|---|
+| Hair | `hair` | Short (`short`) · Cropped (`cropped`) · Parted and combed (`parted`) · Swept up in front (`quiff`) · Tousled, over the brow (`tousled`) · Close curls (`curls`) · Wild (`scribble`) · Bobbed to the jaw (`bob`) · Long, with a fringe (`long`) · In a plait (`plait`) · In a bun (`bun`) · Bald (`bald`) |
+| Beard | `face` | None (`clean`) · Stubble (`stubble`) · Moustache (`moustache`) · Goatee (`goatee`) · Full beard (`full_beard`) · Long beard (`long_beard`) · Side whiskers (`whiskers`) |
+| On the head | `head` | Nothing (`bare`) · Bowler (`bowler`) · Top hat (`top_hat`) · Soft cap (`cap`) · Peaked cap (`peaked_cap`) · Panama (`panama`) · Kerchief (`kerchief`) · Shawl (`shawl`) · Hood (`hood`) · Close cap, strapped under the chin (`coif`) |
+| Eyes | `eyes` | As they come (`plain`) · Staring (`staring`) · Hollow (`hollow`) · In shadow (`shadowed`) |
+| Something more | `extra` | Nothing (`none`) · Spectacles (`spectacles`) · An earring (`earring`) · Red stripes (`stripes`) |
+| Dress | `dress` | Suit and tie (`suit`) · Frock coat (`frock_coat`) · Overcoat (`overcoat`) · Travelling suit (`travelling_suit`) · Collarless shirt (`shirt`) · Jumper (`jumper`) · High-collared tunic (`tunic`) · Blouse (`blouse`) · Dress (`dress`) · Dress and apron (`apron`) · Smock (`smock`) · Rags (`rags`) |
+| Age | `age` | Young (`young`) · Middle-aged (`middle`) · Old (`old`) |
+| Build | `build` | Slight (`slight`) · Medium (`medium`) · Stout (`stout`) · Tall (`tall`) · Small (`small`) · Bent (`bent`) |
+| Turn of the head | `turn` | Full face (`front`) · Three-quarter (`three_quarter`) · Profile (`profile`) |
+| Wash on the skin | `skin` | None (`paper`) · Violet (`violet`) · Blue-black (`blue`) · Graphite (`graphite`) · Red, over the brow (`red`) |
+| Ground behind | `ground` | None (`none`) · Hatched (`hatch`) · Red (`red`) · Violet (`violet`) · Red flames (`flames`) |
+| Drawn in | `medium` | Ballpoint (`pen`) · Red ballpoint (`red`) · Pencil (`pencil`) · Ballpoint and coloured pencil (`colour`) |
+
+`node scripts/art-preview.ts --self` draws sheets of protagonists to look at.
 
 ## The pictures
 

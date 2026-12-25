@@ -7,11 +7,17 @@
 //
 // A card is 300 by 400. K., when the owner's drawing of him is absent, is a
 // hatched bust with no face.
+//
+// The protagonist a player makes is drawn here too, with a face. The cast's
+// faces differ only in their outline and a few lengths; a protagonist's
+// differs further (the weight of the brow, the fullness of the mouth, the
+// size of the eyes, the breadth of the nose and jaw), so that a sheet of them
+// holds soft faces and hard ones, and anybody can find their own.
 
 import type { Look } from '../contracts.ts';
 import { LOOK_DEFAULTS, LOOK_VOCABULARY } from './catalogue.ts';
 import type { Ink, LineStyle, Pt } from './pen.ts';
-import { Pen, WIDTH, grow, lerp, makeRng, mix, oval, rect, smooth, strip } from './pen.ts';
+import { Pen, WIDTH, dist, grow, inside, lerp, makeRng, mix, oval, rect, smooth, strip } from './pen.ts';
 
 export const CARD_W = 300;
 export const CARD_H = 400;
@@ -40,13 +46,80 @@ const PROFILE: readonly Rim[] = [
 function fill(look: Look): Record<string, string> {
   const out: Record<string, string> = { ...LOOK_DEFAULTS };
   for (const [key, value] of Object.entries(look)) {
-    if (LOOK_VOCABULARY[key]?.includes(value)) out[key] = value;
+    // Own keys only: a look may come from a player, and "constructor" is not a key of the vocabulary.
+    if (Object.hasOwn(LOOK_VOCABULARY, key) && LOOK_VOCABULARY[key]?.includes(value)) out[key] = value;
   }
   return out;
 }
 
-/** A portrait card for a character, drawn from the look. */
-export function drawHead(character: string, look: Look, faceless = false): string {
+/**
+ * What tells one drawn face from another beyond its outline. For the cast
+ * every one of these is 1 (a multiplier) or 0 (something added), which
+ * leaves their faces exactly as they were first drawn.
+ */
+interface Features {
+  /** The weight of the brows. */
+  brow: number;
+  /** How far the brows arch, added. */
+  arch: number;
+  /** The fullness of the lips. */
+  lip: number;
+  /** The size of the eyes. */
+  eye: number;
+  /** The breadth of the nose. */
+  nose: number;
+  /** The length of the nose, added. */
+  noseLen: number;
+  /** The breadth of the jaw, and of the chin under it. */
+  jaw: number;
+  chin: number;
+  /** The breadth of the face at the cheekbones. */
+  cheek: number;
+  /** The length of the chin, added. */
+  long: number;
+  /** The breadth of the neck. */
+  neck: number;
+  /** A soft face: lashes at the corners of the eyes, and no shadow hatched onto the chin. */
+  soft: boolean;
+}
+
+const SETTLED: Features = { brow: 1, arch: 0, lip: 1, eye: 1, nose: 1, noseLen: 0, jaw: 1, chin: 1, cheek: 1, long: 0, neck: 1, soft: false };
+
+/** The features a face word chooses: the same word, the same face. */
+function featuresOf(word: string): Features {
+  const f = makeRng('face/' + word);
+  // One draw leans the whole face soft or hard; the rest wander from it, so that the parts of a face agree more often than not.
+  const hard = f.range(-1, 1);
+  const lean = (soft: number, heavy: number, loose: number): number => lerp(soft, heavy, clamp01((hard + 1) / 2 + f.range(-loose, loose)));
+  return {
+    brow: lean(0.42, 1.3, 0.3),
+    arch: lean(0.05, -0.015, 0.35),
+    lip: lean(1.55, 0.8, 0.4),
+    eye: lean(1.2, 0.94, 0.4),
+    nose: lean(0.78, 1.16, 0.35),
+    noseLen: f.range(-0.06, 0.05),
+    jaw: lean(0.88, 1.08, 0.3),
+    chin: lean(0.8, 1.14, 0.35),
+    cheek: f.range(0.97, 1.05),
+    long: f.range(-0.08, 0.07),
+    neck: lean(0.8, 1.06, 0.2),
+    soft: hard < -0.2,
+  };
+}
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/** The kinds of hair that are drawn by drawNewHair: those a protagonist brought with them. */
+const NEW_HAIR: ReadonlySet<string> = new Set(['curls', 'tousled', 'bob', 'plait', 'quiff']);
+
+/**
+ * A portrait card for a character, drawn from the look. `varied` gives the
+ * face the wider range of features a protagonist's has; the cast is drawn
+ * without it.
+ */
+export function drawHead(character: string, look: Look, faceless = false, varied = false): string {
   const L = fill(look);
   const build = L['build'] as string;
   const age = L['age'] as string;
@@ -60,13 +133,16 @@ export function drawHead(character: string, look: Look, faceless = false): strin
   const skin = L['skin'] as string;
   const ground = L['ground'] as string;
   const medium = L['medium'] as string;
+  const eyes = L['eyes'] as string;
+  const extra = L['extra'] as string;
+  const ft: Features = varied ? featuresOf(character) : SETTLED;
 
   // The person: proportions that belong to the id and to nothing else.
   const who = makeRng('person/' + character);
   const jawW = who.range(-0.12, 0.13);
-  const chinL = who.range(-0.08, 0.14);
+  const chinL = who.range(-0.08, 0.14) + ft.long;
   const eyeGap = who.range(-0.03, 0.04);
-  const noseL = who.range(-0.05, 0.08);
+  const noseL = who.range(-0.05, 0.08) + ft.noseLen;
   const mouthW = who.range(0.3, 0.4);
   const browTilt = who.range(-0.02, 0.07);
   const hairLine = who.range(-0.06, 0.06);
@@ -75,7 +151,12 @@ export function drawHead(character: string, look: Look, faceless = false): strin
 
   const pencil = medium === 'pencil';
   const colour = medium === 'colour';
-  const ink: Ink = pencil ? 'graphite' : blue ? 'blueBlack' : 'ink';
+  // A head in red ballpoint is red throughout; the second pen is kept for its darkest places.
+  const redPen = medium === 'red';
+  const ink: Ink = pencil ? 'graphite' : redPen ? 'red' : blue ? 'blueBlack' : 'ink';
+  const staring = eyes === 'staring';
+  const hollow = eyes === 'hollow';
+  const earsHidden = hair === 'long' || hair === 'bob' || hat === 'shawl' || hat === 'kerchief' || hat === 'hood' || hat === 'coif';
   const pen = new Pen('head/' + character, { unit: pencil ? 0.72 : 0.82, ink });
   const r = pen.rnd;
   pen.rule(36, 30, 0, CARD_W, CARD_H);
@@ -133,11 +214,16 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     if (part === 'jaw') {
       px *= 1 + jawW + stoutK;
       py += profile ? stoutK * 0.5 : 0;
+      if (!profile) px *= ft.jaw;
     }
-    if (part === 'cheek') px *= 1 + stoutK * 0.55 + (age === 'old' && faceSide ? -0.04 : 0);
+    if (part === 'cheek') {
+      px *= 1 + stoutK * 0.55 + (age === 'old' && faceSide ? -0.04 : 0);
+      if (!profile) px *= ft.cheek;
+    }
     if (part === 'chin') {
       py += chinL + (build === 'stout' ? -0.04 : 0) + (pose === 'bowed' ? -0.12 : 0) + (pose === 'kneeling' ? 0.08 : 0);
       px *= 1 + stoutK * 0.8 + jawW * 0.5;
+      if (!profile) px *= ft.chin;
     }
     if (part === 'skull' && pose === 'bowed' && y < -1) py -= 0.1;
     return [px, py] as XY;
@@ -157,15 +243,21 @@ export function drawHead(character: string, look: Look, faceless = false): strin
   const shoulderY = by + (build === 'bent' ? 8 : build === 'slight' ? 34 : 26);
   const rise = pose === 'leaning' ? 14 : pose === 'carrying' ? -16 : 0;
   const S = (x: number, y: number): Pt => (lying ? G([x, y]) : [x, y]);
-  const neckW = hw * (build === 'stout' ? 0.82 : build === 'slight' ? 0.54 : 0.66) * (profile ? 0.92 : 1);
+  const neckW = hw * (build === 'stout' ? 0.82 : build === 'slight' ? 0.54 : 0.66) * (profile ? 0.92 : 1) * ft.neck;
   const nl: Pt = S(bx - neckW, by + 4);
   const nr: Pt = S(bx + neckW, by + 4);
+  // On a mirrored head the two sides of the neck have changed places. The cast was drawn before that was allowed
+  // for, and keeps the necks it has; a protagonist's neck is joined to the shoulder on its own side.
+  const mirrored = varied && flip < 0;
+  const na = mirrored ? nr : nl;
+  const nb = mirrored ? nl : nr;
+  const out = (bare: boolean): number => (bare ? (mirrored ? -2 : 2) : 0);
   const sl: Pt = S(bx - 128 * bw, shoulderY + rise);
   const sr: Pt = S(bx + 128 * bw, shoulderY - rise);
   const torso: Pt[] = [nl, S(bx - 70 * bw, by + 12 + rise * 0.5), sl, S(bx - 150 * bw, 420), S(bx + 150 * bw, 420), sr, S(bx + 70 * bw, by + 12 - rise * 0.5), nr];
   const neckTop0 = profile ? H(-0.3, 1.5) : quarter ? H(-0.4, 1.5) : H(-0.6, 1.3);
   const neckTop1 = profile ? H(0.8, 0.6) : quarter ? H(0.74, 0.9) : H(0.6, 1.3);
-  const neck: Pt[] = [neckTop0, neckTop1, [nr[0], nr[1] + 10], [nl[0], nl[1] + 10]];
+  const neck: Pt[] = [neckTop0, neckTop1, [nb[0], nb[1] + 10], [na[0], na[1] + 10]];
 
   // ---- the ground: drawn first, over the whole card; the person is cleared out of it afterwards with a band of bare paper.
   // It is laid on in overlapping patches, each with its own direction, and runs off the edges of the card.
@@ -203,6 +295,12 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     }
     pen.blot(from[0] + 110, from[1] + 36, 13, 'red');
     pen.blot(from[0] - 118, from[1] - 60, 9, 'red');
+  } else if (ground === 'violet') {
+    // A violet pencil laid flat over the whole card, and gone over again toward the top, where it is darkest.
+    pen.scribble(rect(-6, -6, CARD_W + 12, CARD_H + 12), { ink: 'violet', angle: -52, gap: 3.5, w: WIDTH.line, over: 4, wob: 2 });
+    for (const [poly, angle] of patches) pen.scribble(poly, { ink: 'violet', angle: angle + 38, gap: 6.8, w: WIDTH.fine, over: 14, wob: 2 });
+    pen.hatch(rect(-4, -4, CARD_W + 8, 220), { ink: 'deepViolet', angle: -28, gap: 6, len: 80, skip: 0.3, w: WIDTH.fine, fade: [[150, 0], [150, 220]] });
+    pen.hatch(rect(-4, -4, CARD_W + 8, 110), { ink: 'blueBlack', angle: -74, gap: 12, len: 40, skip: 0.35, w: WIDTH.fine, fade: [[150, 0], [150, 110]] });
   }
 
   // ---- what is behind the person because of how they are placed.
@@ -263,7 +361,7 @@ export function drawHead(character: string, look: Look, faceless = false): strin
   // ---- long hair and shawls hang behind the neck and over the shoulders.
   const hairInk: Ink = age === 'old' ? 'graphite' : ink;
   const hairGap = (pencil ? 1.5 : 1) * (age === 'old' ? 1.5 : 1);
-  if (hair === 'long' && hat !== 'shawl' && !faceless) {
+  if (hair === 'long' && hat !== 'shawl' && hat !== 'hood' && !faceless) {
     const fall: XY[] = profile
       ? [[-0.2, -1.3], [1.0, -1.5], [1.6, -0.6], [1.75, 1.2], [1.5, 2.9], [0.5, 3.0], [0.55, 1.2], [0.2, 0.2]]
       : [[-1.2, -0.9], [-0.7, -1.75], [0.4, -1.85], [1.3, -1.2], [1.65, 0.4], [1.75, 2.2], [1.5, 3.1], [0.7, 3.0], [0.85, 1.6], [-0.75, 1.6], [-0.8, 3.0], [-1.5, 3.1], [-1.75, 2.0], [-1.6, 0.2]];
@@ -284,18 +382,21 @@ export function drawHead(character: string, look: Look, faceless = false): strin
   const propAt: Pt = [flip > 0 ? 226 : 74, 320];
   if (prop === 'candle' || prop === 'lamp') lights.push(oval(propAt[0], propAt[1] - 62, 40, 40, 10));
   pen.eraseAll([torso, neck], ground === 'none' ? 0 : 7);
-  drawDress(pen, dress, { torso, nl, nr, sl, sr, bx, by, bw, flip, colour, lights, lying, G: S, skinInk: skinInkOf(skin, ink), build });
+  // What a dress wears in front of the neck (a standing collar, the band of a jumper) waits here until the neck is drawn.
+  const late: (() => void)[] = [];
+  drawDress(pen, dress, { torso, nl, nr, sl, sr, bx, by, bw, flip, colour, lights, lying, G: S, skinInk: skinInkOf(skin, ink), build, neckW, late });
   // The neck: two long lines, cords, and the shadow of the jaw.
   const bareNeck = dress !== 'overcoat' && dress !== 'cassock' && dress !== 'uniform' && dress !== 'travelling_suit';
-  pen.curve([neckTop0, mix(neckTop0, nl, 0.5), [nl[0] - (bareNeck ? 2 : 0), nl[1] + 2]], false, { passes: 3 });
-  pen.curve([neckTop1, mix(neckTop1, nr, 0.55), [nr[0] + (bareNeck ? 2 : 0), nr[1] + 2]], false, { passes: 3 });
-  const underJaw: Pt[] = [neckTop0, neckTop1, mix(neckTop1, nr, 0.5), mix(neckTop0, nl, 0.42)];
+  pen.curve([neckTop0, mix(neckTop0, na, 0.5), [na[0] - out(bareNeck), na[1] + 2]], false, { passes: 3 });
+  pen.curve([neckTop1, mix(neckTop1, nb, 0.55), [nb[0] + out(bareNeck), nb[1] + 2]], false, { passes: 3 });
+  const underJaw: Pt[] = [neckTop0, neckTop1, mix(neckTop1, nb, 0.5), mix(neckTop0, na, 0.42)];
   skinTone(pen, neck, skin, ink, 0.8, []);
   pen.tone(underJaw, pencil ? 0.42 : 0.5, { angle: -64, over: 3 });
   if (age !== 'young') {
-    pen.line(mix(neckTop0, neckTop1, 0.35), mix(nl, nr, 0.42), { passes: 2, w: WIDTH.fine });
-    if (age === 'old') pen.line(mix(neckTop0, neckTop1, 0.6), mix(nl, nr, 0.62), { passes: 2, w: WIDTH.fine });
+    pen.line(mix(neckTop0, neckTop1, 0.35), mix(na, nb, 0.42), { passes: 2, w: WIDTH.fine });
+    if (age === 'old') pen.line(mix(neckTop0, neckTop1, 0.6), mix(na, nb, 0.62), { passes: 2, w: WIDTH.fine });
   }
+  for (const draw of late) draw();
 
   // ---- the head.
   pen.erase(headShape, ground === 'none' ? 0 : 10);
@@ -309,7 +410,7 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     curve([[x + side * 0.06, y - 0.24 * big], [x + side * 0.17 * big, y - 0.22 * big], [x + side * 0.14 * big, y + 0.1 * big], [x + side * 0.05, y + 0.16 * big]], { passes: 2, w: WIDTH.fine });
   };
   const earBig = age === 'old' ? 1.15 : 1;
-  if (!profile && !quarter && hair !== 'long' && hat !== 'shawl' && hat !== 'kerchief') {
+  if (!profile && !quarter && !earsHidden) {
     ear(-0.98 * (1 + stoutK * 0.5), 0.08 + fy * 0.5, -1, earBig);
     ear(0.98 * (1 + stoutK * 0.5), 0.08 + fy * 0.5, 1, earBig);
   }
@@ -318,11 +419,13 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     if (profile) eyeHoles.push(Hs([[-0.74, -0.13 + fy], [-0.5, -0.24 + fy], [-0.34, -0.12 + fy], [-0.5, -0.04 + fy]]));
     else for (const s of [-1, 1]) {
       const ex = fx(s * (0.46 + eyeGap));
-      const w = quarter && s < 0 ? 0.21 : 0.28;
-      eyeHoles.push(Hs([[ex - w, -0.09 + fy], [ex, -0.24 + fy], [ex + w, -0.1 + fy], [ex, 0.0 + fy]]));
+      const w = (quarter && s < 0 ? 0.21 : 0.28) * ft.eye;
+      eyeHoles.push(Hs([[ex - w, -0.09 + fy], [ex, (staring ? -0.31 : -0.24) + fy], [ex + w, -0.1 + fy], [ex, (staring ? 0.07 : 0.0) + fy]]));
     }
   }
-  skinTone(pen, headShape, skin, ink, faceless ? 1.5 : 1, eyeHoles);
+  // A hollow eye has no white to leave.
+  if (hollow) eyeHoles.length = 0;
+  skinTone(pen, headShape, skin, ink, faceless ? 1.5 : 1, eyeHoles, [H(0, 0.1 + fy), H(0, 1.0 + fy)]);
   if (colour && skin === 'paper') pen.scribble(headShape, { ink: 'violet', angle: -70, gap: 6, holes: eyeHoles, w: WIDTH.fine });
   // The shadow side of the face: the side away from where it is turned.
   const shade: XY[] = profile
@@ -336,7 +439,7 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     const browBand: XY[] = profile ? [[-0.8, -1.0], [-0.1, -0.95], [0.0, -0.55], [-0.86, -0.56]] : [F(-0.85, -0.98), F(0.85, -0.98), F(0.9, -0.62), F(-0.9, -0.62)];
     pen.hatch(Hs(browBand), { angle: -28, gap: 3.6, over: 2, w: WIDTH.fine, fade: [H(0, -1.0), H(0, -0.5)] });
     if (!profile) pen.hatch(Hs([F(-0.98, -0.1), F(-0.66, 0.1), F(-0.56, 0.9), F(-0.74, 1.12), F(-0.9, 0.6)]), { angle: -112, gap: 3.4, over: 2, w: WIDTH.fine });
-    pen.hatch(Hs(profile ? [[-0.72, 1.24], [-0.4, 1.2], [-0.3, 1.6], [-0.7, 1.7]] : [F(-0.3, 1.36), F(0.34, 1.36), F(0.3, 1.66 + chinL), F(-0.26, 1.66 + chinL)]), { angle: -70, gap: 3.2, over: 2, w: WIDTH.fine });
+    if (!ft.soft) pen.hatch(Hs(profile ? [[-0.72, 1.24], [-0.4, 1.2], [-0.3, 1.6], [-0.7, 1.7]] : [F(-0.3, 1.36), F(0.34, 1.36), F(0.3, 1.66 + chinL), F(-0.26, 1.66 + chinL)]), { angle: -70, gap: 3.2, over: 2, w: WIDTH.fine });
   }
   if (age === 'old' && !faceless) {
     // Hollow cheeks and a lined brow.
@@ -374,12 +477,15 @@ export function drawHead(character: string, look: Look, faceless = false): strin
       curve([F(-0.5, -0.8 + fy), F(0, -0.86 + fy), F(0.3, -0.8 + fy)], { ...light, passes: 1 });
     }
   }
-  if (quarter && hair !== 'long' && hat !== 'shawl' && hat !== 'kerchief') ear(0.66, 0.14 + fy * 0.5, 1, earBig);
-  if (profile && hair !== 'long' && hat !== 'shawl' && hat !== 'kerchief') ear(0.24, 0.14 + fy * 0.5, 1, earBig * 1.05);
+  if (quarter && !earsHidden) ear(0.66, 0.14 + fy * 0.5, 1, earBig);
+  if (profile && !earsHidden) ear(0.24, 0.14 + fy * 0.5, 1, earBig * 1.05);
 
+  if (!faceless && extra === 'stripes') drawStripes();
+  if (!faceless && extra === 'spectacles') drawSpectacles();
   drawBeard();
   drawHair();
   drawHat();
+  if (extra === 'earring' && hat !== 'hood' && hat !== 'shawl') drawEarring();
   drawProp();
 
   // The accidents of the page.
@@ -392,7 +498,7 @@ export function drawHead(character: string, look: Look, faceless = false): strin
 
   function eye(ex: number, ey: number, w: number, s: number, far: boolean): void {
     const young = age === 'young' ? 1.1 : 1;
-    const h = 0.13 * young;
+    const h = 0.13 * young * ft.eye * (staring ? 1.5 : 1);
     const closed = pose === 'bowed';
     const upper: XY[] = [[ex - w, ey + 0.03], [ex - w * 0.45, ey - h], [ex + w * 0.3, ey - h * 1.02], [ex + w, ey + 0.02]];
     if (closed) {
@@ -400,11 +506,43 @@ export function drawHead(character: string, look: Look, faceless = false): strin
       curve(upper, { passes: 2, w: WIDTH.fine });
       return;
     }
+    if (hollow) {
+      // The whole socket blacked in from the lid to the cheek, and one speck of paper left for the eye to look out of.
+      const dark: Ink = redPen ? 'blueBlack' : ink;
+      const socket = smooth(Hs([[ex - w * 1.22, ey + 0.02], [ex - w * 0.5, ey - h * 1.3], [ex + w * 0.4, ey - h * 1.35], [ex + w * 1.22, ey], [ex + w * 0.5, ey + h * 1.15], [ex - w * 0.4, ey + h * 1.2]]), 3, true);
+      pen.hatch(Hs([[ex - w * 1.5, ey - h * 1.9], [ex + w * 1.5, ey - h * 1.9], [ex + w * 1.35, ey + h * 2.6], [ex - w * 1.35, ey + h * 2.6]]), { gap: pencil ? 2.8 : 2.2, angle: -62, over: 2 });
+      pen.scribble(socket, { ink: dark, gap: 1.1, angle: -28, w: WIDTH.line, over: 1 });
+      pen.scribble(socket, { ink: dark, gap: 1.5, angle: -104, w: WIDTH.line, over: 1 });
+      pen.curve(socket, true, { ink: dark, passes: 3, w: WIDTH.bold, wob: 1.2 });
+      const glint = H(ex + (far ? -0.03 : 0.04), ey - 0.02);
+      pen.specks(glint[0], glint[1], 0.5, 3, { ink: 'paper', w: WIDTH.bold });
+      return;
+    }
     // The lid: dark, gone over until it is nearly a bar.
     curve(upper, { passes: 5, w: WIDTH.bold, wob: 1.3 });
     curve([[ex - w * 1.08, ey + 0.05], [ex - w * 0.5, ey - h * 0.92], [ex + w * 0.3, ey - h * 0.9], [ex + w * 1.1, ey + 0.05]], { passes: 2, w: WIDTH.line, wob: 1.3 });
     curve([[ex - w * 0.95, ey - h * 0.9 - 0.02], [ex, ey - h - 0.09], [ex + w * 0.95, ey - h * 0.7]], { passes: 2, w: WIDTH.fine });
     curve([[ex - w, ey + 0.03], [ex - w * 0.2, ey + h * 0.85], [ex + w, ey + 0.02]], { passes: 2, w: WIDTH.fine });
+    if (ft.soft && !far) {
+      // Lashes: the lid carried out past the corner of the eye and flicked up.
+      for (const [k, up] of [[0.72, 0.09], [0.9, 0.11], [1.04, 0.1]] as const) {
+        curve([[ex + s * w * k, ey - h * (1.1 - k) * 0.9 + 0.01], [ex + s * w * (k + 0.16), ey - h * (1.1 - k) * 0.9 - up]], { passes: 2, w: WIDTH.line, wob: 0.5, over: 0 });
+      }
+    }
+    if (staring) {
+      // Held open: the iris a ring inside a ring with white all round it, the lower lid as firm as the upper, and the creases an open eye makes.
+      const ring = 0.1 * young * ft.eye;
+      const gazeX = ex + (quarter || far ? -0.03 : 0);
+      pen.curve(Hs(oval(gazeX, ey - 0.01, ring, ring, 10)), true, { passes: 3, w: WIDTH.line, wob: 0.6 });
+      pen.curve(Hs(oval(gazeX, ey - 0.01, ring * 0.52, ring * 0.52, 8)), true, { passes: 2, w: WIDTH.fine, wob: 0.4 });
+      const dot = H(gazeX, ey - 0.01);
+      pen.specks(dot[0], dot[1], 0.6, 6, { w: WIDTH.heavy });
+      curve([[ex - w, ey + 0.03], [ex - w * 0.2, ey + h * 0.88], [ex + w, ey + 0.02]], { passes: 3, w: WIDTH.line, wob: 1.1 });
+      curve([[ex - w * 1.2, ey + 0.04], [ex, ey + h * 1.5], [ex + w * 1.2, ey + 0.02]], { passes: 2, w: WIDTH.fine });
+      curve([[ex - w * 1.15, ey - 0.03], [ex, ey - h * 1.5], [ex + w * 1.15, ey - 0.04]], { passes: 2, w: WIDTH.fine });
+      pen.hatch(Hs([[ex - w, ey + h * 1.1], [ex + w, ey + h * 1.1], [ex + w * 0.7, ey + h * 1.9], [ex - w * 0.7, ey + h * 1.9]]), { gap: pencil ? 3.2 : 2.8, angle: -38, over: 1.5 });
+      return;
+    }
     // The iris hangs from the lid; the stare comes from leaving white all round the pupil.
     const gaze = quarter || far ? -0.03 : 0;
     const ix = ex + gaze;
@@ -428,7 +566,7 @@ export function drawHead(character: string, look: Look, faceless = false): strin
   function browAt(pts: readonly XY[], heavy: number): void {
     // A heavy brow: a lens of scribble with its top edge insisted on.
     const top = Hs(pts);
-    const under = Hs(pts.map(([x, y], i) => [x, y + (i === 0 || i === pts.length - 1 ? 0.02 : 0.09 * heavy)] as XY));
+    const under = Hs(pts.map(([x, y], i) => [x, y + (i === 0 || i === pts.length - 1 ? 0.02 : 0.09 * heavy * ft.brow)] as XY));
     const lens = [...top, ...under.reverse()];
     pen.scribble(lens, { angle: -72, gap: pencil ? 1.9 : 1.4, w: WIDTH.line, over: 2, ink: age === 'old' ? hairInk : ink });
     pen.curve(top, false, { passes: 3, w: WIDTH.bold, wob: 1.2 });
@@ -444,8 +582,8 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     }
     const stern = 0.03;
     const line: XY[] = [[mx - w, my + stern], [mx - w * 0.4, my + 0.035], [mx, my], [mx + w * 0.4, my + 0.035], [mx + w, my + stern]];
-    const upper: XY[] = [[mx - w, my + stern], [mx - w * 0.28, my - 0.1], [mx, my - 0.06], [mx + w * 0.28, my - 0.1], [mx + w, my + stern]];
-    const lower: XY[] = [[mx - w * 0.82, my + 0.05], [mx - w * 0.3, my + 0.15], [mx + w * 0.3, my + 0.15], [mx + w * 0.82, my + 0.05]];
+    const upper: XY[] = [[mx - w, my + stern], [mx - w * 0.28, my - 0.1 * ft.lip], [mx, my - 0.06 * ft.lip], [mx + w * 0.28, my - 0.1 * ft.lip], [mx + w, my + stern]];
+    const lower: XY[] = [[mx - w * 0.82, my + 0.05], [mx - w * 0.3, my + 0.15 * ft.lip], [mx + w * 0.3, my + 0.15 * ft.lip], [mx + w * 0.82, my + 0.05]];
     pen.hatch(Hs([...upper, ...[...line].reverse()]), { ink: lipInk, gap: colour ? 1.3 : 2.2, angle: -50, over: 1 });
     pen.hatch(Hs([...line, ...[...lower].reverse()]), { ink: lipInk, gap: colour ? 1.5 : 3, angle: -50, over: 1 });
     if (colour) pen.hatch(Hs([...upper, ...[...lower].reverse()]), { ink: 'maroon', gap: 1.8, angle: 20, over: 1 });
@@ -455,35 +593,43 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     // The corners, turned down; the hollow under the lip.
     curve([[mx - w, my + stern], [mx - w - 0.04, my + 0.1]], { passes: 2, w: WIDTH.fine });
     curve([[mx + w, my + stern], [mx + w + 0.04, my + 0.1]], { passes: 2, w: WIDTH.fine });
-    pen.hatch(Hs([[mx - w * 0.5, my + 0.2], [mx + w * 0.5, my + 0.2], [mx + w * 0.3, my + 0.32], [mx - w * 0.3, my + 0.32]]), { gap: 2.6, angle: -60, over: 1 });
+    if (!ft.soft) pen.hatch(Hs([[mx - w * 0.5, my + 0.2], [mx + w * 0.5, my + 0.2], [mx + w * 0.3, my + 0.32], [mx - w * 0.3, my + 0.32]]), { gap: 2.6, angle: -60, over: 1 });
   }
 
   function frontFace(): void {
     const ey = -0.12 + fy;
+    if (eyes === 'shadowed') {
+      // A band of shadow from temple to temple, laid level, with the eyes left looking out of it.
+      const band = Hs([[fx(-0.97), ey - 0.3], [fx(-0.3), ey - 0.37], [fx(0.3), ey - 0.37], [fx(0.97), ey - 0.3], [fx(0.95), ey + 0.27], [fx(0.3), ey + 0.21], [fx(-0.3), ey + 0.21], [fx(-0.95), ey + 0.27]]);
+      pen.hatch(band, { angle: -6, gap: pencil ? 2.2 : 1.7, holes: eyeHoles, over: 1.5, len: 60 });
+      pen.hatch(band, { angle: -60, gap: 2.6, holes: eyeHoles, over: 1.5 });
+      pen.hatch(band, { angle: -112, gap: 4, holes: eyeHoles, over: 1, w: WIDTH.fine });
+    }
     for (const s of [-1, 1]) {
       const far = quarter && s < 0;
       const ex = fx(s * (0.46 + eyeGap));
-      const w = far ? 0.21 : 0.28;
+      const w = (far ? 0.21 : 0.28) * ft.eye;
       eye(ex, ey, w, s, far);
       const b0 = fx(s * 0.13);
       const b1 = fx(s * 0.5);
       const b2 = fx(s * 0.84);
-      browAt([[b0, ey - 0.2 + browTilt], [b1, ey - 0.32], [b2, ey - 0.2 - browTilt * 0.5]], 1 + (age === 'old' ? 0.3 : 0));
+      browAt([[b0, ey - 0.2 + browTilt], [b1, ey - 0.32 - ft.arch], [b2, ey - 0.2 - browTilt * 0.5]], 1 + (age === 'old' ? 0.3 : 0));
     }
     // The nose: long, the shadow side gone over, the nostrils insisted on.
     const tipY = 0.62 + noseL + fy;
     const nx = fx(0);
     const lead = quarter ? -0.2 : 0;
     const shadowSide = 1;
-    curve([[fx(shadowSide * 0.13), ey - 0.14], [nx + shadowSide * 0.1 + lead * 0.3, lerp(ey, tipY, 0.55)], [nx + shadowSide * 0.2 + lead * 0.5, tipY - 0.07]], { passes: 3, w: WIDTH.line });
+    const nw = ft.nose;
+    curve([[fx(shadowSide * 0.13), ey - 0.14], [nx + shadowSide * 0.1 * nw + lead * 0.3, lerp(ey, tipY, 0.55)], [nx + shadowSide * 0.2 * nw + lead * 0.5, tipY - 0.07]], { passes: 3, w: WIDTH.line });
     if (quarter) {
       // Turned, the nose shows its profile on the far side.
       curve([[fx(-0.13), ey - 0.16], [nx - 0.14, lerp(ey, tipY, 0.5)], [nx - 0.3, tipY - 0.04], [nx - 0.22, tipY + 0.1], [nx - 0.04, tipY + 0.1]], { passes: 3, w: WIDTH.line });
-    } else curve([[fx(-0.12), ey - 0.1], [nx - 0.1, lerp(ey, tipY, 0.55)], [nx - 0.19, tipY - 0.07]], { passes: 2, w: WIDTH.fine });
-    const ball: XY[] = [[nx - 0.2 + lead, tipY - 0.07], [nx - 0.27 + lead, tipY + 0.06], [nx - 0.12 + lead * 0.8, tipY + 0.13], [nx + lead * 0.6, tipY + 0.1], [nx + 0.13, tipY + 0.14], [nx + 0.28, tipY + 0.05], [nx + 0.2, tipY - 0.08]];
+    } else curve([[fx(-0.12), ey - 0.1], [nx - 0.1 * nw, lerp(ey, tipY, 0.55)], [nx - 0.19 * nw, tipY - 0.07]], { passes: 2, w: WIDTH.fine });
+    const ball: XY[] = [[nx - 0.2 * nw + lead, tipY - 0.07], [nx - 0.27 * nw + lead, tipY + 0.06], [nx - 0.12 * nw + lead * 0.8, tipY + 0.13], [nx + lead * 0.6, tipY + 0.1], [nx + 0.13 * nw, tipY + 0.14], [nx + 0.28 * nw, tipY + 0.05], [nx + 0.2 * nw, tipY - 0.08]];
     curve(ball, { passes: 3, w: WIDTH.line });
     for (const s of quarter ? [1, -0.4] : [-1, 1]) {
-      const n = Hs(oval(nx + s * 0.13 + lead * 0.5, tipY + 0.07, 0.065, 0.04, 7).map((p) => [p[0], p[1]] as XY));
+      const n = Hs(oval(nx + s * 0.13 * nw + lead * 0.5, tipY + 0.07, 0.065, 0.04, 7).map((p) => [p[0], p[1]] as XY));
       pen.scribble(n, { gap: 1, angle: -20, w: WIDTH.line, over: 0.5 });
       pen.curve(n, true, { passes: 2, w: WIDTH.line, wob: 0.6 });
     }
@@ -492,11 +638,15 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     const my = 1.02 + noseL * 0.6 + fy;
     curve([[nx - 0.05 + lead * 0.4, tipY + 0.16], [nx - 0.06 + lead * 0.3, my - 0.12]], { passes: 1, w: WIDTH.fine });
     curve([[nx + 0.06 + lead * 0.4, tipY + 0.16], [nx + 0.06 + lead * 0.3, my - 0.12]], { passes: 1, w: WIDTH.fine });
+    // How much narrower than the pattern this face is at the jaw: on a turned head the far cheek has that much less room.
+    const room = varied && quarter ? Math.min(1, ft.jaw * (1 + jawW + stoutK)) : 1;
     if (age !== 'young') {
-      curve([[nx - 0.3 + lead, tipY], [nx - 0.46 + lead, my - 0.2], [nx - 0.5 + lead * 0.6, my + 0.1]], { passes: age === 'old' ? 3 : 2, w: WIDTH.fine });
+      // The cast's far fold was drawn where a full face has it, and stays there; a protagonist's keeps inside the cheek.
+      if (varied && quarter) curve([[nx - 0.3, tipY - 0.02], [nx - 0.42 * room, my - 0.2], [nx - 0.38 * room, my + 0.08]], { passes: age === 'old' ? 3 : 2, w: WIDTH.fine });
+      else curve([[nx - 0.3 + lead, tipY], [nx - 0.46 + lead, my - 0.2], [nx - 0.5 + lead * 0.6, my + 0.1]], { passes: age === 'old' ? 3 : 2, w: WIDTH.fine });
       curve([[nx + 0.3, tipY], [nx + 0.48, my - 0.2], [nx + 0.52, my + 0.1]], { passes: age === 'old' ? 3 : 2, w: WIDTH.fine });
     }
-    mouthAt(nx + lead * 0.25, my, mouthW * (quarter ? 0.86 : 1), false);
+    mouthAt(nx + lead * 0.25, my, mouthW * (quarter ? 0.86 : 1) * Math.max(0.82, room), false);
     curve([[nx - 0.2 + lead * 0.2, my + 0.42], [nx + lead * 0.2, my + 0.36], [nx + 0.2 + lead * 0.2, my + 0.42]], { passes: 2, w: WIDTH.fine });
     if (colour && skin !== 'paper') pen.hatch(Hs([[nx - 0.1 + lead * 0.3, ey], [nx + 0.12 + lead * 0.3, ey], [nx + 0.14 + lead * 0.6, tipY], [nx - 0.14 + lead * 0.6, tipY]]), { ink: 'maroon', gap: 2.2, angle: -84, w: WIDTH.fine });
     if (colour && skin === 'paper') {
@@ -508,13 +658,36 @@ export function drawHead(character: string, look: Look, faceless = false): strin
 
   function profileFace(): void {
     const ey = -0.13 + fy;
+    if (eyes === 'shadowed') {
+      const band = Hs([[-0.9, ey - 0.3], [-0.2, ey - 0.35], [0.14, ey - 0.12], [0.12, ey + 0.2], [-0.3, ey + 0.25], [-0.84, ey + 0.2]]);
+      pen.hatch(band, { angle: -6, gap: pencil ? 2.2 : 1.7, holes: eyeHoles, over: 1.5, len: 60 });
+      pen.hatch(band, { angle: -60, gap: 2.6, holes: eyeHoles, over: 1.5 });
+    }
     // One eye, seen from the side: a wedge under a heavy lid.
-    curve([[-0.76, ey + 0.01], [-0.56, ey - 0.12], [-0.33, ey + 0.01]], { passes: 4, w: WIDTH.bold });
-    curve([[-0.74, ey + 0.02], [-0.55, ey + 0.09], [-0.36, ey + 0.02]], { passes: 2, w: WIDTH.fine });
-    if (pose !== 'bowed') {
-      const iris = Hs(oval(-0.62, ey - 0.01, 0.06, 0.085, 8).map((p) => [p[0], p[1]] as XY));
-      pen.scribble(iris, { gap: 1, w: WIDTH.line, over: 0.4 });
-      pen.curve(iris, true, { passes: 2, wob: 0.6 });
+    if (hollow && pose !== 'bowed') {
+      const dark: Ink = redPen ? 'blueBlack' : ink;
+      const socket = smooth(Hs([[-0.81, ey + 0.01], [-0.58, ey - 0.18], [-0.29, ey - 0.02], [-0.5, ey + 0.14]]), 3, true);
+      pen.scribble(socket, { ink: dark, gap: 1.1, angle: -28, w: WIDTH.line, over: 1 });
+      pen.scribble(socket, { ink: dark, gap: 1.5, angle: -104, w: WIDTH.line, over: 1 });
+      pen.curve(socket, true, { ink: dark, passes: 3, w: WIDTH.bold, wob: 1.2 });
+      const glint = H(-0.62, ey - 0.02);
+      pen.specks(glint[0], glint[1], 0.5, 3, { ink: 'paper', w: WIDTH.bold });
+    } else if (staring && pose !== 'bowed') {
+      curve([[-0.78, ey + 0.01], [-0.56, ey - 0.2], [-0.31, ey + 0.01]], { passes: 4, w: WIDTH.bold });
+      curve([[-0.76, ey + 0.02], [-0.55, ey + 0.15], [-0.34, ey + 0.02]], { passes: 3, w: WIDTH.line });
+      pen.curve(Hs(oval(-0.61, ey - 0.02, 0.07, 0.1, 9)), true, { passes: 3, w: WIDTH.line, wob: 0.6 });
+      pen.curve(Hs(oval(-0.62, ey - 0.02, 0.035, 0.05, 7)), true, { passes: 2, w: WIDTH.fine, wob: 0.4 });
+      const dot = H(-0.62, ey - 0.02);
+      pen.specks(dot[0], dot[1], 0.6, 5, { w: WIDTH.heavy });
+      curve([[-0.8, ey + 0.05], [-0.55, ey + 0.24], [-0.3, ey + 0.05]], { passes: 2, w: WIDTH.fine });
+    } else {
+      curve([[-0.76, ey + 0.01], [-0.56, ey - 0.12], [-0.33, ey + 0.01]], { passes: 4, w: WIDTH.bold });
+      curve([[-0.74, ey + 0.02], [-0.55, ey + 0.09], [-0.36, ey + 0.02]], { passes: 2, w: WIDTH.fine });
+      if (pose !== 'bowed') {
+        const iris = Hs(oval(-0.62, ey - 0.01, 0.06, 0.085, 8).map((p) => [p[0], p[1]] as XY));
+        pen.scribble(iris, { gap: 1, w: WIDTH.line, over: 0.4 });
+        pen.curve(iris, true, { passes: 2, wob: 0.6 });
+      }
     }
     curve([[-0.74, ey - 0.12], [-0.52, ey - 0.22], [-0.3, ey - 0.1]], { passes: 2, w: WIDTH.fine });
     pen.hatch(Hs([[-0.8, ey - 0.2], [-0.34, ey - 0.26], [-0.24, ey + 0.14], [-0.62, ey + 0.2]]), { gap: 2.2, angle: -60, over: 2 });
@@ -530,6 +703,75 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     // The line of the jaw back to the ear.
     curve([[-0.5, 1.7 + chinL], [0.0, 1.42], [0.36, 1.0], [0.42, 0.5]], { passes: 3 });
     if (colour) pen.hatch(Hs([[-0.6, 0.3], [-0.1, 0.2], [0.1, 0.9], [-0.5, 1.0]]), { ink: 'red', gap: 3.6, angle: -62, w: WIDTH.fine });
+  }
+
+  // ================================================================ what is worn on the face
+
+  function drawStripes(): void {
+    // Red drawn down the brow and down the cheeks under the eyes, in short hard strokes.
+    const mark: LineStyle = { ink: 'red', passes: 2, w: WIDTH.heavy, wob: 0.8, over: 1.5 };
+    if (profile) {
+      for (const [k, x] of [-0.72, -0.54, -0.36].entries()) {
+        curve([[x, -0.93 + k * 0.03 + fy], [x + 0.02, -0.52 + fy]], mark);
+        curve([[x + 0.12, 0.12 + fy], [x + 0.16, 0.5 + (2 - k) * 0.05 + fy]], mark);
+      }
+      return;
+    }
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        const x = s * (0.25 + k * 0.2);
+        curve([F(x, -0.93 + k * 0.03), F(x * 1.03, -0.52)], mark);
+        curve([F(x * 1.06 + s * 0.04, 0.13), F(x * 1.1 + s * 0.05, 0.47 + (2 - k) * 0.05)], mark);
+      }
+    }
+  }
+
+  function drawSpectacles(): void {
+    // Round wire rims, a bridge over the nose, and the arms going back to the ears.
+    const ey = -0.1 + fy;
+    const wire: LineStyle = { ink: redPen ? 'blueBlack' : ink, passes: 3, w: WIDTH.line, wob: 0.9, over: 1 };
+    const arm: LineStyle = { ...wire, passes: 2 };
+    if (profile) {
+      pen.curve(Hs(oval(-0.63, ey, 0.13, 0.28, 10)), true, wire);
+      curve([[-0.74, ey - 0.12], [-0.86, ey - 0.08]], arm);
+      curve([[-0.5, ey - 0.07], [-0.1, ey - 0.1], [0.24, ey - 0.02]], arm);
+      return;
+    }
+    const lens: { x: number; rx: number }[] = [];
+    for (const s of [-1, 1]) {
+      const far = quarter && s < 0;
+      const rx = Math.max(far ? 0.25 : 0.33, (far ? 0.21 : 0.28) * ft.eye * 1.16);
+      const x = fx(s * (0.46 + eyeGap));
+      lens.push({ x, rx });
+      pen.curve(Hs(oval(x, ey, rx, 0.31, 12)), true, wire);
+      // The glass catches the light.
+      curve([[x - rx * 0.55, ey - 0.12], [x - rx * 0.2, ey - 0.23]], { passes: 1, w: WIDTH.fine, over: 0 });
+    }
+    const [l, n] = lens as [{ x: number; rx: number }, { x: number; rx: number }];
+    curve([[l.x + l.rx * 0.94, ey - 0.08], [(l.x + l.rx + n.x - n.rx) / 2, ey - 0.17], [n.x - n.rx * 0.94, ey - 0.08]], wire);
+    if (quarter) {
+      curve([[n.x + n.rx, ey - 0.05], [0.66, ey + 0.02]], arm);
+      curve([[l.x - l.rx, ey - 0.05], [l.x - l.rx - 0.07, ey - 0.03]], arm);
+    } else {
+      const edge = 0.98 * (1 + stoutK * 0.5);
+      curve([[l.x - l.rx, ey - 0.05], [-edge, ey]], arm);
+      curve([[n.x + n.rx, ey - 0.05], [edge, ey]], arm);
+    }
+  }
+
+  function drawEarring(): void {
+    // A small ring hung from the lobe on the shadow side, with the light it catches. Where the hair covers the ear it shows below it.
+    const at = profile ? H(0.3, 0.6 + fy * 0.5) : quarter ? H(0.74, 0.6 + fy * 0.5) : H(1.1 * (1 + stoutK * 0.5), 0.52 + fy * 0.5);
+    const metal: Ink = redPen ? 'blueBlack' : ink;
+    const drop: Pt = [at[0], at[1] + 12];
+    pen.line(at, [drop[0], drop[1] - 6], { ink: metal, passes: 2, w: WIDTH.fine, over: 0 });
+    const ring = oval(drop[0], drop[1], 6, 7.5, 8);
+    pen.erase(ring, 1);
+    pen.curve(ring, true, { ink: metal, passes: 3, w: WIDTH.line, wob: 0.6 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.5;
+      pen.line([drop[0] + Math.cos(a) * 9.5, drop[1] + Math.sin(a) * 11], [drop[0] + Math.cos(a) * 14, drop[1] + Math.sin(a) * 15.5], { ink: metal, passes: 1, w: WIDTH.fine, over: 0, wob: 0.5 });
+    }
   }
 
   // ================================================================ beards
@@ -576,10 +818,10 @@ export function drawHead(character: string, look: Look, faceless = false): strin
 
   function drawHair(): void {
     if (faceless && hair === 'bald') return;
-    const covered = hat === 'shawl' || hat === 'kerchief';
+    const covered = hat === 'shawl' || hat === 'kerchief' || hat === 'hood' || hat === 'coif';
     // The hairline, from the face side over to the back.
     const hl = -1.0 + hairLine + (pose === 'bowed' ? 0.2 : 0) + (hair === 'cropped' ? -0.1 : hair === 'scribble' ? 0.14 : 0) + (age === 'old' ? -0.08 : 0);
-    const thick = hair === 'cropped' ? 0.07 : hair === 'short' ? 0.16 : hair === 'scribble' ? 0.36 : hair === 'long' ? 0.24 : hair === 'bun' ? 0.11 : hair === 'parted' ? 0.12 : 0;
+    const thick = hair === 'cropped' ? 0.07 : hair === 'short' ? 0.16 : hair === 'scribble' ? 0.36 : hair === 'long' ? 0.24 : hair === 'bun' ? 0.11 : hair === 'parted' ? 0.12 : hair === 'curls' ? 0.3 : hair === 'tousled' ? 0.34 : hair === 'plait' ? 0.11 : hair === 'quiff' ? 0.13 : 0;
     // The top of the skull, pushed outward by the thickness of the hair.
     const outer: XY[] = [];
     const top = profile ? [3, 2, 1, 0, 21, 20, 19, 18] : quarter ? [3, 2, 1, 0, 15, 14, 13, 12] : [3, 2, 1, 0, 15, 14, 13];
@@ -609,6 +851,10 @@ export function drawHead(character: string, look: Look, faceless = false): strin
     }
     const cap = smooth(Hs([...outer, ...inner]), 3, true);
     const wild = hair === 'scribble' ? 7 : hair === 'long' ? 5 : hair === 'short' ? 3 : 1.5;
+    if (NEW_HAIR.has(hair)) {
+      drawNewHair(hl, outer, cap);
+      return;
+    }
     if (hair === 'cropped') {
       // Cropped: short strokes, the scalp showing through.
       pen.hatch(cap, { ink: hairInk, angle: -62, gap: 3 * hairGap, len: 15, w: WIDTH.fine, over: 1.5, wob: 1, skip: 0.1 });
@@ -650,6 +896,215 @@ export function drawHead(character: string, look: Look, faceless = false): strin
       pen.curve(knot, true, { passes: 3, ink: hairInk });
     }
     if (hair !== 'scribble' && hair !== 'long') pen.curve(Hs(outer), false, { passes: 2, ink: hairInk, w: WIDTH.line, wob: 1.6 });
+  }
+
+  /** Hair as the protagonist's pages have it: close curls, a tousled mop, a bob, a plait, a quiff. */
+  function drawNewHair(hl: number, outer: readonly XY[], cap: readonly Pt[]): void {
+    // The shape of the hair belongs to the person; only the strokes that fill it belong to the drawing.
+    const hr = makeRng('hair/' + character);
+    const halo = ground === 'none' ? 0 : 5;
+    /** A dark mass: the pen going over it three ways. */
+    const dark = (shape: readonly Pt[], gap: number, loose: number): void => {
+      pen.scribble(shape, { ink: hairInk, angle: -70, gap: gap * hairGap, w: WIDTH.line, over: loose, wob: 1.8 });
+      pen.scribble(shape, { ink: hairInk, angle: -24, gap: gap * 1.3 * hairGap, w: WIDTH.line, over: loose, wob: 1.8 });
+      if (!pencil) pen.scribble(shape, { ink: hairInk, angle: -118, gap: gap * 1.8 * hairGap, w: WIDTH.fine, over: loose, wob: 1.8 });
+    };
+    /** One curl: a small loop, never quite round. */
+    const loop = (x: number, y: number, lo: number, hi: number, w: number): void => {
+      const rx = r.range(lo, hi);
+      pen.curve(oval(x, y, rx, rx * r.range(0.7, 1), 6, r.range(0, 3)), true, { passes: 1, ink: hairInk, w });
+    };
+
+    if (hair === 'curls') {
+      // Close curls: the mass is built of small loops, it comes down in front of the ears, and nothing at its edge is straight.
+      const edge: XY[] = profile
+        ? [[0.94, 0.4], [0.6, 0.3], [0.4, -0.1], [0.12, -0.12], [0.02, -0.7], [-0.36, hl + 0.02], [-0.8, hl - 0.02]]
+        : quarter
+          ? [[1.02, 0.12], [0.68, -0.02], [0.56, -0.46], [0.3, hl + 0.1], [-0.25, hl - 0.06], [-0.72, hl + 0.08], [-0.9, -0.3]]
+          : [[1.0, -0.02], [0.82, hl + 0.14], [0.36, hl - 0.05], [0, hl + 0.03], [-0.36, hl - 0.05], [-0.82, hl + 0.14], [-1.0, -0.02]];
+      const mass = smooth(Hs([...outer, ...edge]), 3, true);
+      pen.erase(mass, halo);
+      pen.scribble(mass, { ink: hairInk, angle: -64, gap: 2.9 * hairGap, w: WIDTH.fine, over: 2, wob: 2 });
+      pen.scribble(mass, { ink: hairInk, angle: -18, gap: 3.8 * hairGap, w: WIDTH.fine, over: 2, wob: 2 });
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      for (const [x, y] of mass) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+      const wanted = pencil ? 70 : 110;
+      for (let tries = 0, placed = 0; tries < 700 && placed < wanted; tries++) {
+        const x = hr.range(x0, x1);
+        const y = hr.range(y0, y1);
+        if (!inside(mass, x, y)) continue;
+        loop(x, y, 2.6, 6, WIDTH.line);
+        placed++;
+      }
+      for (const p of smooth(Hs(outer), 4)) loop(p[0] + r.gauss() * 1.5, p[1] + r.gauss() * 1.5, 3, 6.4, WIDTH.line);
+      for (const p of smooth(Hs(edge), 3)) loop(p[0] + r.gauss(), p[1] + r.gauss() - 2, 2, 4.4, WIDTH.fine);
+      return;
+    }
+
+    if (hair === 'tousled') {
+      // A mop pushed about, with locks of it hanging down onto the brow.
+      const n = profile ? 3 : 5;
+      const from = profile ? -0.2 : quarter ? 0.42 : 0.8;
+      const to = profile ? -0.86 : quarter ? -0.74 : -0.8;
+      const locks: XY[] = [];
+      const tips: XY[] = [];
+      for (let k = 0; k < n; k++) {
+        const xa = lerp(from, to, k / n);
+        const xb = lerp(from, to, (k + 1) / n);
+        const tip: XY = [lerp(xa, xb, hr.range(0.35, 0.65)), hl + hr.range(0.24, 0.5)];
+        locks.push([xa, hl + hr.range(-0.04, 0.08)], tip);
+        tips.push(tip);
+      }
+      locks.push([to, hl + 0.02]);
+      const before: XY[] = profile ? [[0.94, 0.42], [0.62, 0.3], [0.42, -0.1], [0.14, -0.14], [0.02, -0.66]] : quarter ? [[1.04, 0.2], [0.7, 0.04], [0.58, -0.44]] : [[1.04, 0.1], [0.9, hl + 0.34]];
+      const after: XY[] = profile ? [] : quarter ? [[-0.92, -0.3]] : [[-0.9, hl + 0.34], [-1.04, 0.1]];
+      // The top of it is never the shape of the skull.
+      const top = outer.map(([x, y]) => {
+        const k = 1 + hr.range(-0.04, 0.1);
+        return [x * k, (y + 0.4) * k - 0.4] as XY;
+      });
+      const mass = [...smooth(Hs(top), 3), ...Hs([...before, ...locks, ...after])];
+      if (halo > 0) pen.erase(mass, halo);
+      dark(mass, 1.9, 6);
+      for (let i = 0; i < 16; i++) {
+        const p = H(...(top[r.int(0, top.length - 1)] as XY));
+        loop(p[0] + r.gauss() * 7, p[1] + r.gauss() * 6, 3, 9, WIDTH.fine);
+      }
+      // Each lock gone over: a few strokes from up in the hair down to its point.
+      for (const tip of tips) {
+        const root: XY = [tip[0] + hr.range(-0.2, 0.2), hl - hr.range(0.3, 0.6)];
+        for (const d of [-0.07, 0, 0.07]) {
+          curve([[root[0] + d * 2, root[1]], [lerp(root[0], tip[0], 0.5) + d * 1.4 + 0.05, lerp(root[1], tip[1], 0.55)], [tip[0] + d * 0.3, tip[1] + 0.02]], { ink: hairInk, passes: 2, w: WIDTH.line, wob: 1.2 });
+        }
+      }
+      return;
+    }
+
+    if (hair === 'bob') {
+      // Cut level with the jaw and parted: it hides the ears and hangs clear of the neck.
+      const part = quarter ? -0.22 : 0;
+      const out: XY[] = profile
+        ? [[-0.84, hl + 0.02], [-0.62, -1.66], [0.25, -1.84], [1.05, -1.45], [1.48, -0.6], [1.54, 0.5], [1.4, 1.42], [0.7, 1.52], [0.16, 1.44]]
+        : quarter
+          ? [[-0.98, 1.16], [-1.1, 0.3], [-1.04, -0.7], [-0.52, -1.7], [0.2, -1.86], [0.92, -1.62], [1.42, -0.8], [1.54, 0.3], [1.4, 1.4], [0.9, 1.5]]
+          : [[-0.84, 1.36], [-1.3, 1.3], [-1.4, 0.4], [-1.27, -0.8], [-0.72, -1.72], [0, -1.87], [0.72, -1.72], [1.27, -0.8], [1.4, 0.4], [1.3, 1.3], [0.84, 1.36]];
+      const face: XY[] = profile
+        ? [[0.02, 0.9], [-0.1, 0.2], [-0.24, -0.4], [-0.5, hl + 0.12]]
+        : quarter
+          ? [[0.5, 1.42], [0.6, 0.6], [0.58, -0.2], [0.3, hl + 0.14], [part, hl - 0.08], [-0.7, hl + 0.14], [-0.87, -0.2], [-0.86, 0.6]]
+          : [[0.88, 0.5], [0.84, -0.3], [0.52, -0.86], [0.1, hl - 0.02], [0, hl - 0.14], [-0.1, hl - 0.02], [-0.52, -0.86], [-0.84, -0.3], [-0.88, 0.5]];
+      const mass = smooth(Hs([...out, ...face]), 3, true);
+      pen.erase(mass, halo);
+      pen.scribble(mass, { ink: hairInk, angle: -84, gap: 1.8 * hairGap, w: WIDTH.line, over: 2, wob: 1.6 });
+      pen.scribble(mass, { ink: hairInk, angle: -102, gap: 2.6 * hairGap, w: WIDTH.line, over: 2, wob: 1.6 });
+      if (!pencil) pen.scribble(mass, { ink: hairInk, angle: -58, gap: 3.6 * hairGap, w: WIDTH.fine, over: 2, wob: 1.6 });
+      // The parting, and the light on the fall of it, left as bare lines.
+      const bare: LineStyle = { ink: 'paper', passes: 1, w: WIDTH.line, wob: 1.4, over: 0 };
+      if (!profile) curve([[part, hl - 0.1], [part + 0.03, -1.4], [part + 0.1, -1.8]], { ...bare, passes: 2 });
+      const falls: XY[][] = profile
+        ? [[[0.5, -1.5], [1.1, -0.5], [1.2, 1.2]], [[0.2, -1.5], [0.7, -0.4], [0.75, 1.3]], [[-0.2, -1.5], [0.25, -0.5], [0.3, 1.2]]]
+        : quarter
+          ? [[[0.4, -1.6], [1.0, -0.7], [1.15, 1.2]], [[0.2, -1.5], [0.72, -0.5], [0.8, 1.3]], [[-0.4, -1.5], [-0.92, -0.6], [-0.98, 0.9]]]
+          : [[[0.3, -1.6], [0.95, -0.8], [1.1, 1.1]], [[0.5, -1.62], [1.14, -0.5], [1.22, 0.9]], [[-0.3, -1.6], [-0.95, -0.8], [-1.1, 1.1]], [[-0.5, -1.62], [-1.14, -0.5], [-1.22, 0.9]]];
+      for (const fall of falls) curve(fall, bare);
+      curve(out, { ink: hairInk, passes: 3, w: WIDTH.line, wob: 2 });
+      curve(face, { ink: hairInk, passes: 2, w: WIDTH.line, wob: 1.4 });
+      return;
+    }
+
+    // A plait and a quiff both start from hair that lies close to the head.
+    dark(cap, 1.9, hair === 'quiff' ? 3 : 1.5);
+    curve(outer, { ink: hairInk, passes: 2, w: WIDTH.line, wob: 1.6 });
+
+    if (hair === 'plait') {
+      // Drawn back off the brow and plaited: the plait comes forward over one shoulder (in profile it hangs down the back).
+      const path: XY[] = profile
+        ? [[0.95, 0.35], [1.2, 1.1], [1.16, 2.0], [1.1, 2.9], [1.1, 3.5]]
+        : quarter
+          ? [[0.72, 0.72], [0.98, 1.5], [0.92, 2.3], [0.82, 3.0], [0.78, 3.5]]
+          : [[0.95, 0.5], [1.14, 1.3], [1.02, 2.1], [0.88, 2.9], [0.84, 3.5]];
+      const line = smooth(Hs(path), 6);
+      const step = hw * 0.24;
+      let total = 0;
+      for (let i = 1; i < line.length; i++) total += dist(line[i - 1] as Pt, line[i] as Pt);
+      const along = (d: number): Pt => {
+        let left = d;
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1] as Pt;
+          const b = line[i] as Pt;
+          const len = dist(a, b);
+          if (left <= len) return mix(a, b, len === 0 ? 0 : left / len);
+          left -= len;
+        }
+        return line[line.length - 1] as Pt;
+      };
+      const count = Math.max(2, Math.floor(total / step));
+      const leaves: { shape: Pt[]; angle: number }[] = [];
+      const near: Pt[] = [];
+      const far: Pt[] = [];
+      let end: Pt = line[0] as Pt;
+      let endDir: Pt = [0, 1];
+      let endWidth = 0;
+      for (let i = 0; i < count; i++) {
+        const a = along(i * step);
+        const b = along((i + 1) * step);
+        const len = dist(a, b) || 1;
+        const tx = (b[0] - a[0]) / len;
+        const ty = (b[1] - a[1]) / len;
+        const w = lerp(0.3, 0.2, i / (count - 1)) * hw;
+        const side = i % 2 === 0 ? 1 : -1;
+        const at = (t: number, across: number): Pt => [a[0] + tx * len * t - ty * w * across * side, a[1] + ty * len * t + tx * w * across * side];
+        // Each turn of the plait is a leaf that crosses from one side to the other, over the one before.
+        leaves.push({ shape: smooth([at(-0.15, -0.2), at(0.35, 0.56), at(1.0, 0.44), at(1.45, -0.1), at(0.8, -0.2), at(0.3, -0.34)], 3, true), angle: (Math.atan2(ty, tx) * 180) / Math.PI + side * 36 });
+        near.push([a[0] - ty * w * 0.6, a[1] + tx * w * 0.6]);
+        far.push([a[0] + ty * w * 0.6, a[1] - tx * w * 0.6]);
+        end = b;
+        endDir = [tx, ty];
+        endWidth = w;
+      }
+      pen.erase([...near, ...far.reverse()], ground === 'none' ? 1 : 4);
+      for (const leaf of leaves) {
+        pen.scribble(leaf.shape, { ink: hairInk, angle: leaf.angle, gap: 1.7 * hairGap, w: WIDTH.line, over: 0.5 });
+        pen.curve(leaf.shape, true, { ink: hairInk, passes: 2, w: WIDTH.line, wob: 0.8 });
+      }
+      // Tied at the end, and the loose hair below the tie.
+      const [ex, ey] = end;
+      const [dx, dy] = endDir;
+      pen.line([ex - dy * endWidth * 0.5, ey + dx * endWidth * 0.5], [ex + dy * endWidth * 0.5, ey - dx * endWidth * 0.5], { passes: 4, w: WIDTH.bold });
+      for (const j of [-2, -1, 0, 1, 2]) pen.line(end, [ex + dx * 16 - dy * j * 3.4, ey + dy * 16 + dx * j * 3.4], { ink: hairInk, passes: 1, w: WIDTH.fine, wob: 1 });
+      return;
+    }
+
+    // The quiff: the front hair swept up off the brow and over, with strands that will not lie down.
+    const sweep: XY[] = profile
+      ? [[-0.8, hl + 0.02], [-1.12, -1.35], [-0.95, -1.9], [-0.3, -2.12], [0.4, -1.95], [0.8, -1.5], [0.5, -1.2], [0.0, hl - 0.25], [-0.4, hl - 0.02]]
+      : quarter
+        ? [[-0.9, hl + 0.1], [-1.05, -1.4], [-0.75, -1.95], [-0.1, -2.15], [0.6, -2.0], [1.0, -1.55], [0.8, -1.15], [0.4, hl - 0.02], [-0.2, hl - 0.06]]
+        : [[-0.78, hl + 0.04], [-1.0, -1.45], [-0.7, -1.95], [-0.1, -2.18], [0.55, -2.05], [0.98, -1.6], [0.9, -1.2], [0.6, hl - 0.1], [0.1, hl + 0.06], [-0.4, hl - 0.02]];
+    const mass = smooth(Hs(sweep), 3, true);
+    pen.erase(mass, halo);
+    const lean = flip > 0 ? -38 : -142;
+    pen.scribble(mass, { ink: hairInk, angle: lean, gap: 1.7 * hairGap, w: WIDTH.line, over: 4, wob: 1.8 });
+    pen.scribble(mass, { ink: hairInk, angle: lean - flip * 26, gap: 2.5 * hairGap, w: WIDTH.line, over: 4, wob: 1.8 });
+    if (!pencil) pen.scribble(mass, { ink: hairInk, angle: lean + flip * 30, gap: 3.6 * hairGap, w: WIDTH.fine, over: 3, wob: 1.8 });
+    const b0 = (sweep[0] as XY)[0] + 0.08;
+    const b1 = profile ? -0.2 : quarter ? 0.36 : 0.56;
+    for (let i = 0; i < 12; i++) {
+      const bx0 = lerp(b0, b1, i / 11);
+      const lift = hr.range(0, 0.22);
+      curve(
+        [[bx0, hl + 0.02], [bx0 - 0.14, -1.5 - lift * 0.5], [bx0 + 0.22, -2.0 - lift], [bx0 + 0.62 + hr.range(0, 0.3), -1.72 + hr.range(-0.12, 0.2)]],
+        { ink: hairInk, passes: i % 3 === 0 ? 2 : 1, w: WIDTH.line, wob: 1.5, over: 5 },
+      );
+    }
   }
 
   // ================================================================ hats
@@ -755,6 +1210,74 @@ export function drawHead(character: string, look: Look, faceless = false): strin
       pen.curve(Hs(shift(out)), false, { passes: 3, wob: 2 });
       pen.curve(Hs(shift(faceEdge)), false, { passes: 3, wob: 1.6 });
       if (sh) for (let i = 0; i < 4; i++) pen.curve(Hs(shift([[-1.2 + i * 0.1, -0.6 + i * 0.5], [-1.3 + i * 0.05, 0.6 + i * 0.4], [-1.0, 2.2 + i * 0.2]])), false, { passes: 1, w: WIDTH.fine, ink: 'paper' });
+    } else if (hat === 'hood') {
+      // A hood up: dark cloth with a point to it, a rolled edge round the face, closed under the chin and falling to the shoulders.
+      const out: XY[] = profile
+        ? [[-0.84, -1.02], [-0.6, -1.82], [0.2, -2.14], [1.1, -1.72], [1.56, -0.7], [1.62, 0.6], [1.52, 2.0], [1.72, 3.45], [-0.4, 3.45], [-0.52, 2.2 + chinL]]
+        : [[-0.1, 3.45], [-1.05, 3.4], [-1.6, 1.8], [-1.46, 0.3], [-1.3, -0.9], [-0.72, -1.86], [0.05, -2.16], [0.86, -1.78], [1.36, -0.85], [1.5, 0.4], [1.66, 1.9], [1.15, 3.4], [0.1, 3.45]];
+      const opening: XY[] = profile
+        ? [[-0.3, 1.78 + chinL], [0.06, 1.2], [0.0, 0.3], [-0.12, -0.4], [-0.45, -0.95]]
+        : [[0.06, 2.34 + chinL], [0.66, 1.78], [0.95, 0.9], [0.96, -0.2], [0.62, -0.98], [0, -1.14], [-0.62, -0.98], [-0.96, -0.2], [-0.95, 0.9], [-0.66, 1.78], [-0.06, 2.34 + chinL]];
+      const shift = (pts: readonly XY[]): XY[] => (profile ? [...pts] : pts.map(([x, y]) => [x + off * (y < 1 ? 1 : 0.3), y] as XY));
+      const cloth = smooth(Hs([...shift(out), ...shift(opening)]), 2, true);
+      pen.erase(cloth, halo);
+      pen.scribble(cloth, { angle: -72, gap: 2.5, over: 3, wob: 1.6, w: WIDTH.line });
+      pen.scribble(cloth, { angle: -30, gap: 3.6, over: 3, wob: 1.6, w: WIDTH.fine });
+      pen.hatch(cloth, { angle: -110, gap: 5.5, over: 3, w: WIDTH.fine, skip: 0.15 });
+      // The folds it hangs in, left bare.
+      const folds: XY[][] = profile
+        ? [[[0.5, -1.7], [1.2, -0.4], [1.2, 1.4]], [[0.9, -1.2], [1.4, 0.4], [1.36, 2.4]], [[0.4, 1.0], [0.6, 2.0], [0.5, 3.2]]]
+        : [[[-0.5, -1.8], [-1.16, -0.6], [-1.24, 1.0]], [[0.6, -1.76], [1.2, -0.6], [1.3, 1.0]], [[-1.1, 1.4], [-1.0, 2.4], [-0.7, 3.2]], [[1.2, 1.4], [1.1, 2.4], [0.8, 3.2]]];
+      for (const fold of folds) pen.curve(Hs(shift(fold)), false, { ink: 'paper', passes: 1, w: WIDTH.line, wob: 1.6, over: 0 });
+      pen.curve(Hs(shift(out)), false, { passes: 3, wob: 2 });
+      // The rolled edge: its line, and a second one a little way into the cloth.
+      const edge = Hs(shift(opening));
+      const middle = H(profile ? 0.5 : off, 0.3);
+      pen.curve(edge, false, { passes: 4, w: WIDTH.bold, wob: 1.4 });
+      pen.curve(edge.map((q) => mix(q, middle, -0.09)), false, { passes: 2, w: WIDTH.line, wob: 1.6 });
+      // Its shadow on the brow.
+      if (!faceless) pen.hatch(Hs(shift(profile ? [[-0.84, -1.0], [-0.4, -0.96], [-0.2, -0.56], [-0.88, -0.6]] : [[-0.62, -1.0], [0.62, -1.0], [0.84, -0.56], [-0.84, -0.56]])), { angle: -58, gap: 2.4, over: 1 });
+      // The cords it is drawn shut with.
+      const throat = profile ? H(-0.36, 2.0 + chinL) : H(off * 0.3, 2.36 + chinL);
+      for (const side of [-1, 1]) {
+        const cord: Pt[] = [throat, [throat[0] + side * 7, throat[1] + 24], [throat[0] + side * 5, throat[1] + 52]];
+        pen.curve(cord, false, { passes: 3, w: WIDTH.line, wob: 1 });
+        pen.specks((cord[2] as Pt)[0], (cord[2] as Pt)[1], 1.2, 5, { w: WIDTH.heavy });
+      }
+      pen.specks(throat[0], throat[1], 1.4, 6, { w: WIDTH.heavy });
+    } else if (hat === 'coif') {
+      // A close cap of netted stuff, with a strap along the jaw and under the chin, and its two cords hanging.
+      const crown: XY[] = profile
+        ? [[-0.88, -0.98], [-0.5, -1.62], [0.25, -1.72], [0.92, -1.46], [1.3, -0.9], [1.35, -0.3], [1.06, 0.38]]
+        : [[-1.07, 0.35], [-1.1, -0.5], [-0.95, -1.18], [-0.54, -1.62], [0, -1.71], [0.54, -1.62], [0.95, -1.18], [1.1, -0.5], [1.07, 0.35]];
+      const brow: XY[] = profile ? [[0.5, 0.5], [0.15, 0.0], [0.0, -0.5], [-0.3, -0.95]] : [[0.9, 0.3], [0.9, -0.4], [0.6, -0.92], [0, -1.04], [-0.6, -0.92], [-0.9, -0.4], [-0.9, 0.3]];
+      const lean = (pts: readonly XY[]): XY[] => (profile ? [...pts] : pts.map(([x, y]) => [x + off * (y < 1 ? 1 : 0.3), y] as XY));
+      const cloth = smooth(Hs([...lean(crown), ...lean(brow)]), 3, true);
+      pen.erase(cloth, halo);
+      pen.hatch(cloth, { angle: -84, gap: 5.4, w: WIDTH.fine, over: 1, skip: 0 });
+      pen.hatch(cloth, { angle: 2, gap: 5.4, w: WIDTH.fine, over: 1, skip: 0 });
+      pen.hatch(cloth, { angle: -52, gap: 9, w: WIDTH.fine, over: 1, len: 40 });
+      pen.curve(Hs(lean(crown)), false, { passes: 3, wob: 1.6 });
+      pen.curve(Hs(lean(brow)), false, { passes: 4, w: WIDTH.bold, wob: 1.2 });
+      const straps: XY[][] = profile
+        ? [[[0.16, 0.42], [0.38, 0.5], [0.12, 1.2], [-0.5, 1.82 + chinL], [-0.64, 1.72 + chinL], [-0.06, 1.1]]]
+        : [-1, 1].map((side) => [[side * 0.9, 0.3], [side * 1.04, 0.3], [side * 0.92, 0.98], [side * 0.56, 1.56 + chinL * 0.7], [side * 0.04, 1.86 + chinL], [side * 0.02, 1.7 + chinL], [side * 0.46, 1.42 + chinL * 0.7], [side * 0.78, 0.96]] as XY[]);
+      for (const strap of straps) {
+        const band = Hs(lean(strap));
+        pen.erase(band, 1);
+        pen.hatch(band, { gap: 3, angle: -20, w: WIDTH.fine });
+        pen.poly(band, true, { passes: 3 });
+      }
+      // The cords: each a line gone over, with the twist ruled across it.
+      for (const side of profile ? [1] : [-1, 1]) {
+        const cord: XY[] = profile ? [[0.3, 0.6], [0.56, 1.5], [0.4, 2.4], [0.3, 3.0]] : [[side * 1.0, 0.7], [side * 1.24, 1.7], [side * 0.98, 2.5], [side * 0.78, 3.0]];
+        const run = smooth(Hs(lean(cord)), 5);
+        pen.curve(run, false, { passes: 3, w: WIDTH.bold, wob: 1 });
+        for (let i = 1; i < run.length - 1; i += 2) {
+          const q = run[i] as Pt;
+          pen.line([q[0] - 3, q[1] - 2], [q[0] + 3, q[1] + 2], { passes: 1, w: WIDTH.fine, over: 0, wob: 0.4 });
+        }
+      }
     }
   }
 
@@ -919,13 +1442,30 @@ export function drawHead(character: string, look: Look, faceless = false): strin
 }
 
 function skinInkOf(skin: string, ink: Ink): Ink {
-  return skin === 'violet' ? 'violet' : skin === 'blue' ? 'blueBlack' : skin === 'graphite' ? 'graphite' : ink;
+  return skin === 'violet' ? 'violet' : skin === 'blue' ? 'blueBlack' : skin === 'graphite' ? 'graphite' : skin === 'red' ? 'red' : ink;
 }
 
-/** The colour of skin: bare paper for most; hatched violet, blue-black or graphite until nearly solid for the others. */
-function skinTone(pen: Pen, shape: readonly Pt[], skin: string, ink: Ink, k: number, holes: readonly Pt[][]): void {
+/**
+ * The colour of skin: bare paper for most; hatched violet, blue-black or
+ * graphite until nearly solid for the others. Red is a wash laid over the brow
+ * and the eyes that dies away toward the mouth (from the first point of `fade`
+ * to the second); the neck and the hands have only a little of it.
+ */
+function skinTone(pen: Pen, shape: readonly Pt[], skin: string, ink: Ink, k: number, holes: readonly Pt[][], fade?: readonly [Pt, Pt]): void {
   if (skin === 'paper') {
     if (k > 1.2) pen.hatch(shape, { angle: -58, gap: 4.2, holes, over: 1 });
+    return;
+  }
+  if (skin === 'red') {
+    if (k < 0.85) {
+      pen.hatch(shape, { ink: 'red', angle: -70, gap: 6, holes, w: WIDTH.fine, skip: 0.2 });
+      return;
+    }
+    // Where the drawing itself is in red the wash is kept thin, or the features would be lost in it.
+    const thin = ink === 'red' ? 2.3 : 1;
+    pen.hatch(shape, { ink: 'red', angle: -64, gap: 1.6 * thin, holes, w: thin > 1 ? WIDTH.fine : WIDTH.line, over: 1, fade });
+    pen.hatch(shape, { ink: 'red', angle: -14, gap: 2.4 * thin, holes, w: thin > 1 ? WIDTH.fine : WIDTH.line, over: 1, fade });
+    pen.hatch(shape, { ink: 'red', angle: -112, gap: 3.6 * thin, holes, w: WIDTH.fine, over: 1, fade });
     return;
   }
   const colour = skinInkOf(skin, ink);
@@ -937,7 +1477,7 @@ function skinTone(pen: Pen, shape: readonly Pt[], skin: string, ink: Ink, k: num
 }
 
 function dressTone(dress: string): number {
-  const tones: Record<string, number> = { nightshirt: 0.08, suit: 0.62, travelling_suit: 0.5, frock_coat: 0.86, overcoat: 0.76, uniform: 0.68, dress: 0.5, apron: 0.5, blouse: 0.06, robe: 0.93, cassock: 0.95, leather: 0.95, smock: 0.1, dressing_gown: 0.4, rags: 0.42 };
+  const tones: Record<string, number> = { nightshirt: 0.08, suit: 0.62, travelling_suit: 0.5, frock_coat: 0.86, overcoat: 0.76, uniform: 0.68, dress: 0.5, apron: 0.5, blouse: 0.06, robe: 0.93, cassock: 0.95, leather: 0.95, smock: 0.1, dressing_gown: 0.4, rags: 0.42, jumper: 0.58, tunic: 0.82, shirt: 0.1 };
   return tones[dress] ?? 0.6;
 }
 
@@ -957,6 +1497,10 @@ interface Bust {
   G: (x: number, y: number) => Pt;
   skinInk: Ink;
   build: string;
+  /** Half the width of the neck where it meets the shoulders. */
+  neckW: number;
+  /** Things to draw once the neck is there, because they stand in front of it. */
+  late: (() => void)[];
 }
 
 /** The shoulders and chest, dressed. */
@@ -1149,6 +1693,79 @@ function drawDress(pen: Pen, dress: string, b: Bust): void {
       // Stitches round the patch.
       for (let i = 0; i < 4; i++) pen.line(mix(patch[i] as Pt, patch[(i + 1) % 4] as Pt, 0.3), [mix(patch[i] as Pt, patch[(i + 1) % 4] as Pt, 0.3)[0] + 6, mix(patch[i] as Pt, patch[(i + 1) % 4] as Pt, 0.3)[1] - 6], { passes: 2, w: WIDTH.fine });
     });
+  } else if (dress === 'jumper' || dress === 'shirt') {
+    // Both have a band close round the base of the neck: the jumper's deep and ribbed, the shirt's narrow.
+    const knit = dress === 'jumper';
+    const half = b.neckW + (knit ? 8 : 5);
+    const deep = knit ? 17 : 9;
+    /** How far the band dips at x, measured out from the middle. */
+    const dip = (x: number): number => 9 - 17 * (x / half) * (x / half);
+    const top: Pt[] = [];
+    const bottom: Pt[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const x = lerp(-half, half, i / 8);
+      top.push(Q(cxn + x, neckY + dip(x)));
+      bottom.push(Q(cxn + x * 1.14, neckY + dip(x) + deep));
+    }
+    const band = [...top, ...bottom.reverse()];
+    holes.push(band);
+    b.late.push(() => {
+      pen.erase(band);
+      if (knit) {
+        for (let i = 0; i <= 14; i++) {
+          const x = lerp(-half, half, i / 14);
+          pen.line(Q(cxn + x, neckY + dip(x) + 1), Q(cxn + x * 1.14, neckY + dip(x) + deep - 1), { passes: 1, w: WIDTH.fine, over: 0, wob: 0.6 });
+        }
+      }
+      pen.poly(band, true, { passes: 3 });
+    });
+    if (knit) {
+      after.push(() => {
+        // The knit: ribs ruled down the chest, and the seam where each sleeve is set in.
+        for (let i = -6; i <= 6; i++) pen.line(Q(cxn + i * 19 * bw, neckY + 30 + Math.abs(i) * 5), Q(cxn + i * 23 * bw, 404), { passes: 1, w: WIDTH.fine, wob: 1.6 });
+        for (const s of [-1, 1]) pen.curve([Q(cxn + s * 96 * bw, by + 26), Q(cxn + s * 108 * bw, by + 70), Q(cxn + s * 100 * bw, 404)], false, { passes: 2, w: WIDTH.line });
+      });
+    } else {
+      after.push(() => {
+        // A short front laced shut, gathers under the band, and the cloth hanging in a few long folds.
+        const y0 = neckY + deep + 8;
+        const y1 = neckY + 104;
+        for (const s of [-1, 1]) pen.line(Q(cxn + s * 8, y0), Q(cxn + s * 7, y1), { passes: 2, w: WIDTH.line });
+        for (let i = 0; i < 5; i++) {
+          const y = lerp(y0 + 8, y1 - 10, i / 4);
+          pen.line(Q(cxn - 7, y - 6), Q(cxn + 7, y + 6), { passes: 1, w: WIDTH.fine, over: 1 });
+          pen.line(Q(cxn + 7, y - 6), Q(cxn - 7, y + 6), { passes: 1, w: WIDTH.fine, over: 1 });
+        }
+        pen.line(Q(cxn - 9, y1), Q(cxn + 9, y1), { passes: 3 });
+        for (let i = -4; i <= 4; i++) if (i !== 0) pen.line(Q(cxn + i * (half / 4.6), neckY + dip(i * (half / 4.6)) + deep + 3), Q(cxn + i * (half / 3.6), neckY + dip(i * (half / 4.6)) + deep + 20), { passes: 1, w: WIDTH.fine, over: 1 });
+        for (const dx of [-86, -44, 48, 92]) pen.curve([Q(cxn + dx * bw, by + 40), Q(cxn + dx * bw * 1.1 + r.gauss() * 4, by + 90), Q(cxn + dx * bw * 1.2, 404)], false, { passes: 2, w: WIDTH.fine, wob: 2 });
+      });
+    }
+    angle = knit ? -80 : -62;
+  } else if (dress === 'tunic') {
+    // A collar standing to the jaw and open a little at the throat, a yoke with its row of studs, and the shoulders gathered into puffs.
+    const half = b.neckW + 4;
+    const collar: Pt[] = [Q(cxn - half, neckY - 32), Q(cxn - 6, neckY - 25), Q(cxn, neckY - 4), Q(cxn + 6, neckY - 25), Q(cxn + half, neckY - 32), Q(cxn + half + 6, neckY + 8), Q(cxn, neckY + 17), Q(cxn - half - 6, neckY + 8)];
+    holes.push(collar);
+    b.late.push(() => {
+      pen.erase(collar);
+      pen.hatch(collar, { gap: 3.6, angle: -84, w: WIDTH.fine });
+      pen.poly(collar, true, { passes: 3 });
+      pen.line(Q(cxn, neckY - 4), Q(cxn, neckY + 17), { passes: 2 });
+    });
+    const yoke: Pt[] = [Q(cxn - 122 * bw, by + 36), Q(cxn - 56 * bw, neckY + 44), Q(cxn, neckY + 66), Q(cxn + 56 * bw, neckY + 44), Q(cxn + 122 * bw, by + 36)];
+    after.push(() => {
+      pen.curve(yoke, false, { passes: 3, w: WIDTH.bold });
+      pen.curve(yoke.map((q) => [q[0], q[1] + 10] as Pt), false, { passes: 2 });
+      for (const s of [-1, 1]) {
+        pen.curve([Q(cxn + s * 62 * bw, by + 18), Q(cxn + s * 104 * bw, by), Q(cxn + s * 140 * bw, by + 36), Q(cxn + s * 130 * bw, by + 92)], false, { passes: 3 });
+        for (const k of [0.3, 0.55, 0.8]) pen.curve([Q(cxn + s * (70 + 44 * k) * bw, by + 12 + k * 14), Q(cxn + s * (86 + 48 * k) * bw, by + 50 + k * 10), Q(cxn + s * (80 + 50 * k) * bw, by + 92)], false, { ink: 'paper', passes: 1, w: WIDTH.line, wob: 1.6 });
+      }
+      pen.line(Q(cxn, neckY + 78), Q(cxn + 1, 404), { ink: 'paper', passes: 1, w: WIDTH.line });
+    });
+    dots(Q(cxn - 104 * bw, by + 46), Q(cxn - 14 * bw, neckY + 66), 5, true);
+    dots(Q(cxn + 14 * bw, neckY + 66), Q(cxn + 104 * bw, by + 46), 5, true);
+    angle = -70;
   }
 
   // The cloth itself.

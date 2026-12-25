@@ -2,7 +2,8 @@
 // drawings), the sound and the interface, and wires them together.
 //
 //   ?seed=N   fixes the dice of a new game (otherwise the seed is random)
-//   ?e2e      exposes window.__matterOfK for the browser tests
+//   ?e2e      exposes window.__matterOfK for the browser tests (its begin()
+//             starts a game without the form, as anybody the test names)
 
 import story from 'story:compiled';
 import drawings from 'portraits:drawings';
@@ -12,13 +13,14 @@ import type { Engine, GameState, Story, View } from './contracts.ts';
 import { createEngine } from './engine/engine.ts';
 import { loadState, serializeState } from './engine/save.ts';
 import { createInterface } from './ui/app.ts';
+import type { Made } from './ui/app.ts';
 import { createSaveStore } from './ui/store.ts';
 import './ui/styles.css';
 
 declare global {
   interface Window {
     /** The test hook, present only with ?e2e in the address. */
-    __matterOfK?: { engine: Engine; story: Story; view: () => View; state: () => GameState };
+    __matterOfK?: { engine: Engine; story: Story; view: () => View; state: () => GameState; begin: (made?: Made) => void };
   }
 }
 
@@ -50,7 +52,7 @@ function boot(): void {
   });
 
   if (params.has('e2e')) {
-    window.__matterOfK = { engine, story, view: () => engine.view(), state: () => engine.state };
+    window.__matterOfK = { engine, story, view: () => engine.view(), state: () => engine.state, begin: (made) => ui.begin(made) };
   }
 
   ui.start();

@@ -211,9 +211,11 @@ export interface MeterDef {
   readonly id: Id;
   readonly name: string;
   readonly about: string;
-  /** Maximum = base + the effective rating of `voice` (when given) + modifiers from ideas and items; never below 1. */
+  /** Maximum = base + the effective rating of `voice` (when given) + the score of `group` (when given) + modifiers from ideas and items; never below 1. */
   readonly base: number;
   readonly voice?: Id;
+  /** A group of voices whose score in the game in progress (GameState.scores, 0 when the game has none) is added to the maximum. */
+  readonly group?: Id;
   /** Node that interrupts when the meter reaches zero. */
   readonly zero?: Id;
 }
@@ -319,6 +321,118 @@ export interface BuildDef {
   readonly about: string;
   /** Starting rating for every voice. */
   readonly ratings: Readonly<Record<Id, number>>;
+  /**
+   * A score for each group of voices, when the build gives them: they set how
+   * far its voices can be raised (Engine.ceiling) and what a meter with a
+   * `group` holds. A build without scores has neither.
+   */
+  readonly scores?: Readonly<Record<Id, number>>;
+}
+
+// ================================================================ the protagonist
+
+/** The words that stand for the protagonist in the third person. */
+export type Pronouns = 'he' | 'she' | 'they';
+
+/**
+ * Who the protagonist is. The script is written about its own protagonist
+ * (Story.protagonist: Josef K., "Herr", "he"), and names him only through the
+ * words in braces listed in docs/STORY-FORMAT.md ("The protagonist's words"):
+ * `{Josef}`, `{K}`, `{Herr}`, `{sir}`, `{he}`, `{him}`, `{his}`, `{hers}`,
+ * `{himself}` and three-way forms such as `{man|woman|person}`. Wherever one
+ * of them stands, the words of the protagonist the player made are printed.
+ */
+export interface Particulars {
+  /** "Anna". As typed, trimmed; 1 to 16 characters, none of them a brace or a control character. */
+  readonly forename: string;
+  /**
+   * The one capital letter the surname is reduced to: "M". The script writes
+   * the full stop after it itself (`{K}.`), so there is none here.
+   */
+  readonly letter: string;
+  /** How strangers address them: an id of Story.addresses ("herr", whose word is "Herr"). */
+  readonly address: Id;
+  readonly pronouns: Pronouns;
+}
+
+/** How the protagonist is drawn. */
+export interface Appearance {
+  /**
+   * Chooses the proportions of a head drawn by code: any short word, and the
+   * same word is always the same face ("3", "k"). Lowercase letters, digits
+   * and hyphens, 1 to 24 characters.
+   */
+  readonly face: string;
+  /**
+   * One of the owner's own drawn faces (an id from Art.faces) taken as the
+   * protagonist's portrait, or null for a head drawn by code. An id the build
+   * does not have is treated as null.
+   */
+  readonly drawing: Id | null;
+  /** Hair, dress and the rest, in the art's vocabulary (Art.wardrobe lists what a player may choose). */
+  readonly look: Look;
+}
+
+/** The protagonist as the player made them: who they are and how they are drawn. */
+export interface Protagonist extends Particulars {
+  readonly appearance: Appearance;
+}
+
+/** A form of address a protagonist may be given. */
+export interface AddressDef {
+  readonly id: Id;
+  /** The word before the letter: "Herr", "Fräulein". */
+  readonly name: string;
+  /** What is said in place of "sir" to somebody so addressed: "sir", "madam". Written lowercase unless it is a title. */
+  readonly sir: string;
+}
+
+/**
+ * The rules by which a player makes their own starting character: points are
+ * placed on the groups of voices, every voice begins at its group's score, and
+ * one voice is singled out. Null in a story that offers only ready-made BUILDs.
+ */
+export interface CreationRules {
+  /** Points to place on the groups. All of them must be placed. */
+  readonly points: number;
+  /** The least and the most a group may be given. */
+  readonly lowest: number;
+  readonly highest: number;
+  /** How far above its group's score points and habit can raise a voice (and never above Rules.maxRating). */
+  readonly reach: number;
+  /** What the signature voice begins above its group's score, and how much further than the others it can be raised. */
+  readonly signature: number;
+}
+
+/** A starting character in the player's own proportions: a score for every group and one voice singled out. */
+export interface Disposition {
+  readonly scores: Readonly<Record<Id, number>>;
+  /** An unlocked voice, or null for none. */
+  readonly signature: Id | null;
+}
+
+/** A disposition the script offers ready-made when a character is made. */
+export interface DispositionDef extends Disposition {
+  readonly id: Id;
+  readonly name: string;
+  readonly about: string;
+}
+
+/**
+ * What a starting character would come to, worked out before the game begins
+ * so that the form on which it is made can show it.
+ */
+export interface Draft {
+  /** The base rating every voice would start with. */
+  readonly ratings: Readonly<Record<Id, number>>;
+  /** How far each unlocked voice could be raised (Engine.ceiling). */
+  readonly ceilings: Readonly<Record<Id, number>>;
+  /** What every meter would hold at the start. */
+  readonly meters: Readonly<Record<Id, number>>;
+  /** Points of CreationRules.points not yet placed (negative when too many are). */
+  readonly left: number;
+  /** Why a game cannot be started like this, in words for the player; empty when it can. */
+  readonly problems: readonly string[];
 }
 
 /** Something in a location that can be looked at or spoken to. */
@@ -400,6 +514,14 @@ export interface Story {
   readonly endings: Readonly<Record<Id, EndingDef>>;
   readonly chapters: Readonly<Record<Id, ChapterDef>>;
   readonly builds: Readonly<Record<Id, BuildDef>>;
+  /** The protagonist the script was written about, and the one a game has when it is started without another. */
+  readonly protagonist: Protagonist;
+  /** The forms of address a protagonist may be given. Never empty. */
+  readonly addresses: Readonly<Record<Id, AddressDef>>;
+  /** How a player makes their own starting character, or null when the story offers only its builds. */
+  readonly creation: CreationRules | null;
+  /** Ready-made dispositions, in the order to offer them. */
+  readonly dispositions: Readonly<Record<Id, DispositionDef>>;
   /** In order of declaration. */
   readonly coincidences: readonly CoincidenceDef[];
   readonly locations: Readonly<Record<Id, LocationDef>>;
@@ -517,7 +639,13 @@ export interface GameState {
   before: Id[];
   /** State of the random-number generator, so that a game replays the same from the same save. */
   rng: number;
-  /** Base rating per voice: the starting build, plus points spent, plus raises from the script. */
+  /** The protagonist of this game. A save from before there was one is read as the story's own (Story.protagonist). */
+  who: Protagonist;
+  /** The score of each group of voices in this game: from the disposition it was started with, or the build's. Empty when neither gave any. */
+  scores: Record<Id, number>;
+  /** The voice singled out when the character was made, or null. */
+  signature: Id | null;
+  /** Base rating per voice: the starting build or disposition, plus points spent, plus raises from the script. */
   ratings: Record<Id, number>;
   meters: Record<Id, number>;
   /** A counter at zero has no entry: read it as `counters[id] ?? 0`. The same holds for `items` and `attempts`. */
@@ -639,9 +767,18 @@ export interface RatingPart {
  * arrest, for instance).
  */
 export interface NewGame {
+  /**
+   * The ready-made build the game starts from. With a `disposition`, the build
+   * still gives the locked voices their ratings; everything else comes from
+   * the disposition.
+   */
   readonly build: Id;
   readonly seed: number;
   readonly before: readonly Id[];
+  /** Who is accused. Left out, the game is played by the story's own protagonist. start() tidies what it is given (Engine.tidy) and never throws over it. */
+  readonly who?: Protagonist;
+  /** The player's own starting character. start() throws when Engine.draft finds a problem with it. */
+  readonly disposition?: Disposition;
 }
 
 export interface Engine {
@@ -668,6 +805,26 @@ export interface Engine {
   meterMax(meter: Id): number;
   /** Spends a point on a voice. Returns false when there is no point or the voice is at its ceiling. */
   spendPoint(voice: Id): boolean;
+  /**
+   * The highest points and habit can take a voice's base rating in this game:
+   * its group's score plus CreationRules.reach (and the signature's extra),
+   * never above Rules.maxRating; simply Rules.maxRating in a game without
+   * scores or a story without creation rules. 0 for a locked voice.
+   */
+  ceiling(voice: Id): number;
+
+  /**
+   * Prints the protagonist's words into a text that describes something (a
+   * name, an ABOUT, a ROLE, a PROMPT): the interface reads those straight
+   * from the story, where they still hold `{he}` and `{K}`. Without `who`,
+   * the protagonist of the game in progress (the story's own when no game has
+   * been started). Texts that arrive in events and views are already printed.
+   */
+  tell(text: string, who?: Particulars): string;
+  /** Makes whatever it is given into a protagonist that can be played: text trimmed and cut to length, unknown ids and words replaced by the story's own. Never throws. */
+  tidy(who: unknown): Protagonist;
+  /** What a starting character would come to. Pure: it changes nothing. */
+  draft(build: Id, disposition?: Disposition): Draft;
 
   /** The stage of the proceedings, 1 to 5. */
   stage(): number;
@@ -741,6 +898,31 @@ export interface Art {
   cover(): string;
   /** The keys and values a Look may use, for the validator. */
   lookVocabulary(): Readonly<Record<string, readonly string[]>>;
+  /**
+   * The owner's own drawn faces that a player may take as their protagonist's
+   * portrait, in the order to show them. Empty when the build has none (the
+   * public one never has).
+   */
+  faces(): readonly Id[];
+  /**
+   * The protagonist's portrait card, a complete <svg> element, viewBox
+   * 0 0 300 400 like portrait(): the drawn face when the appearance names one
+   * this build has, otherwise a head drawn by code from the look, with the
+   * proportions `appearance.face` chooses.
+   */
+  self(appearance: Appearance): string;
+  /** What a player chooses when describing their protagonist, in the order to ask it. */
+  wardrobe(): readonly LookChoice[];
+}
+
+/** One thing about the protagonist's appearance that the player chooses. */
+export interface LookChoice {
+  /** A key of the look vocabulary: "hair". */
+  readonly key: string;
+  /** What the form calls it: "Hair". */
+  readonly name: string;
+  /** The choices, each a value of the vocabulary with the words the form shows for it: "bun" / "In a bun". */
+  readonly values: readonly { readonly value: string; readonly name: string }[];
 }
 
 // ================================================================ sound

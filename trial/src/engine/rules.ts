@@ -6,7 +6,9 @@
 // all ask the same questions and be sure of getting the same answers.
 
 import type {
+  AddressDef,
   CheckDef,
+  Disposition,
   Expr,
   GameState,
   Id,
@@ -14,7 +16,10 @@ import type {
   Modifier,
   Op,
   OptionDef,
+  Particulars,
   PlaceView,
+  Pronouns,
+  Protagonist,
   RatingPart,
   SpotView,
   Story,
@@ -201,11 +206,28 @@ export function effectiveRating(story: Story, state: GameState, voice: Id): numb
   return cap ? Math.min(n, cap.at) : n;
 }
 
+/**
+ * The highest points and habit can take a voice's base rating in this game.
+ * A locked voice is not theirs to raise at all (0). In a game with scores,
+ * under a story with creation rules, it is the score of the voice's group and
+ * the reach, and the signature's extra for the voice that was singled out;
+ * never above Rules.maxRating, and simply Rules.maxRating otherwise. The
+ * script's own "> raise" is bound by none of this.
+ */
+export function ceilingOf(story: Story, state: GameState, voice: Id): number {
+  const def = lookup(story.voices, voice);
+  if (!def || def.locked) return 0;
+  const most = story.rules.maxRating;
+  const score = lookup(state.scores, def.group);
+  if (!story.creation || typeof score !== 'number' || !Number.isFinite(score)) return most;
+  return Math.min(most, score + story.creation.reach + (state.signature === voice ? story.creation.signature : 0));
+}
+
 /** The most a meter can hold right now. Never below 1, so a clamp can never empty a meter. */
 export function meterMax(story: Story, state: GameState, meter: Id): number {
   const def = lookup(story.meters, meter);
   if (!def) return 1;
-  let n = def.base + (def.voice === undefined ? 0 : effectiveRating(story, state, def.voice));
+  let n = def.base + (def.voice === undefined ? 0 : effectiveRating(story, state, def.voice)) + (def.group === undefined ? 0 : numberIn(state.scores, def.group));
   for (const a of activeModifiers(story, state)) if (a.mod.m === 'meter' && a.mod.id === meter) n += a.mod.n;
   return Math.max(1, n);
 }
@@ -243,38 +265,343 @@ export function numberInWords(n: number): string {
   return (Number.isInteger(n) ? NUMBER_WORDS[n] : undefined) ?? String(n);
 }
 
-/** `{name}` or `{name:form}`, as story/parse.ts checks them when the script is compiled. */
-const NUMBER_IN_TEXT = /\{([a-z][a-z0-9_]*)(?::([a-z][a-z0-9_]*))?\}/g;
+/** `name` or `name:form`, what stands between the braces of a number: story/parse.ts checks them when the script is compiled. */
+const NUMBER_IN_TEXT = /^([a-z][a-z0-9_]*)(?::([a-z][a-z0-9_]*))?$/;
+
+/** Anything in braces that has no brace inside it: a number, one of the protagonist's words, or a three-way form. */
+const IN_BRACES = /\{([^{}]*)\}/g;
 
 /**
- * True when a word put in at this point of the text begins a sentence: it
+ * True when a word put in after this much of a text begins a sentence: it
  * stands first, or what comes before it ends in a full stop, a question mark
  * or an exclamation mark. Quotation marks, brackets and emphasis in between
  * are looked through. The stop after an initial (K.) ends nothing.
  */
-function beginsSentence(text: string, at: number): boolean {
-  const before = text.slice(0, at).replace(/[\s"'\u201C\u201D\u2018\u2019*_([]+$/, '');
+function beginsSentence(printed: string): boolean {
+  const before = printed.replace(/[\s"'\u201C\u201D\u2018\u2019*_([]+$/, '');
   if (before === '') return true;
   if (!/[.!?]$/.test(before)) return false;
   return !/(^|[^\p{L}\p{N}])\p{Lu}\.$/u.test(before);
 }
 
+/** The word with its first letter made a capital. */
+function capital(word: string): string {
+  const first = Array.from(word)[0] ?? '';
+  return first.toUpperCase() + word.slice(first.length);
+}
+
+// ---------------------------------------------------------------- the protagonist's words
+
 /**
- * The text with its numbers filled in: `{doors_tried}` becomes "three" (or
- * "Three" where it begins a sentence, "none" for nothing, "14" above twelve)
- * and `{doors_tried:figures}` becomes "3". The numbers are the ones a
- * condition would read at this moment. Braces that name nothing the story
- * counts, or a form there is not, are left as they are written.
+ * The words that stand for the protagonist where the script has Josef K.'s:
+ * `{him}`, `{his}` (before a noun), `{hers}` (standing alone) and
+ * `{himself}`. Somebody who is "they" has no word for `{he}`: their letter is
+ * printed there, so that no verb has to change.
  */
-export function fillNumbers(story: Story, state: GameState, text: string): string {
+const PRONOUN_WORDS: Readonly<Record<Pronouns, { readonly he: string | null; readonly him: string; readonly his: string; readonly hers: string; readonly himself: string }>> = {
+  he: { he: 'he', him: 'him', his: 'his', hers: 'his', himself: 'himself' },
+  she: { he: 'she', him: 'her', his: 'her', hers: 'hers', himself: 'herself' },
+  they: { he: null, him: 'them', his: 'their', hers: 'theirs', himself: 'themself' },
+};
+
+/** Where each pronoun's part stands in a three-way form: `{man|woman|person}`. */
+const THREE_WAY: Readonly<Record<Pronouns, number>> = { he: 0, she: 1, they: 2 };
+
+/** What is said when a story has lost the form of address somebody was given: the format's own default. */
+const PLAIN_ADDRESS: AddressDef = { id: 'herr', name: 'Herr', sir: 'sir' };
+
+/** The form of address somebody has: their own, else the story's protagonist's, else the first there is. */
+function addressOf(story: Story, who: Particulars): AddressDef {
+  return lookup(story.addresses, who.address) ?? lookup(story.addresses, story.protagonist.address) ?? Object.values(story.addresses)[0] ?? PLAIN_ADDRESS;
+}
+
+/**
+ * What one of the protagonist's words prints for this protagonist, or null
+ * when the word in the braces is not one of them. `stopFollows` says that the
+ * script itself writes a full stop straight after the braces: the letter that
+ * stands for "he" then brings none of its own, so that only one is printed.
+ */
+function protagonistWord(story: Story, who: Particulars, word: string, stopFollows: boolean): string | null {
+  const words = lookup(PRONOUN_WORDS, who.pronouns) ?? PRONOUN_WORDS.he;
+  switch (word) {
+    case 'Josef':
+      return who.forename;
+    case 'K':
+      return who.letter;
+    case 'Herr':
+      return addressOf(story, who).name;
+    case 'sir':
+      return addressOf(story, who).sir;
+    case 'Sir':
+      return capital(addressOf(story, who).sir);
+    case 'he':
+    case 'He':
+      if (words.he === null) return stopFollows ? who.letter : `${who.letter}.`;
+      return word === 'He' ? capital(words.he) : words.he;
+    case 'him':
+      return words.him;
+    case 'Him':
+      return capital(words.him);
+    case 'his':
+      return words.his;
+    case 'His':
+      return capital(words.his);
+    case 'hers':
+      return words.hers;
+    case 'Hers':
+      return capital(words.hers);
+    case 'himself':
+      return words.himself;
+    case 'Himself':
+      return capital(words.himself);
+    default:
+      return null;
+  }
+}
+
+/**
+ * A text as the player reads it, printed for a protagonist. One pass over the
+ * text does all of it, and nothing that has been printed is read again: a
+ * forename that looked like `{he}` would stay as it was typed.
+ *
+ *   - The protagonist's words (docs/STORY-FORMAT.md): `{Josef}` `{K}` `{Herr}`
+ *     `{sir}` `{he}` `{him}` `{his}` `{hers}` `{himself}`, and the same with a
+ *     capital where the script writes one. `{he}` for somebody who is "they"
+ *     prints their letter and a full stop, and only the letter when the script
+ *     follows it with a stop of its own.
+ *   - A three-way form prints its part for "he", "she" or "they", as written:
+ *     `{man|woman|person}`, `Yes{, my boy|, my girl|}.`
+ *   - With a `state`, the text is one shown while the story is played, and its
+ *     numbers are filled in as well: `{doors_tried}` becomes "three" (or
+ *     "Three" where it begins a sentence, "none" for nothing, "14" above
+ *     twelve) and `{doors_tried:figures}` becomes "3". The numbers are the
+ *     ones a condition would read at this moment. Without a state the text is
+ *     a description that is always the same, and no number is printed in it.
+ *
+ * Braces that are none of these are left as they are written.
+ */
+export function printText(story: Story, who: Particulars, text: string, state: GameState | null = null): string {
   if (!text.includes('{')) return text;
-  return text.replace(NUMBER_IN_TEXT, (written: string, name: string, form: string | undefined, at: number) => {
-    const n = numberNamed(story, state, name);
-    if (n === null || (form !== undefined && form !== 'figures')) return written;
-    if (form === 'figures') return String(n);
-    const word = numberInWords(n);
-    return beginsSentence(text, at) ? word.charAt(0).toUpperCase() + word.slice(1) : word;
-  });
+  let out = '';
+  let from = 0;
+  for (const found of text.matchAll(IN_BRACES)) {
+    const written = found[0];
+    const inner = found[1] ?? '';
+    const end = found.index + written.length;
+    out += text.slice(from, found.index);
+    from = end;
+    const word = protagonistWord(story, who, inner, text.charAt(end) === '.');
+    if (word !== null) {
+      out += word;
+      continue;
+    }
+    if (inner.includes('|')) {
+      const parts = inner.split('|');
+      out += parts.length === 3 ? (parts[lookup(THREE_WAY, who.pronouns) ?? 0] ?? '') : written;
+      continue;
+    }
+    const number = state === null ? null : NUMBER_IN_TEXT.exec(inner);
+    const n = state === null || !number?.[1] ? null : numberNamed(story, state, number[1]);
+    const form = number?.[2];
+    if (n === null || (form !== undefined && form !== 'figures')) out += written;
+    else if (form === 'figures') out += String(n);
+    else out += beginsSentence(out) ? capital(numberInWords(n)) : numberInWords(n);
+  }
+  return out + text.slice(from);
+}
+
+/** A text shown while the story is played, printed for the protagonist of the game in progress, with its numbers as they stand. */
+export function printLive(story: Story, state: GameState, text: string): string {
+  return printText(story, state.who, text, state);
+}
+
+// ---------------------------------------------------------------- making a protagonist
+
+/** The longest forename a protagonist may have, in characters. */
+export const FORENAME_MAX = 16;
+
+const FACE = /^[a-z0-9-]{1,24}$/;
+const DRAWING = /^[a-z0-9_]{1,40}$/;
+const LOOK_WORD = /^[a-z0-9_]{1,24}$/;
+const LOOK_KEYS_MAX = 24;
+
+/** The story's own protagonist, as a copy nobody else holds. */
+export function ownProtagonist(story: Story): Protagonist {
+  const own = story.protagonist;
+  return {
+    forename: own.forename,
+    letter: own.letter,
+    address: own.address,
+    pronouns: own.pronouns,
+    appearance: { face: own.appearance.face, drawing: own.appearance.drawing, look: { ...own.appearance.look } },
+  };
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function ownField(v: Record<string, unknown>, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(v, key) ? v[key] : undefined;
+}
+
+/** A forename as it may be printed: no brace and no control character in it, spaces single, at most FORENAME_MAX characters. Empty when nothing is left. */
+function tidyForename(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  const plain = v
+    .replace(/\s+/gu, ' ')
+    .replace(/[{}\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu, '')
+    .replace(/ +/g, ' ')
+    .trim();
+  return Array.from(plain).slice(0, FORENAME_MAX).join('').trim();
+}
+
+/** The first letter of what is given, as a capital. Empty when there is no letter in it. */
+function tidyLetter(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  const first = /\p{L}/u.exec(v)?.[0] ?? '';
+  // One letter can become two when it is made a capital (the German sharp s): the first of them is the letter.
+  return Array.from(first.toUpperCase())[0] ?? '';
+}
+
+/**
+ * Makes whatever it is given into a protagonist that can be played. What is
+ * usable is kept (a forename trimmed and cut to length, the first letter of a
+ * surname as a capital); what is not is replaced by the story's own, and in a
+ * look simply left out. It believes nothing about what it is handed and never
+ * throws: a save, a form and a test all come through here.
+ */
+export function tidyProtagonist(story: Story, who: unknown): Protagonist {
+  const own = ownProtagonist(story);
+  try {
+    if (!isRecord(who)) return own;
+    const address = ownField(who, 'address');
+    const pronouns = ownField(who, 'pronouns');
+    const drawn = ownField(who, 'appearance');
+    let appearance = own.appearance;
+    if (isRecord(drawn)) {
+      const face = ownField(drawn, 'face');
+      const drawing = ownField(drawn, 'drawing');
+      const given = ownField(drawn, 'look');
+      const look: Record<string, string> = {};
+      if (isRecord(given)) {
+        let kept = 0;
+        for (const key of Object.keys(given)) {
+          const value = given[key];
+          // The art ignores what it does not know; all that is asked here is that a pair could be one of its own.
+          if (kept >= LOOK_KEYS_MAX || key === '__proto__' || !LOOK_WORD.test(key) || typeof value !== 'string' || !LOOK_WORD.test(value)) continue;
+          look[key] = value;
+          kept++;
+        }
+      }
+      appearance = {
+        face: typeof face === 'string' && FACE.test(face) ? face : own.appearance.face,
+        drawing: typeof drawing === 'string' && DRAWING.test(drawing) ? drawing : null,
+        look,
+      };
+    }
+    return {
+      forename: tidyForename(ownField(who, 'forename')) || own.forename,
+      letter: tidyLetter(ownField(who, 'letter')) || own.letter,
+      address: typeof address === 'string' && lookup(story.addresses, address) !== undefined ? address : own.address,
+      pronouns: pronouns === 'he' || pronouns === 'she' || pronouns === 'they' ? pronouns : own.pronouns,
+      appearance,
+    };
+  } catch {
+    // Something that only pretends to be plain data (a getter that throws) is nobody: the story's own stands in.
+    return own;
+  }
+}
+
+// ---------------------------------------------------------------- the starting character
+
+/** The scores a build gives the groups of voices: whole numbers from 0 up, for the groups the story has. Empty for a build without any. */
+export function buildScores(story: Story, build: Id): Record<Id, number> {
+  const scores: Record<Id, number> = {};
+  const given = lookup(story.builds, build)?.scores;
+  if (!given) return scores;
+  for (const group of Object.keys(story.groups)) {
+    const score = lookup(given, group);
+    if (typeof score === 'number' && Number.isFinite(score)) scores[group] = Math.max(0, Math.trunc(score));
+  }
+  return scores;
+}
+
+/** What a game would start as: the numbers a new state is given before its meters are filled. */
+export interface Beginning {
+  readonly ratings: Record<Id, number>;
+  readonly scores: Record<Id, number>;
+  readonly signature: Id | null;
+  /** Points of CreationRules.points not yet placed (0 without a disposition). */
+  readonly left: number;
+  /** Why a game cannot be started like this, in words for the player. */
+  readonly problems: string[];
+}
+
+function points(n: number): string {
+  return `${n} point${n === 1 ? '' : 's'}`;
+}
+
+/**
+ * Works out a starting character from a build and, when the player has made
+ * their own, a disposition. From the build alone every voice has the build's
+ * rating and every group the build's score. With a disposition, every voice
+ * that is not locked begins at its group's score, the signature
+ * CreationRules.signature higher, and the locked voices keep what the build
+ * gives them. Whatever is wrong is listed, and the numbers are still worked
+ * out as far as they can be, so that a form can show them while it is filled in.
+ */
+export function beginning(story: Story, build: unknown, disposition?: Disposition): Beginning {
+  const problems: string[] = [];
+  const def = typeof build === 'string' ? lookup(story.builds, build) : undefined;
+  if (!def) problems.push(`There is no build called "${String(build)}".`);
+  const ratings: Record<Id, number> = {};
+  for (const id of Object.keys(story.voices)) ratings[id] = Math.max(0, Math.trunc(numberIn(def?.ratings ?? {}, id)));
+  if (disposition === undefined || disposition === null) {
+    return { ratings, scores: def ? buildScores(story, def.id) : {}, signature: null, left: 0, problems };
+  }
+
+  const rules = story.creation;
+  if (!rules) problems.push('This story does not let a character be made by hand: a game starts from one of its builds.');
+  const given: Record<string, unknown> = isRecord(disposition) && isRecord(disposition.scores) ? disposition.scores : {};
+  const scores: Record<Id, number> = {};
+  let placed = 0;
+  for (const group of Object.keys(story.groups)) {
+    const name = lookup(story.groups, group)?.name ?? group;
+    const score = ownField(given, group);
+    if (score !== undefined && (typeof score !== 'number' || !Number.isInteger(score))) {
+      problems.push(`${name} has been given something that is not a whole number of points.`);
+    }
+    const n = typeof score === 'number' && Number.isFinite(score) ? Math.min(99, Math.max(0, Math.trunc(score))) : 0;
+    scores[group] = n;
+    placed += n;
+    if (rules && typeof score === 'number' && Number.isInteger(score) && (score < rules.lowest || score > rules.highest)) {
+      problems.push(`${name} has ${points(score)}: a group may be given no fewer than ${rules.lowest} and no more than ${rules.highest}.`);
+    } else if (rules && score === undefined && rules.lowest > 0) {
+      problems.push(`${name} has no points: a group may be given no fewer than ${rules.lowest} and no more than ${rules.highest}.`);
+    }
+  }
+  for (const group of Object.keys(given)) {
+    if (lookup(story.groups, group) === undefined) problems.push(`There is no group of voices called "${group}".`);
+  }
+  const left = rules ? rules.points - placed : 0;
+  if (left > 0) problems.push(`${points(left)} ${left === 1 ? 'is' : 'are'} still to be placed.`);
+  else if (left < 0) problems.push(`${points(-left)} too many ${left === -1 ? 'has' : 'have'} been placed: there are ${rules?.points ?? 0} in all.`);
+
+  const wanted: unknown = isRecord(disposition) ? disposition.signature : null;
+  let signature: Id | null = null;
+  if (wanted !== null && wanted !== undefined) {
+    const voice = typeof wanted === 'string' ? lookup(story.voices, wanted) : undefined;
+    if (!voice) problems.push(`There is no voice called "${String(wanted)}".`);
+    else if (voice.locked) problems.push(`${voice.name} cannot be singled out: nobody arrives with that voice, and it is not theirs to set.`);
+    else signature = voice.id;
+  }
+  for (const id of Object.keys(story.voices)) {
+    const voice = story.voices[id];
+    if (!voice || voice.locked) continue;
+    ratings[id] = numberIn(scores, voice.group) + (signature === id ? Math.max(0, Math.trunc(rules?.signature ?? 0)) : 0);
+  }
+  return { ratings, scores, signature, left, problems };
 }
 
 // ---------------------------------------------------------------- conditions
@@ -382,7 +709,7 @@ export interface CheckOdds {
 
 export function checkOdds(story: Story, state: GameState, check: CheckDef): CheckOdds {
   const rating = effectiveRating(story, state, check.voice);
-  const mods = check.mods.map((mod) => ({ reason: fillNumbers(story, state, mod.reason), n: mod.n, active: evalExpr(story, state, mod.cond) }));
+  const mods = check.mods.map((mod) => ({ reason: printLive(story, state, mod.reason), n: mod.n, active: evalExpr(story, state, mod.cond) }));
   const bonus = mods.reduce((total, mod) => (mod.active ? total + mod.n : total), rating);
   return { rating, mods, bonus, chance: successChance(bonus, check.difficulty) };
 }
@@ -450,13 +777,14 @@ export function placeView(story: Story, state: GameState): PlaceView | null {
     if (spot.once && used) continue;
     if (spot.cond && !evalExpr(story, state, spot.cond)) continue;
     taken.add(spot.anchor);
-    const view = { key: spot.key, anchor: spot.anchor, label: fillNumbers(story, state, spot.label), usedBefore: used };
+    const view = { key: spot.key, anchor: spot.anchor, label: printLive(story, state, spot.label), usedBefore: used };
     spots.push(spot.character === undefined ? view : { ...view, character: spot.character });
   }
   const ways: WayView[] = [];
   for (const way of def.ways) {
     if (way.cond && !evalExpr(story, state, way.cond)) continue;
-    ways.push({ key: way.key, anchor: way.anchor, label: fillNumbers(story, state, way.label), to: way.to });
+    ways.push({ key: way.key, anchor: way.anchor, label: printLive(story, state, way.label), to: way.to });
   }
-  return { id: def.id, name: def.name, about: def.about, art: art?.id ?? '', spots, ways };
+  // The name and the description are always the same, so no number is printed in them; the protagonist's words are.
+  return { id: def.id, name: printText(story, state.who, def.name), about: printText(story, state.who, def.about), art: art?.id ?? '', spots, ways };
 }

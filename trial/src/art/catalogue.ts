@@ -4,6 +4,8 @@
 // A test reads the Markdown and checks this list against it, so the document
 // stays the single source: change the table first, then this.
 
+import type { LookChoice } from '../contracts.ts';
+
 export interface CatalogueEntry {
   readonly id: string;
   /** True when the description in LOOK.md begins "Court.": always drawn dark. */
@@ -71,15 +73,17 @@ export const LOOK_VOCABULARY: Readonly<Record<string, readonly string[]>> = {
   build: ['slight', 'medium', 'stout', 'tall', 'bent', 'small'],
   age: ['young', 'middle', 'old'],
   turn: ['front', 'three_quarter', 'profile'],
-  hair: ['bald', 'cropped', 'short', 'scribble', 'long', 'bun', 'parted'],
+  hair: ['bald', 'cropped', 'short', 'scribble', 'long', 'bun', 'parted', 'curls', 'tousled', 'bob', 'plait', 'quiff'],
   face: ['clean', 'stubble', 'moustache', 'goatee', 'full_beard', 'long_beard', 'whiskers'],
-  head: ['bare', 'bowler', 'top_hat', 'cap', 'peaked_cap', 'panama', 'shawl', 'kerchief'],
-  dress: ['nightshirt', 'suit', 'travelling_suit', 'frock_coat', 'overcoat', 'uniform', 'dress', 'apron', 'blouse', 'robe', 'cassock', 'leather', 'smock', 'dressing_gown', 'rags'],
+  head: ['bare', 'bowler', 'top_hat', 'cap', 'peaked_cap', 'panama', 'shawl', 'kerchief', 'hood', 'coif'],
+  dress: ['nightshirt', 'suit', 'travelling_suit', 'frock_coat', 'overcoat', 'uniform', 'dress', 'apron', 'blouse', 'robe', 'cassock', 'leather', 'smock', 'dressing_gown', 'rags', 'jumper', 'tunic', 'shirt'],
   prop: ['none', 'cane', 'notebook', 'candle', 'rod', 'briefcase', 'hat', 'book', 'lamp', 'stocking', 'tub', 'handbag', 'snuffbox', 'papers', 'crayon', 'cigar', 'tray'],
   pose: ['standing', 'sitting', 'bowed', 'kneeling', 'leaning', 'arms_out', 'carrying', 'lying'],
-  skin: ['paper', 'violet', 'blue', 'graphite'],
-  ground: ['none', 'hatch', 'red', 'flames'],
-  medium: ['pen', 'pencil', 'colour'],
+  skin: ['paper', 'violet', 'blue', 'graphite', 'red'],
+  ground: ['none', 'hatch', 'red', 'flames', 'violet'],
+  medium: ['pen', 'pencil', 'colour', 'red'],
+  eyes: ['plain', 'staring', 'hollow', 'shadowed'],
+  extra: ['none', 'spectacles', 'earring', 'stripes'],
 };
 
 /** What is drawn for a key the look does not give. */
@@ -96,4 +100,120 @@ export const LOOK_DEFAULTS: Readonly<Record<string, string>> = {
   skin: 'paper',
   ground: 'none',
   medium: 'pen',
+  eyes: 'plain',
+  extra: 'none',
 };
+
+const choice = (key: string, name: string, values: readonly (readonly [string, string])[]): LookChoice => ({
+  key,
+  name,
+  values: values.map(([value, word]) => ({ value, name: word })),
+});
+
+/**
+ * What a player chooses when describing their protagonist, in the order a
+ * form asks it. Only what a portrait card shows is here: nothing carried and
+ * no pose. The dress is what an accused might own; the robe, the cassock, the
+ * uniform and the Whipper's leather stay with the people they belong to.
+ */
+export const WARDROBE: readonly LookChoice[] = [
+  choice('hair', 'Hair', [
+    ['short', 'Short'],
+    ['cropped', 'Cropped'],
+    ['parted', 'Parted and combed'],
+    ['quiff', 'Swept up in front'],
+    ['tousled', 'Tousled, over the brow'],
+    ['curls', 'Close curls'],
+    ['scribble', 'Wild'],
+    ['bob', 'Bobbed to the jaw'],
+    ['long', 'Long, with a fringe'],
+    ['plait', 'In a plait'],
+    ['bun', 'In a bun'],
+    ['bald', 'Bald'],
+  ]),
+  choice('face', 'Beard', [
+    ['clean', 'None'],
+    ['stubble', 'Stubble'],
+    ['moustache', 'Moustache'],
+    ['goatee', 'Goatee'],
+    ['full_beard', 'Full beard'],
+    ['long_beard', 'Long beard'],
+    ['whiskers', 'Side whiskers'],
+  ]),
+  choice('head', 'On the head', [
+    ['bare', 'Nothing'],
+    ['bowler', 'Bowler'],
+    ['top_hat', 'Top hat'],
+    ['cap', 'Soft cap'],
+    ['peaked_cap', 'Peaked cap'],
+    ['panama', 'Panama'],
+    ['kerchief', 'Kerchief'],
+    ['shawl', 'Shawl'],
+    ['hood', 'Hood'],
+    ['coif', 'Close cap, strapped under the chin'],
+  ]),
+  choice('eyes', 'Eyes', [
+    ['plain', 'As they come'],
+    ['staring', 'Staring'],
+    ['hollow', 'Hollow'],
+    ['shadowed', 'In shadow'],
+  ]),
+  choice('extra', 'Something more', [
+    ['none', 'Nothing'],
+    ['spectacles', 'Spectacles'],
+    ['earring', 'An earring'],
+    ['stripes', 'Red stripes'],
+  ]),
+  choice('dress', 'Dress', [
+    ['suit', 'Suit and tie'],
+    ['frock_coat', 'Frock coat'],
+    ['overcoat', 'Overcoat'],
+    ['travelling_suit', 'Travelling suit'],
+    ['shirt', 'Collarless shirt'],
+    ['jumper', 'Jumper'],
+    ['tunic', 'High-collared tunic'],
+    ['blouse', 'Blouse'],
+    ['dress', 'Dress'],
+    ['apron', 'Dress and apron'],
+    ['smock', 'Smock'],
+    ['rags', 'Rags'],
+  ]),
+  choice('age', 'Age', [
+    ['young', 'Young'],
+    ['middle', 'Middle-aged'],
+    ['old', 'Old'],
+  ]),
+  choice('build', 'Build', [
+    ['slight', 'Slight'],
+    ['medium', 'Medium'],
+    ['stout', 'Stout'],
+    ['tall', 'Tall'],
+    ['small', 'Small'],
+    ['bent', 'Bent'],
+  ]),
+  choice('turn', 'Turn of the head', [
+    ['front', 'Full face'],
+    ['three_quarter', 'Three-quarter'],
+    ['profile', 'Profile'],
+  ]),
+  choice('skin', 'Wash on the skin', [
+    ['paper', 'None'],
+    ['violet', 'Violet'],
+    ['blue', 'Blue-black'],
+    ['graphite', 'Graphite'],
+    ['red', 'Red, over the brow'],
+  ]),
+  choice('ground', 'Ground behind', [
+    ['none', 'None'],
+    ['hatch', 'Hatched'],
+    ['red', 'Red'],
+    ['violet', 'Violet'],
+    ['flames', 'Red flames'],
+  ]),
+  choice('medium', 'Drawn in', [
+    ['pen', 'Ballpoint'],
+    ['red', 'Red ballpoint'],
+    ['pencil', 'Pencil'],
+    ['colour', 'Ballpoint and coloured pencil'],
+  ]),
+];

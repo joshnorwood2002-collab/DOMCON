@@ -12,10 +12,16 @@
 // key: pick (an option), use (a spot) and walk (a way).
 
 import type {
+  AddressDef,
+  Appearance,
+  BuildDef,
   CheckDef,
   CheckMod,
   CoincidenceDef,
   CounterDef,
+  CreationRules,
+  Disposition,
+  DispositionDef,
   Effect,
   Engine,
   Expr,
@@ -24,6 +30,8 @@ import type {
   Modifier,
   Op,
   OptionDef,
+  Particulars,
+  Protagonist,
   Rules,
   Speaker,
   Story,
@@ -138,7 +146,8 @@ export interface StorySpec {
    * can never be rated above.
    */
   readonly voices?: Readonly<Record<Id, { readonly group?: Id; readonly locked?: boolean; readonly unrolled?: boolean; readonly cap?: Id; readonly grows?: string }>>;
-  readonly meters?: Readonly<Record<Id, { readonly base: number; readonly voice?: Id; readonly zero?: Id }>>;
+  /** `group` names a group of voices whose score in the game is added to what the meter can hold. */
+  readonly meters?: Readonly<Record<Id, { readonly base: number; readonly voice?: Id; readonly group?: Id; readonly zero?: Id }>>;
   /**
    * Counter ids (all 'conduct', so that their changes are announced), or
    * id -> kind, or id -> { kind, feeds } for a counter whose gains another
@@ -158,6 +167,16 @@ export interface StorySpec {
   readonly coincidences?: readonly (string | readonly [string, Cond])[];
   /** Defaults to one build, `plain`, with every voice at 3. */
   readonly builds?: Readonly<Record<Id, Readonly<Record<Id, number>>>>;
+  /** Build id -> the score it gives each group of voices. A build left out has no scores. */
+  readonly scores?: Readonly<Record<Id, Readonly<Record<Id, number>>>>;
+  /** Who the script is written about. Whatever is left out is Josef K.'s: "Herr", "he", face `k`, an empty look. */
+  readonly protagonist?: Partial<Particulars> & { readonly appearance?: Partial<Appearance> };
+  /** Address id -> [the word before the letter, what is said for "sir"]. Defaults to herr: Herr, sir. */
+  readonly addresses?: Readonly<Record<Id, readonly [string, string]>>;
+  /** The rules by which a player makes their own character. Left out, the story has none. */
+  readonly creation?: CreationRules;
+  /** Disposition id -> its scores, and its signature when it has one. */
+  readonly dispositions?: Readonly<Record<Id, Disposition | Readonly<Record<Id, number>>>>;
   readonly locations?: Readonly<Record<Id, LocationSpec>>;
   readonly nodes: Readonly<Record<Id, readonly Stmt[]>>;
   /** Defaults to the first node. */
@@ -475,12 +494,19 @@ export function makeStory(spec: StorySpec): Story {
     return { ...base, grows: { kind: names.counters.has(of) ? 'counter' : 'special', id: of, per: Number(per) } };
   });
   const groups = listed([...new Set(Object.values(voices).map((v) => v.group))], (id) => ({ id, name: title(id), about: '' }));
-  const builds = table(spec.builds ?? { plain: Object.fromEntries(Object.keys(voices).map((id) => [id, 3])) }, (id, ratings) => ({
-    id,
-    name: title(id),
-    about: '',
-    ratings,
-  }));
+  const builds = table(spec.builds ?? { plain: Object.fromEntries(Object.keys(voices).map((id) => [id, 3])) }, (id, ratings): BuildDef => {
+    const scores = spec.scores?.[id];
+    return { id, name: title(id), about: '', ratings, ...(scores === undefined ? {} : { scores }) };
+  });
+  const addresses = table(spec.addresses ?? { herr: ['Herr', 'sir'] }, (id, [name, sir]): AddressDef => ({ id, name, sir }));
+  const protagonist: Protagonist = {
+    forename: spec.protagonist?.forename ?? 'Josef',
+    letter: spec.protagonist?.letter ?? 'K',
+    address: spec.protagonist?.address ?? Object.keys(addresses)[0] ?? 'herr',
+    pronouns: spec.protagonist?.pronouns ?? 'he',
+    appearance: { face: 'k', drawing: null, look: {}, ...spec.protagonist?.appearance },
+  };
+  const isDisposition = (d: Disposition | Readonly<Record<Id, number>>): d is Disposition => typeof d['scores'] === 'object';
   const nodeIds = Object.keys(spec.nodes);
   const start = spec.start ?? nodeIds[0];
   if (start === undefined) throw new Error('testkit: a story needs at least one node');
@@ -496,6 +522,7 @@ export function makeStory(spec: StorySpec): Story {
       about: '',
       base: m.base,
       ...(m.voice === undefined ? {} : { voice: m.voice }),
+      ...(m.group === undefined ? {} : { group: m.group }),
       ...(m.zero === undefined ? {} : { zero: m.zero }),
     })),
     counters: table(counterSpecs, (id, c): CounterDef => ({ id, name: title(id), about: '', kind: c.kind, ...(c.feeds === undefined ? {} : { feeds: c.feeds }) })),
@@ -521,6 +548,10 @@ export function makeStory(spec: StorySpec): Story {
     endings: listed(spec.endings, (id) => ({ id, name: title(id), about: '' })),
     chapters: table(spec.chapters, (id, month) => ({ id, name: title(id), number: Object.keys(spec.chapters ?? {}).indexOf(id) + 1, date: '', month })),
     builds,
+    protagonist,
+    addresses,
+    creation: spec.creation ?? null,
+    dispositions: table(spec.dispositions, (id, d): DispositionDef => ({ id, name: title(id), about: '', scores: isDisposition(d) ? d.scores : d, signature: isDisposition(d) ? d.signature : null })),
     coincidences: (spec.coincidences ?? []).map((entry, i): CoincidenceDef => {
       const [text, cond] = typeof entry === 'string' ? [entry, undefined] : entry;
       return { key: `coincidence#${i + 1}`, text, ...(cond === undefined ? {} : { cond: parseCond(cond, names) }) };
@@ -857,7 +888,7 @@ export function corridorStory(): Story {
         ret(),
       ],
       'test.usher_calls': [
-        says('usher', 'K.? He will see you now. The door is open.'),
+        says('usher', '{K}.? He will see you now. The door is open.'),
         when('clerk_impressed', [says('usher', 'The clerk speaks well of you. That is unusual.')]),
         fx('set door_open'),
         fx('done find_office'),

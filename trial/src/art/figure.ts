@@ -85,6 +85,9 @@ const DRESSES: Readonly<Record<string, Dress>> = {
   smock: { hem: 0.3, flare: 0.8, tone: 0.12, sleeves: 'wide', legs: 'bare', front: 'plain' },
   dressing_gown: { hem: 0.08, flare: 0.9, tone: 0.4, sleeves: 'wide', legs: 'bare', front: 'wrap' },
   rags: { hem: 0.24, flare: 0.6, tone: 0.5, sleeves: 'long', legs: 'trousers', front: 'plain', ragged: true },
+  jumper: { hem: 0.47, flare: 0.1, tone: 0.58, sleeves: 'long', legs: 'trousers', front: 'plain' },
+  tunic: { hem: 0.36, flare: 0.4, tone: 0.82, sleeves: 'wide', legs: 'trousers', front: 'collar' },
+  shirt: { hem: 0.43, flare: 0.22, tone: 0.1, sleeves: 'wide', legs: 'trousers', front: 'plain' },
 };
 
 const UP_PROPS = new Set(['candle', 'lamp', 'snuffbox', 'crayon', 'rod']);
@@ -106,8 +109,10 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
   const beard = look['face'] ?? 'clean';
   const skin = look['skin'] ?? 'paper';
   const ground = look['ground'] ?? 'none';
+  const eyes = look['eyes'] ?? 'plain';
+  const extra = look['extra'] ?? 'none';
   const facing = f.facing ?? 1;
-  const ink: Ink = medium === 'pencil' ? 'graphite' : r.chance(0.25) ? 'blueBlack' : 'ink';
+  const ink: Ink = medium === 'pencil' ? 'graphite' : medium === 'red' ? 'red' : r.chance(0.25) ? 'blueBlack' : 'ink';
 
   // Which pose: the place's, else the look's, else what the prop asks, else one of the ways of standing.
   let poseName = f.pose ?? look['pose'] ?? 'standing';
@@ -243,6 +248,9 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
         const plume: Pt[] = [[hc[0] + side * 0.03 * S, hc[1]], [hc[0] + side * 0.26 * S, top[1] - 0.16 * S], [hc[0] + side * 0.34 * S, top[1] + 0.02 * S], [hc[0] + side * 0.1 * S, hc[1] + 0.1 * S]];
         pen.hatch(plume, { ink: 'red', angle: side > 0 ? -50 : -130, gap: 2.6, w: WIDTH.line, over: 5 });
       }
+    } else if (ground === 'violet') {
+      pen.hatch(aura, { ink: 'violet', angle: -52, gap: 3, w: WIDTH.fine, over: 5, skip: 0.1 });
+      pen.hatch(aura, { ink: 'deepViolet', angle: -28, gap: 7, w: WIDTH.fine, over: 3, skip: 0.2 });
     } else pen.hatch(aura, { ink: ground === 'red' ? 'red' : ink, angle: -55, gap: ground === 'red' ? 3.4 : 4.5, w: WIDTH.fine, over: 5, skip: 0.1 });
   }
 
@@ -368,8 +376,8 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
     return [hc[0] + lx * c - ly * s, hc[1] + lx * s + ly * c];
   };
   const faceShift = turn === 'front' ? 0 : turn === 'profile' ? 0.42 : 0.2;
-  const skinInk: Ink = skin === 'violet' ? 'violet' : skin === 'blue' ? 'blueBlack' : skin === 'graphite' ? 'graphite' : ink;
-  const skinTone = f.faceless ? 0.7 : skin === 'paper' ? 0.2 : skin === 'violet' ? 0.75 : 0.8;
+  const skinInk: Ink = skin === 'violet' ? 'violet' : skin === 'blue' ? 'blueBlack' : skin === 'graphite' ? 'graphite' : skin === 'red' ? 'red' : ink;
+  const skinTone = f.faceless ? 0.7 : skin === 'paper' ? 0.2 : skin === 'violet' ? 0.75 : skin === 'red' ? 0.55 : 0.8;
   pen.tone(head, skinTone, { ink: skinInk, angle: ang + 15, gap: 0.7 });
   if (medium === 'colour' && skin === 'paper') pen.hatch(head, { ink: 'violet', gap: 2.2, angle: ang - 30 });
   pen.curve(head, true, { passes: 3, w: WIDTH.line });
@@ -382,10 +390,57 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
     pen.line(e1, hx(faceShift + 0.72, 0.14), { passes: 2, w: eyeW, over: 0, wob: 0.3 });
     pen.line(hx(faceShift + 0.05, 0.2), hx(faceShift + (turn === 'profile' ? 0.75 : 0.12), -0.22), { passes: 2, w: WIDTH.fine, over: 0, wob: 0.3 });
     pen.line(hx(faceShift - 0.2, -0.5), hx(faceShift + 0.34, -0.5), { passes: 2, w: WIDTH.line, over: 0, wob: 0.3, ink: medium === 'colour' ? 'maroon' : ink });
+    // What is done to the eyes, and what is worn on the face: each is one more mark at this size.
+    const sockets: Pt[] = turn === 'profile' ? [hx(faceShift + 0.56, 0.13)] : [hx(faceShift - 0.48, 0.13), hx(faceShift + 0.56, 0.13)];
+    const dark: Ink = medium === 'red' ? 'blueBlack' : ink;
+    if (eyes === 'staring') {
+      for (const c of sockets) {
+        const ring = oval(c[0], c[1], hrx * 0.3, hrx * 0.3, 8);
+        pen.erase(ring);
+        pen.curve(ring, true, { passes: 2, w: WIDTH.fine, wob: 0.3 });
+        pen.specks(c[0], c[1], hrx * 0.03, 3, { w: WIDTH.bold });
+      }
+    } else if (eyes === 'hollow') {
+      for (const c of sockets) {
+        const pit = oval(c[0], c[1], hrx * 0.32, hrx * 0.26, 8);
+        pen.scribble(pit, { ink: dark, gap: 0.7, angle: ang, w: WIDTH.line, over: 0.5 });
+        pen.curve(pit, true, { ink: dark, passes: 2, w: WIDTH.line, wob: 0.3 });
+      }
+    } else if (eyes === 'shadowed') {
+      const band: Pt[] = [hx(turn === 'profile' ? -0.1 : -0.95, 0.36), hx(0.97, 0.36), hx(0.97, -0.08), hx(turn === 'profile' ? -0.1 : -0.95, -0.08)];
+      pen.hatch(band, { gap: 1.1, angle: ang - 20, over: 0.5 });
+      pen.hatch(band, { gap: 1.6, angle: ang + 50, over: 0.5 });
+    }
+    if (extra === 'spectacles') {
+      for (const c of sockets) pen.curve(oval(c[0], c[1], hrx * 0.36, hrx * 0.34, 8), true, { ink: dark, passes: 2, w: WIDTH.fine, wob: 0.3 });
+      if (sockets.length === 2) pen.line(hx(faceShift - 0.14, 0.16), hx(faceShift + 0.22, 0.16), { ink: dark, passes: 2, w: WIDTH.fine, over: 0, wob: 0.3 });
+      pen.line(hx(faceShift + 0.9, 0.16), hx(turn === 'front' ? 1 : faceShift - 1.0, 0.2), { ink: dark, passes: 1, w: WIDTH.fine, over: 0, wob: 0.3 });
+    } else if (extra === 'stripes') {
+      for (const c of sockets) {
+        for (const d of [-0.2, 0, 0.2]) pen.line([c[0] + d * hrx, c[1] + hrx * 0.3], [c[0] + d * hrx * 1.1, c[1] + hrx * 0.8], { ink: 'red', passes: 2, w: WIDTH.bold, over: 0, wob: 0.3 });
+      }
+    }
+  }
+  if (extra === 'earring') {
+    // It hangs at the ear on the side the head is turned away from.
+    const lobe = hx(turn === 'front' ? -1.02 : faceShift - 0.95, -0.36);
+    const ring = oval(lobe[0], lobe[1] + hrx * 0.2, hrx * 0.16, hrx * 0.2, 7);
+    pen.erase(ring, 1);
+    pen.curve(ring, true, { ink: medium === 'red' ? 'blueBlack' : ink, passes: 3, w: WIDTH.line, wob: 0.3 });
   }
   // Hair: a scribbled mass on the crown and down the back of the head.
   const hairShape: Pt[] =
-    hair === 'bald'
+    hair === 'curls'
+      ? [hx(-1.3, -0.25), hx(-1.32, 0.8), hx(-0.5, 1.42), hx(0.6, 1.38), hx(1.18, 0.8), hx(0.85, 0.45), hx(0.2, 0.62), hx(-0.4, 0.45), hx(-0.6, -0.15)]
+      : hair === 'tousled'
+        ? [hx(-1.3, -0.1), hx(-1.25, 0.85), hx(-0.4, 1.42), hx(0.7, 1.32), hx(1.22, 0.7), hx(1.02, 0.18), hx(0.66, 0.5), hx(0.3, 0.22), hx(-0.1, 0.52), hx(-0.6, 0)]
+        : hair === 'bob'
+          ? [hx(-1.22, -0.98), hx(-1.3, 0.3), hx(-0.8, 1.08), hx(0.3, 1.18), hx(1.0, 0.75), hx(1.08, -0.15), hx(0.82, -0.2), hx(0.72, 0.36), hx(0.1, 0.66), hx(-0.5, 0.3), hx(-0.52, -0.92)]
+          : hair === 'quiff'
+            ? [hx(-1.05, -0.1), hx(-1.0, 0.8), hx(-0.3, 1.3), hx(0.7, 1.56), hx(1.32, 1.12), hx(0.95, 0.5), hx(0.2, 0.66), hx(-0.5, 0.42), hx(-0.7, -0.1)]
+            : hair === 'plait'
+              ? [hx(-1.08, -0.1), hx(-1.04, 0.78), hx(-0.3, 1.1), hx(0.6, 1.0), hx(0.93, 0.5), hx(0.3, 0.6), hx(-0.45, 0.44), hx(-0.68, -0.1)]
+              : hair === 'bald'
       ? [hx(-1, 0.25), hx(-0.95, -0.1), hx(-0.7, -0.05), hx(-0.75, 0.3)]
       : hair === 'cropped'
         ? [hx(-1, 0.1), hx(-0.9, 0.7), hx(-0.3, 1.02), hx(0.5, 0.95), hx(0.85, 0.55), hx(0.3, 0.66), hx(-0.5, 0.5), hx(-0.7, 0.05)]
@@ -405,6 +460,24 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
     pen.curve(bun, true, { passes: 2 });
   }
   if (hair === 'parted') pen.line(hx(0.1, 1.05), hx(0.3, 0.6), { ink: 'paper', passes: 1, w: WIDTH.fine, over: 0 });
+  if (hair === 'curls') {
+    // Loops at the edge of the mass, so that it is not mistaken for a hat.
+    for (let i = 0; i < 9; i++) {
+      const q = hx(-1.3 + (2.5 * i) / 8, 0.75 + 0.68 * Math.sin((Math.PI * i) / 8));
+      pen.curve(oval(q[0], q[1], hrx * 0.2, hrx * 0.17, 6, i), true, { ink: hairInk, passes: 1, w: WIDTH.fine });
+    }
+  }
+  if (hair === 'bob') pen.line(hx(0.12, 1.12), hx(0.16, 0.66), { ink: 'paper', passes: 1, w: WIDTH.fine, over: 0 });
+  if (hair === 'plait') {
+    // The plait down the back: a rope of small turns, tied at the end.
+    for (let i = 0; i < 6; i++) {
+      const q = hx(-1.02 - 0.05 * i + (i % 2 === 0 ? 0.1 : -0.1), -0.1 - 0.5 * i);
+      const turnOf = oval(q[0], q[1], hrx * 0.24, hrx * 0.3, 6, i % 2 === 0 ? 0.5 : -0.5);
+      pen.erase(turnOf);
+      pen.scribble(turnOf, { ink: hairInk, gap: 1.1, angle: ang + (i % 2 === 0 ? 30 : -50), w: WIDTH.line, over: 0.5 });
+      pen.curve(turnOf, true, { ink: hairInk, passes: 2, w: WIDTH.fine, wob: 0.3 });
+    }
+  }
   // Beards.
   if (beard !== 'clean') {
     const jaw: Pt[] =
@@ -442,6 +515,13 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
     } else if (hat === 'kerchief') {
       crown = [hx(-1.15, -0.3), hx(-1.2, 0.5), hx(-0.5, 1.15), hx(0.5, 1.15), hx(1.05, 0.5), hx(0.6, 0.55), hx(-0.3, 0.6), hx(-0.75, -0.3)];
       tone = 0.12;
+    } else if (hat === 'hood') {
+      // Up over the head with a point to it, and down onto the shoulders.
+      crown = [hx(-1.3, -1.7), hx(-1.38, 0.4), hx(-0.9, 1.25), hx(-0.1, 1.6), hx(0.7, 1.2), hx(1.12, 0.5), hx(1.0, -0.4), hx(0.8, 0.3), hx(0.05, 0.8), hx(-0.55, 0.3), hx(-0.62, -1.0), hx(0.45, -1.75)];
+      tone = 0.86;
+    } else if (hat === 'coif') {
+      crown = [hx(-1.1, -0.4), hx(-1.12, 0.5), hx(-0.5, 1.1), hx(0.5, 1.1), hx(1.02, 0.5), hx(0.62, 0.5), hx(-0.3, 0.56), hx(-0.7, -0.36)];
+      tone = 0.34;
     }
     pen.erase(crown, f.court ? 1.5 : 0);
     pen.tone(crown, tone, { angle: ang + 10, gap: 0.8 });
@@ -455,6 +535,11 @@ export function drawFigure(pen: Pen, f: FigureSpec): void {
       pen.line(hx(0.3, brimY), hx(1.7, brimY - 0.12), { passes: 3, w: WIDTH.bold });
       if (hat === 'peaked_cap') pen.line(hx(-1.0, brimY + 0.22), hx(0.95, brimY + 0.22), { ink: 'paper', passes: 1, w: WIDTH.line, over: 0 });
     } else if (hat === 'kerchief') pen.curve([hx(-1.0, -0.3), hx(-1.5, -0.7), hx(-1.2, -1.0)], false, { passes: 2 });
+    else if (hat === 'coif') {
+      // The strap under the chin, and a cord hanging from the ear.
+      pen.curve([hx(-0.85, -0.3), hx(-0.4, -0.95), hx(faceShift + 0.2, -1.04)], false, { passes: 3, w: WIDTH.line });
+      pen.curve([hx(-0.95, -0.3), hx(-1.15, -1.0), hx(-0.9, -1.7)], false, { passes: 2, w: WIDTH.fine });
+    }
   }
 
   // ---- what is carried, in or near the front hand.

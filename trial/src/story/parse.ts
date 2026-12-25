@@ -20,6 +20,7 @@
 // Nothing here knows about play, and nothing here touches the disk.
 
 import type {
+  AddressDef,
   BuildDef,
   ChapterDef,
   CharacterDef,
@@ -27,7 +28,9 @@ import type {
   CheckMod,
   CoincidenceDef,
   CounterDef,
+  CreationRules,
   Diagnostic,
+  DispositionDef,
   Effect,
   EndingDef,
   Expr,
@@ -36,11 +39,14 @@ import type {
   IdeaDef,
   ItemDef,
   LocationDef,
+  Look,
   MeterDef,
   Modifier,
   NodeDef,
   Op,
   OptionDef,
+  Pronouns,
+  Protagonist,
   Rules,
   SourceRef,
   Speaker,
@@ -74,7 +80,8 @@ export interface StoryOrigins {
    *   "test.clerk#c1#m2"                     a check's second MOD line
    *   "test.corridor#a1", "#e1", "#s1", "#w1" a location's ART, ENTER, SPOT and WAY lines
    *   "coincidence#1"                        a COINCIDENCE (they have no ids, so they go by their keys)
-   *   "start", "rules"
+   *   "start", "rules", "creation"
+   *   "protagonist", "protagonist.look"      the PROTAGONIST and its LOOK line
    */
   readonly at: Readonly<Record<string, SourceRef>>;
 }
@@ -88,9 +95,9 @@ export function originsOf(story: Story): StoryOrigins | undefined {
 
 // ================================================================ vocabulary
 
-type Kind = 'group' | 'voice' | 'meter' | 'counter' | 'item' | 'idea' | 'character' | 'task' | 'ending' | 'chapter' | 'build' | 'location' | 'node';
+type Kind = 'group' | 'voice' | 'meter' | 'counter' | 'item' | 'idea' | 'character' | 'task' | 'ending' | 'chapter' | 'build' | 'address' | 'disposition' | 'location' | 'node';
 
-const KINDS: readonly Kind[] = ['group', 'voice', 'meter', 'counter', 'item', 'idea', 'character', 'task', 'ending', 'chapter', 'build', 'location', 'node'];
+const KINDS: readonly Kind[] = ['group', 'voice', 'meter', 'counter', 'item', 'idea', 'character', 'task', 'ending', 'chapter', 'build', 'address', 'disposition', 'location', 'node'];
 
 /** Each kind with its article, for messages: "pride is a voice". */
 const A_KIND: Readonly<Record<Kind, string>> = {
@@ -105,6 +112,8 @@ const A_KIND: Readonly<Record<Kind, string>> = {
   ending: 'an ending',
   chapter: 'a chapter',
   build: 'a build',
+  address: 'an address',
+  disposition: 'a disposition',
   location: 'a location',
   node: 'a node',
 };
@@ -122,6 +131,8 @@ const EXAMPLE: Readonly<Record<Kind, string>> = {
   ending: 'ENDING like_a_dog "Like a Dog"',
   chapter: 'CHAPTER arrest "The Arrest"',
   build: 'BUILD official "The Official"',
+  address: 'ADDRESS herr "Herr"',
+  disposition: 'DISPOSITION official "The Official"',
   location: 'LOCATION lodging.bedroom "Your room"',
   node: 'NODE arrest.wake',
 };
@@ -140,6 +151,10 @@ const DECLARATION_WORDS: readonly string[] = [
   'CHAPTER',
   'COINCIDENCE',
   'BUILD',
+  'PROTAGONIST',
+  'ADDRESS',
+  'CREATION',
+  'DISPOSITION',
   'START',
   'LOCATION',
   'NODE',
@@ -178,6 +193,42 @@ const RESERVED: ReadonlySet<string> = new Set([
   'set',
   'unset',
 ]);
+
+/**
+ * The protagonist's words, exactly as a text writes them between braces
+ * (docs/STORY-FORMAT.md, "The protagonist's words"). They are Josef K.'s own,
+ * whoever the script's protagonist is declared to be; the engine prints the
+ * player's protagonist's in their place (printText in engine/rules.ts knows
+ * the same list).
+ */
+const PROTAGONIST_WORDS: readonly string[] = ['Josef', 'K', 'Herr', 'sir', 'Sir', 'he', 'He', 'him', 'Him', 'his', 'His', 'hers', 'Hers', 'himself', 'Himself'];
+
+/** Those of them that another word is printed for, and that nothing can therefore be joined to with an apostrophe. */
+const PRONOUN_WORDS: readonly string[] = ['he', 'He', 'him', 'Him', 'his', 'His', 'hers', 'Hers', 'himself', 'Himself'];
+
+/**
+ * Those of them that could be mistaken for the name of a number: `{he}` in a
+ * text is the protagonist, so no voice, meter or counter may have that id.
+ */
+const WORDS_NOT_NUMBERS: readonly string[] = PROTAGONIST_WORDS.filter((word) => /^[a-z]/.test(word));
+
+/**
+ * What a writer reaches for when thinking of a protagonist who is not Josef
+ * K., each with the word of his that the script writes instead (the first is
+ * the commoner).
+ */
+const NOT_HIS_WORDS: Readonly<Record<string, readonly string[]>> = {
+  she: ['he'],
+  her: ['him', 'his'],
+  herself: ['himself'],
+  they: ['he'],
+  them: ['him'],
+  their: ['his'],
+  theirs: ['hers'],
+  themself: ['himself'],
+  themselves: ['himself'],
+  madam: ['sir'],
+};
 
 /** Voices, groups, meters, counters and characters share one set of names: see declare(). */
 const SHARED_NAMES: readonly Kind[] = ['group', 'voice', 'meter', 'counter', 'character'];
@@ -254,8 +305,16 @@ interface Ctx {
    */
   readonly unrolled: Set<string>;
   readonly habits: Set<string>;
+  /** Voices that are LOCKED, read off the first line like the two above: a SIGNATURE may not be one. */
+  readonly locked: Set<string>;
   rules: Rules;
   readonly at: Record<string, SourceRef>;
+  /**
+   * Every text the player reads, as it was written, with its line. Whether a
+   * text names the protagonist outright can only be said once the PROTAGONIST
+   * has been read, wherever it is declared, so they are looked through last.
+   */
+  readonly texts: { readonly where: SourceRef; readonly text: string }[];
 }
 
 function error(c: Ctx, where: SourceRef, message: string): void {
@@ -320,7 +379,8 @@ function readLines(c: Ctx, file: SourceFile): Ln[] {
     // No line inside anything begins with one of these words, so an indented
     // one is a declaration that has slipped; read as that, it costs one message
     // instead of one for every line that mentions what it declares.
-    if (depth > 0 && DECLARATION_WORDS.includes(firstWord(text))) {
+    // (ADDRESS is also a detail of the PROTAGONIST; with a colon after it, it is that.)
+    if (depth > 0 && DECLARATION_WORDS.includes(firstWord(text)) && !/^ADDRESS\s*:/.test(text)) {
       if (!shaky) error(c, where, `${firstWord(text)} starts a declaration, and a declaration starts at the left margin: this line is indented, so it would be read as part of what is above it.`);
       depth = 0;
       shaky = true;
@@ -504,6 +564,8 @@ function emptyNames(): Record<Kind, Map<string, SourceRef>> {
     ending: new Map(),
     chapter: new Map(),
     build: new Map(),
+    address: new Map(),
+    disposition: new Map(),
     location: new Map(),
     node: new Map(),
   };
@@ -628,12 +690,12 @@ function settableFlag(c: Ctx, where: SourceRef, id: string): boolean {
   return true;
 }
 
-// ================================================================ numbers in text
+// ================================================================ what a text has in braces
 
 /**
  * What stands between the braces of a number printed in a text: a name, and
  * perhaps a form after a colon. The engine fills these in when the text is
- * shown (fillNumbers in engine/rules.ts reads the same shape), so here they
+ * shown (printText in engine/rules.ts reads the same shape), so here they
  * are only checked, and the text is compiled as it was written.
  */
 const NUMBER_IN_TEXT = /^([a-z][a-z0-9_]*)(?::([a-z][a-z0-9_]*))?$/;
@@ -642,13 +704,35 @@ const NUMBER_IN_TEXT = /^([a-z][a-z0-9_]*)(?::([a-z][a-z0-9_]*))?$/;
 const NUMBER_FORMS: readonly string[] = ['figures'];
 
 interface Braces {
+  /** Every one of the protagonist's words, with the two characters that follow its closing brace. */
+  readonly words: { readonly word: string; readonly raw: string; readonly after: string }[];
+  /** Every form with a bar in it, as written: how many parts it has, and whether a brace is opened inside it. */
+  readonly forms: { readonly raw: string; readonly parts: number; readonly nested: boolean }[];
+  /** A word for a protagonist who is not Josef K. (`{her}`), with his word or words for it. */
+  readonly wrong: { readonly raw: string; readonly instead: readonly string[] }[];
   /** Every `{name}` and `{name:form}`, as written. */
   readonly numbers: { readonly name: string; readonly form: string | null; readonly raw: string }[];
   /** A brace that belongs to none of them, and what it was probably meant to be (when that can be guessed). */
   readonly stray: { readonly meant: string | null } | null;
 }
 
+/** One of the protagonist's words with a capital where the writer put one: `{Him}` for `{Her}`. */
+function inCase(word: string, like: string): string {
+  return /^\p{Lu}/u.test(like) ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+}
+
+/** The protagonist's word that differs from this only in its capitals, if there is one: `{josef}` is `{Josef}`. */
+function wordButForCase(written: string): string | null {
+  const lower = written.toLowerCase();
+  const same = PROTAGONIST_WORDS.filter((word) => word.toLowerCase() === lower);
+  // "he" and "He" are both words: a writer who shouted (HE) most likely began a sentence.
+  return same.find((word) => word.charAt(0) === written.charAt(0)) ?? same[0] ?? null;
+}
+
 function bracesIn(c: Ctx, text: string): Braces {
+  const words: Braces['words'] = [];
+  const forms: Braces['forms'] = [];
+  const wrong: Braces['wrong'] = [];
   const numbers: Braces['numbers'] = [];
   let stray: Braces['stray'] = null;
   for (let i = 0; i < text.length; i++) {
@@ -656,30 +740,95 @@ function bracesIn(c: Ctx, text: string): Braces {
     if (ch !== '{' && ch !== '}') continue;
     const end = ch === '{' ? text.indexOf('}', i + 1) : -1;
     const inner = end < 0 ? null : text.slice(i + 1, end);
+    const raw = text.slice(i, end + 1);
+    if (inner !== null && PROTAGONIST_WORDS.includes(inner)) {
+      words.push({ word: inner, raw, after: text.slice(end + 1, end + 3) });
+      i = end;
+      continue;
+    }
+    if (inner !== null && inner.includes('|')) {
+      forms.push({ raw, parts: inner.split('|').length, nested: inner.includes('{') });
+      i = end;
+      continue;
+    }
+    // (Unless the script itself counts something under that name: then it is a number like any other.)
+    const instead = inner === null || isNumberName(c, inner) ? undefined : lookup(NOT_HIS_WORDS, inner.trim().toLowerCase());
+    if (inner !== null && instead !== undefined) {
+      wrong.push({ raw, instead: instead.map((word) => inCase(word, inner.trim())) });
+      i = end;
+      continue;
+    }
     const match = inner === null ? null : NUMBER_IN_TEXT.exec(inner);
     if (match?.[1] !== undefined) {
-      numbers.push({ name: match[1], form: match[2] ?? null, raw: text.slice(i, end + 1) });
+      numbers.push({ name: match[1], form: match[2] ?? null, raw });
       i = end;
       continue;
     }
     // A capital letter or a space is the usual slip: say what the braces would have to hold.
+    const word = inner === null ? null : wordButForCase(inner.trim());
     const tidy = inner === null ? null : NUMBER_IN_TEXT.exec(inner.trim().toLowerCase());
-    const meant = tidy?.[1] !== undefined && isNumberName(c, tidy[1]) && (tidy[2] === undefined || NUMBER_FORMS.includes(tidy[2])) ? `{${tidy[0]}}` : null;
-    stray ??= { meant };
+    const number = tidy?.[1] !== undefined && isNumberName(c, tidy[1]) && (tidy[2] === undefined || NUMBER_FORMS.includes(tidy[2])) ? `{${tidy[0]}}` : null;
+    stray ??= { meant: word !== null ? `{${word}}` : number };
   }
-  return { numbers, stray };
+  return { words, forms, wrong, numbers, stray };
+}
+
+/** " Did you mean ...?" for a name in braces that is nothing: the nearest number, or the nearest of the protagonist's words. */
+function nearInBraces(c: Ctx, name: string): string {
+  const sameWord = wordButForCase(name);
+  if (sameWord !== null) return ` Did you mean {${sameWord}}, one of the protagonist's words?`;
+  const number = closest(name, numberNames(c));
+  if (number !== null) return ` Did you mean "${number}"?`;
+  const word = closest(name, PROTAGONIST_WORDS);
+  return word !== null ? ` Did you mean {${word}}, one of the protagonist's words?` : '';
+}
+
+const THREE_WAY = 'A three-way form gives the word for "he", for "she" and for "they", in that order, with two bars between them: {man|woman|person}. A part may be empty: Yes{, my boy|, my girl|}.';
+
+/**
+ * Checks the protagonist's words in a text, which may stand in any text the
+ * player reads. `{K}` is the letter alone and the script writes the full stop
+ * after it; nothing is joined to a pronoun with an apostrophe, because
+ * another word (or a letter) is printed there for another protagonist; and a
+ * form with bars has exactly three parts.
+ */
+function wordsInText(c: Ctx, where: SourceRef, braces: Braces): void {
+  for (const { word, raw, after } of braces.words) {
+    const next = after.charAt(0);
+    if (word === 'K' && next !== '.') {
+      error(c, where, `{K} is the protagonist's letter alone, and the script writes the full stop after it, every time: {K}. (and {K}.'s for what is the protagonist's). Here ${next === '' ? 'nothing' : `"${next}"`} follows it.`);
+    } else if (PRONOUN_WORDS.includes(word) && (next === "'" || next === '\u2019') && /\p{L}/u.test(after.charAt(1))) {
+      // (An apostrophe with no letter after it is a quotation mark closing, which joins nothing to the word.)
+      const why =
+        word.toLowerCase() === 'he'
+          ? `For somebody who is "they" their letter is printed where the script has ${raw} ("T. had"), so write the words out: ${raw} had, ${raw} would, ${raw} is.`
+          : 'Another word is printed there for another protagonist ("her", "their"), so write what is meant without the apostrophe.';
+      error(c, where, `An apostrophe joins "${after.charAt(1)}" to ${raw}, and nothing can be joined to one of the protagonist's pronouns${word.toLowerCase() === 'he' ? `: no contraction, as in ${raw}'d` : ''}. ${why}`);
+    }
+  }
+  for (const form of braces.forms) {
+    if (form.nested) error(c, where, `${form.raw} has a brace inside it, and a three-way form holds plain text only. ${THREE_WAY}`);
+    else if (form.parts !== 3) error(c, where, `${form.raw} has ${form.parts} parts, and a form with bars in it has exactly three. ${THREE_WAY}`);
+  }
+  for (const { raw, instead } of braces.wrong) {
+    const [first = '', second] = instead;
+    const write = second === undefined ? `{${first}}` : `{${first}} (as in "saw him") or {${second}} (as in "his hat")`;
+    error(c, where, `${raw} is not one of the protagonist's words. The script writes Josef K.'s own word, and the word of whoever the player made is printed in its place: write ${write}.`);
+  }
 }
 
 /**
- * Checks the numbers a text prints. `{doors_tried}` must name something a
- * condition could read as a number, and `{doors_tried:figures}` is the only
- * other form. A brace that is part of neither is left in the text, with a
- * warning, since that is how it will be printed.
+ * Checks what a text shown while the story is played has in braces: the
+ * protagonist's words, and the numbers it prints. `{doors_tried}` must name
+ * something a condition could read as a number, and `{doors_tried:figures}`
+ * is the only other form. A brace that is part of none of these is left in
+ * the text, with a warning, since that is how it will be printed.
  */
-function numbersInText(c: Ctx, where: SourceRef, text: string): void {
+function bracesInText(c: Ctx, where: SourceRef, text: string): void {
   if (!text.includes('{') && !text.includes('}')) return;
-  const { numbers, stray } = bracesIn(c, text);
-  for (const number of numbers) {
+  const braces = bracesIn(c, text);
+  wordsInText(c, where, braces);
+  for (const number of braces.numbers) {
     if (!isNumberName(c, number.name)) {
       const elsewhere = KINDS.filter((kind) => c.names[kind].has(number.name)).map((kind) => A_KIND[kind]);
       const itIs = elsewhere.length > 0 ? `"${number.name}" is ${elsewhere.join(' and ')}, and` : `Nothing that is counted is called "${number.name}", and`;
@@ -687,7 +836,7 @@ function numbersInText(c: Ctx, where: SourceRef, text: string): void {
         c,
         where,
         number.name,
-        `${number.raw} cannot be printed. ${itIs} only a number can be printed in a text: a voice, a meter, a counter, or one of ${list(SPECIALS)}.${didYouMean(number.name, numberNames(c))}`,
+        `${number.raw} cannot be printed. ${itIs} only a number can be printed in a text: a voice, a meter, a counter, or one of ${list(SPECIALS)}.${nearInBraces(c, number.name)}`,
       );
     } else if (number.form !== null && !NUMBER_FORMS.includes(number.form)) {
       error(
@@ -697,38 +846,116 @@ function numbersInText(c: Ctx, where: SourceRef, text: string): void {
       );
     }
   }
-  if (stray) {
+  // A form with a brace inside it has had its own message, and the brace that closes it is not another mistake.
+  if (braces.stray && !braces.forms.some((form) => form.nested)) {
     warning(
       c,
       where,
-      `This text has a brace that is not part of a number, so it will be printed as it stands.${stray.meant ? ` Did you mean ${stray.meant}?` : ''} A number is printed by {name} or {name:figures}: the name of a voice, a meter, a counter or one of ${list(SPECIALS)}, in lowercase, with nothing else between the braces.`,
+      `This text has a brace that is not part of a number, so it will be printed as it stands.${braces.stray.meant ? ` Did you mean ${braces.stray.meant}?` : ''} A number is printed by {name} or {name:figures}: the name of a voice, a meter, a counter or one of ${list(SPECIALS)}, in lowercase, with nothing else between the braces. (The protagonist's words are written {Josef}, {K}., {he} and so on, and a three-way form as {man|woman|person}.)`,
     );
   }
 }
 
 /** Text that is shown while the story is played, where a number may be printed: checked, trimmed and typeset. */
 function live(c: Ctx, where: SourceRef, text: string): string {
-  numbersInText(c, where, text);
+  c.texts.push({ where: ref(where), text });
+  bracesInText(c, where, text);
   return prose(text);
 }
 
 /**
  * Text that describes something and is always the same (a name, an ABOUT, a
- * PROMPT): the interface reads it straight from the story, so no number can
- * be printed in it, and a writer who tries is told.
+ * PROMPT): the interface reads it straight from the story. The protagonist's
+ * words may stand in it like anywhere else (Engine.tell prints them), but no
+ * number can be printed in it, and a writer who tries is told.
  */
 function fixed(c: Ctx, where: SourceRef, text: string): string {
-  if (text.includes('{')) {
-    const first = bracesIn(c, text).numbers[0];
+  c.texts.push({ where: ref(where), text });
+  if (text.includes('{') || text.includes('}')) {
+    const braces = bracesIn(c, text);
+    wordsInText(c, where, braces);
+    const first = braces.numbers[0];
+    const nested = braces.forms.some((form) => form.nested);
     if (first) {
+      const word = isNumberName(c, first.name) ? null : (wordButForCase(first.name) ?? closest(first.name, PROTAGONIST_WORDS));
       warning(
         c,
         where,
-        `${first.raw} will be printed as it stands, braces and all: a number can be printed only in what a node says and offers (its lines, labels, titles and reasons) and in the labels of a location's SPOT and WAY lines, not in a description that is always the same.`,
+        `${first.raw} will be printed as it stands, braces and all: a number can be printed only in what a node says and offers (its lines, labels, titles and reasons) and in the labels of a location's SPOT and WAY lines, not in a description that is always the same.${word !== null ? ` (Did you mean {${word}}, one of the protagonist's words? Those can be written anywhere.)` : ''}`,
+      );
+    } else if (braces.stray && !nested) {
+      const meant = braces.stray.meant !== null && PROTAGONIST_WORDS.includes(braces.stray.meant.slice(1, -1)) ? ` Did you mean ${braces.stray.meant}?` : '';
+      warning(
+        c,
+        where,
+        `This text has a brace that is not part of one of the protagonist's words, so it will be printed as it stands.${meant} The protagonist's words are written {Josef}, {K}., {Herr}, {sir}, {he}, {him}, {his}, {hers} and {himself}, and a three-way form as {man|woman|person}.`,
       );
     }
   }
   return prose(text);
+}
+
+// ---------------------------------------------------------------- the protagonist named outright
+
+/** How many texts of one file are each given their own warning for naming the protagonist outright, before the rest are counted. */
+const OUTRIGHT_SHOWN = 3;
+
+function escapeForPattern(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * The script never names its protagonist outright: the player's is called
+ * something else. Looks through every text for the letter as a word ("K."),
+ * the forename, and the letter with the forename or the form of address in
+ * front ("Josef K.", "Herr K."), outside braces, and says what to write
+ * instead. A script that has not been converted yet has hundreds of these,
+ * so after the first few in a file the rest are counted in one warning.
+ */
+function namedOutright(c: Ctx, who: Protagonist, addressName: string): void {
+  const letter = escapeForPattern(who.letter);
+  const forename = escapeForPattern(who.forename);
+  const address = escapeForPattern(addressName);
+  // A word, not part of one: no letter or digit on either side (and no full stop before the letter, as in an abbreviation).
+  const find = new RegExp(`(?<![\\p{L}\\p{N}])(?:(${forename})\\s+${letter}\\.|(${address})\\s+${letter}\\.|(?<!\\.)(${letter})\\.|(${forename})(?![\\p{L}\\p{N}]))`, 'gu');
+  const found = new Map<string, { where: SourceRef; write: Map<string, string> }[]>();
+  const seen = new Set<string>();
+  for (const { where, text } of c.texts) {
+    if (!text.includes(who.letter) && !text.includes(who.forename)) continue;
+    // What stands in braces is the script's own way of naming the protagonist, or has had its own message.
+    const outside = text.replace(/\{[^{}]*\}/g, ' ');
+    const write = new Map<string, string>();
+    for (const match of outside.matchAll(find)) {
+      if (match[1] !== undefined) write.set(`${who.forename} ${who.letter}.`, '{Josef} {K}.');
+      else if (match[2] !== undefined) write.set(`${addressName} ${who.letter}.`, '{Herr} {K}.');
+      else if (match[3] !== undefined) write.set(`${who.letter}.`, '{K}.');
+      else write.set(who.forename, '{Josef}');
+    }
+    const key = `${where.file}\u0000${where.line}`;
+    if (write.size === 0 || seen.has(key)) continue;
+    seen.add(key);
+    const inFile = found.get(where.file) ?? [];
+    inFile.push({ where, write });
+    found.set(where.file, inFile);
+  }
+  for (const texts of found.values()) {
+    texts.sort((a, b) => a.where.line - b.where.line);
+    for (const { where, write } of texts.slice(0, OUTRIGHT_SHOWN)) {
+      const instead = [...write.entries()].map(([name, braces]) => `${braces} for "${name}"`);
+      warning(c, where, `This text names the protagonist outright, and the player's has another name: write ${list(instead)}, and the name the player chose is printed there.`);
+    }
+    const rest = texts.slice(OUTRIGHT_SHOWN);
+    const first = rest[0];
+    if (!first) continue;
+    const lines = rest.map((entry) => entry.where.line);
+    const shown = lines.slice(0, 60);
+    const more = lines.length > shown.length ? `, and ${lines.length - shown.length} more` : '';
+    warning(
+      c,
+      first.where,
+      `${rest.length} more text${rest.length === 1 ? '' : 's'} in this file name${rest.length === 1 ? 's' : ''} the protagonist outright, at line${lines.length === 1 ? '' : 's'} ${shown.join(', ')}${more}. Write {K}. for "${who.letter}.", {Josef} {K}. for "${who.forename} ${who.letter}.", {Herr} {K}. for "${addressName} ${who.letter}." and {Josef} for "${who.forename}".`,
+    );
+  }
 }
 
 // ================================================================ conditions
@@ -1800,7 +2027,7 @@ function compileNode(body: readonly Stmt[]): { ops: Op[]; lines: number[] } {
 // ================================================================ declarations
 
 interface Decl {
-  readonly kind: Kind | 'rules' | 'start' | 'coincidence';
+  readonly kind: Kind | 'rules' | 'start' | 'coincidence' | 'protagonist' | 'creation';
   readonly ln: Ln;
   readonly id: string;
   readonly name: string;
@@ -1817,6 +2044,10 @@ function declare(c: Ctx, kind: Kind, id: string, ln: Ln): boolean {
   }
   if (RESERVED.has(id)) {
     error(c, ln, `"${id}" cannot be used as an id: it is a word the format or the game uses for itself. Choose another.`);
+    return false;
+  }
+  if ((kind === 'voice' || kind === 'meter' || kind === 'counter') && WORDS_NOT_NUMBERS.includes(id)) {
+    error(c, ln, `"${id}" cannot be the id of ${A_KIND[kind]}: {${id}} in a text is one of the protagonist's words (${list(WORDS_NOT_NUMBERS.map((word) => `{${word}}`))}), so it could not also print a number. Choose another id.`);
     return false;
   }
   const before = c.names[kind].get(id);
@@ -1864,6 +2095,13 @@ function readDeclarations(c: Ctx, roots: readonly Ln[]): Decl[] {
       decls.push({ kind: 'rules', ln, id: '', name: '', rest: [] });
       continue;
     }
+    if (word === 'PROTAGONIST' || word === 'CREATION') {
+      if (toks.length > 1) {
+        error(c, ln, `${word} stands alone on its line; ${word === 'CREATION' ? 'its numbers go' : 'who the protagonist is goes'} on the lines indented beneath it${word === 'PROTAGONIST' ? ' (FORENAME: Josef, LETTER: K and the rest)' : ''}.`);
+      }
+      decls.push({ kind: word === 'CREATION' ? 'creation' : 'protagonist', ln, id: '', name: '', rest: [] });
+      continue;
+    }
     if (word === 'START') {
       const target = toks[2];
       if (!isWord(toks[1], '->') || !target || target.k !== 'word' || toks.length !== 3) {
@@ -1895,6 +2133,7 @@ function readDeclarations(c: Ctx, roots: readonly Ln[]): Decl[] {
     c.at[`${kind}:${idTok.v}`] = ref(ln);
     const rest = kind === 'node' ? [] : toks.slice(hasName ? 3 : 2);
     if (kind === 'voice' && rest.some((tok) => isWord(tok, 'UNROLLED'))) c.unrolled.add(idTok.v);
+    if (kind === 'voice' && rest.some((tok) => isWord(tok, 'LOCKED'))) c.locked.add(idTok.v);
     if (kind === 'counter' && rest.some((tok) => isWord(tok, 'HABIT'))) c.habits.add(idTok.v);
     decls.push({ kind, ln, id: idTok.v, name: hasName ? fixed(c, ln, nameTok.v) : '', rest });
   }
@@ -1956,7 +2195,7 @@ function readDetails(
       continue;
     }
     if (details.has(key)) {
-      error(c, kid, `${key} is given twice for this ${what.replace(/^an? /, '')}.`);
+      error(c, kid, `${key} is given twice for this ${what.replace(/^(an?|the) /, '')}.`);
       continue;
     }
     const value = (match[2] ?? '').trim();
@@ -1975,7 +2214,7 @@ function readDetails(
 
 function noMore(c: Ctx, decl: Decl, from: number): void {
   const extra = decl.rest[from];
-  if (extra && decl.kind !== 'rules' && decl.kind !== 'start' && decl.kind !== 'coincidence') {
+  if (extra && decl.kind !== 'rules' && decl.kind !== 'start' && decl.kind !== 'coincidence' && decl.kind !== 'protagonist' && decl.kind !== 'creation') {
     error(c, decl.ln, `${shown(extra)} is not expected on this line. A ${decl.kind} is declared like this: ${EXAMPLE[decl.kind]}.`);
   }
 }
@@ -2093,14 +2332,31 @@ function readVoice(c: Ctx, decl: Decl): VoiceDef {
 function readMeter(c: Ctx, decl: Decl): MeterDef {
   const base = wholeNumber(decl.rest[1]?.k === 'word' ? decl.rest[1].v : undefined);
   let voice: Id | undefined;
+  let group: Id | undefined;
   if (!isWord(decl.rest[0], 'BASE') || base === null) {
     error(c, decl.ln, `A meter says what its maximum starts from: ${EXAMPLE.meter} (the VOICE part is optional).`);
-  } else if (decl.rest[2]) {
-    const voiceTok = decl.rest[3];
-    if (!isWord(decl.rest[2], 'VOICE') || !voiceTok || voiceTok.k !== 'word') noMore(c, decl, 2);
-    else {
-      if (known(c, decl.ln, 'voice', voiceTok.v)) voice = voiceTok.v;
-      noMore(c, decl, 4);
+  } else {
+    // After the base: VOICE and a voice whose rating is added, GROUP and a group whose score is added, either or both.
+    const given = { VOICE: false, GROUP: false };
+    for (let at = 2; decl.rest[at]; at += 2) {
+      const word = decl.rest[at];
+      const id = decl.rest[at + 1];
+      const part = isWord(word, 'VOICE') ? 'VOICE' : isWord(word, 'GROUP') ? 'GROUP' : null;
+      if (part === null) {
+        noMore(c, decl, at);
+        break;
+      }
+      if (!id || id.k !== 'word') {
+        error(c, decl.ln, `${part} needs the id of a ${part === 'VOICE' ? 'voice' : 'group of voices'} after it: METER breath "Breath" BASE 4 ${part === 'VOICE' ? 'VOICE lungs' : 'GROUP attic'}.`);
+        break;
+      }
+      if (given[part]) {
+        error(c, decl.ln, `${part} is given twice for this meter.`);
+        break;
+      }
+      given[part] = true;
+      if (part === 'VOICE' && known(c, decl.ln, 'voice', id.v)) voice = id.v;
+      if (part === 'GROUP' && known(c, decl.ln, 'group', id.v)) group = id.v;
     }
   }
   const { details, others } = readDetails(c, decl.ln, 'a METER', ['ABOUT'], ['ZERO']);
@@ -2116,7 +2372,7 @@ function readMeter(c: Ctx, decl: Decl): MeterDef {
       c.at[`meter:${decl.id}.zero`] = ref(ln);
     }
   }
-  return { id: decl.id, name: decl.name, about: about(c, details), base: base ?? 0, ...(voice !== undefined ? { voice } : {}), ...(zero !== undefined ? { zero } : {}) };
+  return { id: decl.id, name: decl.name, about: about(c, details), base: base ?? 0, ...(voice !== undefined ? { voice } : {}), ...(group !== undefined ? { group } : {}), ...(zero !== undefined ? { zero } : {}) };
 }
 
 /** Reads a counter. Its FEEDS line is handed back too, so that feeding in a circle can be reported on the right line once every counter has been read. */
@@ -2250,29 +2506,32 @@ function readIdea(c: Ctx, decl: Decl): IdeaDef {
   };
 }
 
+/** A LOOK line, of a CHARACTER or of the PROTAGONIST: pairs of key=value. What the art makes of them is checked later, by validate.ts. */
+function readLook(c: Ctx, line: Detail): Record<string, string> {
+  const look: Record<string, string> = {};
+  for (const pair of line.value.split(/\s+/)) {
+    const match = /^([a-z][a-z0-9_]*)=([a-z0-9][a-z0-9_-]*)$/.exec(pair);
+    const key = match?.[1];
+    const value = match?.[2];
+    if (key === undefined || value === undefined) {
+      error(c, line.ln, `"${pair}" cannot be read. A LOOK is pairs of key=value separated by spaces, with no spaces around the =: LOOK: build=stout head=bare.`);
+      // One slip (a space beside an =) spoils every pair after it; one message is enough.
+      break;
+    } else if (lookup(look, key) !== undefined) {
+      error(c, line.ln, `This LOOK gives "${key}" twice.`);
+    } else {
+      look[key] = value;
+    }
+  }
+  return look;
+}
+
 function readCharacter(c: Ctx, decl: Decl): CharacterDef {
   noMore(c, decl, 0);
   const { details } = readDetails(c, decl.ln, 'a CHARACTER', ['ROLE', 'LOOK']);
-  const look: Record<string, string> = {};
   const lookLine = details.get('LOOK');
-  if (lookLine) {
-    c.at[`character:${decl.id}.look`] = ref(lookLine.ln);
-    for (const pair of lookLine.value.split(/\s+/)) {
-      const match = /^([a-z][a-z0-9_]*)=([a-z0-9][a-z0-9_-]*)$/.exec(pair);
-      const key = match?.[1];
-      const value = match?.[2];
-      if (key === undefined || value === undefined) {
-        error(c, lookLine.ln, `"${pair}" cannot be read. A LOOK is pairs of key=value separated by spaces, with no spaces around the =: LOOK: build=stout head=bare.`);
-        // One slip (a space beside an =) spoils every pair after it; one message is enough.
-        break;
-      } else if (lookup(look, key) !== undefined) {
-        error(c, lookLine.ln, `This LOOK gives "${key}" twice.`);
-      } else {
-        look[key] = value;
-      }
-    }
-  }
-  return { id: decl.id, name: decl.name, role: about(c, details, 'ROLE'), look };
+  if (lookLine) c.at[`character:${decl.id}.look`] = ref(lookLine.ln);
+  return { id: decl.id, name: decl.name, role: about(c, details, 'ROLE'), look: lookLine ? readLook(c, lookLine) : {} };
 }
 
 function readTask(c: Ctx, decl: Decl): TaskDef {
@@ -2330,14 +2589,18 @@ function readCoincidence(c: Ctx, decl: Decl, ordinal: number): CoincidenceDef {
 
 function readBuild(c: Ctx, decl: Decl): BuildDef {
   noMore(c, decl, 0);
-  const { details } = readDetails(c, decl.ln, 'a BUILD', ['ABOUT', 'RATINGS']);
+  const { details } = readDetails(c, decl.ln, 'a BUILD', ['ABOUT', 'RATINGS', 'SCORES']);
+  const scoresLine = details.get('SCORES');
+  // A build's scores are its own business: any whole numbers, whatever CREATION allows a player.
+  const scores = scoresLine ? readScores(c, scoresLine, `The build "${decl.id}"`) : undefined;
+  const withScores = scores ? { scores } : {};
   const ratings: Record<Id, number> = {};
   // Voices the list tried to rate, however badly: one mistake should not also be reported as a voice left out.
   const attempted = new Set<string>();
   const line = details.get('RATINGS');
   if (!line) {
     error(c, decl.ln, `The build "${decl.id}" has no RATINGS line. A build gives a rating to every voice: RATINGS: procedure 4, ledger 4, lungs 2.`);
-    return { id: decl.id, name: decl.name, about: about(c, details), ratings };
+    return { id: decl.id, name: decl.name, about: about(c, details), ratings, ...withScores };
   }
   for (const part of line.value.split(',')) {
     const words = part.trim().split(/\s+/).filter((w) => w !== '');
@@ -2360,7 +2623,251 @@ function readBuild(c: Ctx, decl: Decl): BuildDef {
   if (missing.length > 0) {
     error(c, line.ln, `The build "${decl.id}" must give a rating to every voice, and it leaves out ${list(missing)}. (A voice that starts at nothing is rated 0.)`);
   }
-  return { id: decl.id, name: decl.name, about: about(c, details), ratings };
+  return { id: decl.id, name: decl.name, about: about(c, details), ratings, ...withScores };
+}
+
+/** The most a group of voices can be given, anywhere: a save keeps nothing higher. */
+const MAX_SCORE = 99;
+
+/**
+ * A SCORES line, of a BUILD or of a DISPOSITION: a whole number for every
+ * group of voices. `whose` begins the message about a group left out ('The
+ * build "josef_k"').
+ */
+function readScores(c: Ctx, line: Detail, whose: string): Record<Id, number> {
+  const scores: Record<Id, number> = {};
+  // Groups the list tried to score, however badly: one mistake should not also be reported as a group left out.
+  const attempted = new Set<string>();
+  for (const part of line.value.split(',')) {
+    const words = part.trim().split(/\s+/).filter((w) => w !== '');
+    const group = words[0];
+    const score = wholeNumber(words[1]);
+    if (group !== undefined) attempted.add(group);
+    if (group === undefined || score === null || words.length !== 2) {
+      error(c, line.ln, part.trim() === '' ? 'There is an empty entry in this SCORES list (a comma with nothing beside it).' : `"${part.trim()}" cannot be read. SCORES is a list separated by commas, each entry a group of voices and a whole number: bank 4, lodging 2, attic 1.`);
+      continue;
+    }
+    if (!known(c, line.ln, 'group', group)) continue;
+    if (lookup(scores, group) !== undefined) {
+      error(c, line.ln, `These SCORES give the group "${group}" a score twice.`);
+      continue;
+    }
+    if (score > MAX_SCORE) {
+      error(c, line.ln, `The score ${score} for "${group}" is out of all proportion: a group's score runs from 0 to ${MAX_SCORE}.`);
+      continue;
+    }
+    scores[group] = score;
+  }
+  const missing = [...c.names.group.keys()].filter((group) => !attempted.has(group));
+  if (missing.length > 0) {
+    error(c, line.ln, `${whose} must give a score to every group of voices, and it leaves out ${list(missing)}. (A group that is given nothing is scored 0.)`);
+  }
+  return scores;
+}
+
+// ---------------------------------------------------------------- the protagonist, and how a player makes their own
+
+/** What a script that declares no PROTAGONIST is written about. */
+const DEFAULT_PROTAGONIST = { forename: 'Josef', letter: 'K', address: 'herr', pronouns: 'he', face: 'k' } as const;
+
+/** The one form of address of a script that declares none. */
+const DEFAULT_ADDRESS: AddressDef = { id: 'herr', name: 'Herr', sir: 'sir' };
+
+const PRONOUNS: readonly Pronouns[] = ['he', 'she', 'they'];
+
+/** The longest forename there is room for (the engine cuts a player's to the same length). */
+const FORENAME_MAX = 16;
+/** What a FACE may be, and what a key or a value of the protagonist's LOOK may be: the engine keeps nothing else of a player's. */
+const FACE = /^[a-z0-9-]{1,24}$/;
+const PLAYABLE_LOOK = /^[a-z0-9_]{1,24}$/;
+const PLAYABLE_LOOK_PAIRS = 24;
+
+function readAddress(c: Ctx, decl: Decl): AddressDef {
+  noMore(c, decl, 0);
+  const { details } = readDetails(c, decl.ln, 'an ADDRESS', ['SIR']);
+  const sirLine = details.get('SIR');
+  if (!sirLine && !decl.ln.kids.some((kid) => firstWord(kid.text) === 'SIR')) {
+    error(c, decl.ln, `The address "${decl.id}" has no SIR line: what is said to somebody so addressed where the script has {sir}. For example: SIR: sir, or SIR: madam, or the title itself (SIR: Doktor).`);
+  }
+  // Both words are printed as they stand, in place of {Herr} and {sir}: nothing in them is read again.
+  if (/[{}]/.test(decl.name)) error(c, decl.ln, `The name of an address is printed as it stands where the script has {Herr}, so it cannot have braces in it.`);
+  if (sirLine && /[{}]/.test(sirLine.value)) error(c, sirLine.ln, `SIR is printed as it stands where the script has {sir}, so it cannot have braces in it.`);
+  return { id: decl.id, name: decl.name, sir: sirLine ? prose(sirLine.value) : DEFAULT_ADDRESS.sir };
+}
+
+/** Who the script is written about. Whatever is left out is Josef K.'s. */
+function readProtagonist(c: Ctx, decl: Decl): Protagonist {
+  const { details } = readDetails(c, decl.ln, 'the PROTAGONIST', ['FORENAME', 'LETTER', 'ADDRESS', 'PRONOUNS', 'FACE', 'LOOK']);
+  let forename: string = DEFAULT_PROTAGONIST.forename;
+  const forenameLine = details.get('FORENAME');
+  if (forenameLine) {
+    const length = Array.from(forenameLine.value).length;
+    if (/[{}]/.test(forenameLine.value) || length > FORENAME_MAX) {
+      error(c, forenameLine.ln, `FORENAME is the protagonist's first name as it is printed where the script has {Josef}: at most ${FORENAME_MAX} characters, with no braces among them. "${forenameLine.value}" will not do.`);
+    } else forename = forenameLine.value;
+  }
+  let letter: string = DEFAULT_PROTAGONIST.letter;
+  const letterLine = details.get('LETTER');
+  if (letterLine) {
+    if (/^\p{Lu}$/u.test(letterLine.value)) letter = letterLine.value;
+    else {
+      const bare = letterLine.value.replace(/\.$/, '');
+      const hint = /^\p{Lu}$/u.test(bare) ? ` Leave out the full stop: LETTER: ${bare}.` : /^\p{L}$/u.test(bare) ? ` Write it as a capital: LETTER: ${bare.toUpperCase()}.` : '';
+      error(c, letterLine.ln, `LETTER is the one capital letter the protagonist's surname is reduced to, and nothing else: the script writes the full stop after it itself ({K}.). "${letterLine.value}" will not do.${hint}`);
+    }
+  }
+  // With no ADDRESS declared anywhere there is the one the format supplies, herr.
+  const addresses = c.names.address.size > 0 ? [...c.names.address.keys()] : [DEFAULT_ADDRESS.id];
+  let address: Id = addresses.includes(DEFAULT_PROTAGONIST.address) ? DEFAULT_PROTAGONIST.address : (addresses[0] ?? DEFAULT_ADDRESS.id);
+  const addressLine = details.get('ADDRESS');
+  if (addressLine) {
+    const id = addressLine.value;
+    const shape = shapeProblem('address', id);
+    if (c.names.address.size > 0) {
+      if (known(c, addressLine.ln, 'address', id)) address = id;
+    } else if (shape) {
+      error(c, addressLine.ln, shape);
+    } else if (id !== DEFAULT_ADDRESS.id) {
+      error(c, addressLine.ln, `The script declares no ADDRESS, so the one form of address there is is "${DEFAULT_ADDRESS.id}" (Herr, sir), and the protagonist's is given as "${id}". Declare it: ADDRESS ${id} "${nameFromId(id)}", with a SIR: line beneath it.`);
+    }
+  }
+  let pronouns: Pronouns = DEFAULT_PROTAGONIST.pronouns;
+  const pronounsLine = details.get('PRONOUNS');
+  if (pronounsLine) {
+    const given = PRONOUNS.find((p) => p === pronounsLine.value);
+    if (given) pronouns = given;
+    else {
+      const lower = PRONOUNS.find((p) => p === pronounsLine.value.toLowerCase());
+      const hint = lower ? ` Write it in lowercase: PRONOUNS: ${lower}.` : didYouMean(pronounsLine.value, PRONOUNS);
+      error(c, pronounsLine.ln, `PRONOUNS is he, she or they: how the script's own protagonist is referred to. "${pronounsLine.value}" will not do.${hint}`);
+    }
+  }
+  let face: string = DEFAULT_PROTAGONIST.face;
+  const faceLine = details.get('FACE');
+  if (faceLine) {
+    if (FACE.test(faceLine.value)) face = faceLine.value;
+    else error(c, faceLine.ln, `FACE is one short word that chooses the proportions of a head drawn by code, and the same word is always the same face: lowercase letters, digits and hyphens, at most 24 of them. "${faceLine.value}" will not do.`);
+  }
+  let look: Look = {};
+  const lookLine = details.get('LOOK');
+  if (lookLine) {
+    c.at['protagonist.look'] = ref(lookLine.ln);
+    const read = readLook(c, lookLine);
+    // The protagonist is somebody a player could have made, and a player's look keeps only short plain words.
+    const unplayable = Object.entries(read).find(([key, value]) => !PLAYABLE_LOOK.test(key) || !PLAYABLE_LOOK.test(value));
+    if (unplayable) {
+      error(c, lookLine.ln, `"${unplayable[0]}=${unplayable[1]}" will not do in the protagonist's LOOK: its keys and values are lowercase letters, digits and underscores, at most 24 of them each (no hyphens), like the ones a player chooses from.`);
+    } else if (Object.keys(read).length > PLAYABLE_LOOK_PAIRS) {
+      error(c, lookLine.ln, `The protagonist's LOOK has ${Object.keys(read).length} pairs, and there is room for ${PLAYABLE_LOOK_PAIRS}.`);
+    } else look = read;
+  }
+  return { forename, letter, address, pronouns, appearance: { face, drawing: null, look } };
+}
+
+const CREATION_KEYS = ['POINTS', 'LOWEST', 'HIGHEST', 'REACH', 'SIGNATURE'] as const;
+
+/**
+ * The rules by which a player makes their own starting character. Null when
+ * they could not be read: the mistakes have been reported, and a DISPOSITION
+ * is then not also measured against numbers that are in doubt.
+ */
+function readCreation(c: Ctx, decl: Decl): CreationRules | null {
+  const { details } = readDetails(c, decl.ln, 'CREATION', CREATION_KEYS);
+  const numbers: Partial<Record<(typeof CREATION_KEYS)[number], number>> = {};
+  let sound = true;
+  const lacking: string[] = [];
+  for (const key of CREATION_KEYS) {
+    const detail = details.get(key);
+    if (!detail) {
+      // A line that was there and could not be read has had its own message.
+      if (!decl.ln.kids.some((kid) => firstWord(kid.text) === key)) lacking.push(key);
+      sound = false;
+      continue;
+    }
+    const value = wholeNumber(detail.value);
+    if (value === null) {
+      error(c, detail.ln, `${key} needs a whole number from 0 up, and nothing else on the line: "${detail.value}" will not do.`);
+      sound = false;
+    } else numbers[key] = value;
+  }
+  if (lacking.length > 0) {
+    error(
+      c,
+      decl.ln,
+      `CREATION has no ${list(lacking)}. It needs all five of its numbers: POINTS (how many are placed on the groups of voices), LOWEST and HIGHEST (the least and the most one group may be given), REACH (how far above its group's score a voice can be raised) and SIGNATURE (what the voice singled out begins above the others).`,
+    );
+  }
+  const { POINTS: points, LOWEST: lowest, HIGHEST: highest, REACH: reach, SIGNATURE: signature } = numbers;
+  if (!sound || points === undefined || lowest === undefined || highest === undefined || reach === undefined || signature === undefined) return null;
+  const at = (key: string): SourceRef => details.get(key)?.ln ?? decl.ln;
+  if (highest < lowest) {
+    error(c, at('HIGHEST'), `HIGHEST (${highest}) is below LOWEST (${lowest}): no group of voices could be given anything. HIGHEST is the most one group may be given and must be at least LOWEST.`);
+    return null;
+  }
+  const groups = c.names.group.size;
+  if (points < groups * lowest || points > groups * highest) {
+    const span = groups * lowest === groups * highest ? `exactly ${groups * lowest}` : `between ${groups * lowest} and ${groups * highest}`;
+    error(
+      c,
+      at('POINTS'),
+      `POINTS is ${points}, and they could never all be placed: there ${groups === 1 ? 'is 1 group' : `are ${groups} groups`} of voices, each of which may be given ${lowest === highest ? `exactly ${lowest}` : `${lowest} to ${highest}`}, so POINTS must be ${span}.`,
+    );
+    return null;
+  }
+  if (highest + signature > c.rules.maxRating) {
+    warning(
+      c,
+      at(signature > 0 ? 'SIGNATURE' : 'HIGHEST'),
+      `A voice singled out in a group given HIGHEST (${highest}) would begin at ${highest + signature}, above MAX_RATING (${c.rules.maxRating}). The game can be played like that, but points and habit could then never raise that voice.`,
+    );
+  }
+  return { points, lowest, highest, reach, signature };
+}
+
+/** A character ready-made in the proportions CREATION allows. `rules` is null when CREATION is missing or could not be read. */
+function readDisposition(c: Ctx, decl: Decl, rules: CreationRules | null): DispositionDef {
+  noMore(c, decl, 0);
+  const { details } = readDetails(c, decl.ln, 'a DISPOSITION', ['ABOUT', 'SCORES', 'SIGNATURE']);
+  const scoresLine = details.get('SCORES');
+  let scores: Record<Id, number> = {};
+  if (!scoresLine) {
+    if (!decl.ln.kids.some((kid) => firstWord(kid.text) === 'SCORES')) {
+      error(c, decl.ln, `The disposition "${decl.id}" has no SCORES line. A disposition gives a score to every group of voices: SCORES: bank 4, lodging 2, attic 1.`);
+    }
+  } else {
+    scores = readScores(c, scoresLine, `The disposition "${decl.id}"`);
+    // Measured against the rules only when every group came out of the list with a score: one mistake, one message.
+    if (rules && [...c.names.group.keys()].every((group) => lookup(scores, group) !== undefined)) {
+      const outside = Object.entries(scores).filter(([, score]) => score < rules.lowest || score > rules.highest);
+      const sum = Object.values(scores).reduce((total, score) => total + score, 0);
+      if (outside.length > 0) {
+        error(
+          c,
+          scoresLine.ln,
+          `The disposition "${decl.id}" gives ${list(outside.map(([group, score]) => `${group} ${score}`))}, and CREATION allows a group no fewer than ${rules.lowest} (LOWEST) and no more than ${rules.highest} (HIGHEST).`,
+        );
+      } else if (sum !== rules.points) {
+        error(c, scoresLine.ln, `The scores of the disposition "${decl.id}" add up to ${sum}, and CREATION has ${rules.points} POINTS to place: all of them, and no more.`);
+      }
+    }
+  }
+  let signature: Id | null = null;
+  const signatureLine = details.get('SIGNATURE');
+  if (signatureLine) {
+    if (!/^\S+$/.test(signatureLine.value)) {
+      error(c, signatureLine.ln, 'SIGNATURE names one voice, the one this disposition singles out: SIGNATURE: procurist.');
+    } else if (known(c, signatureLine.ln, 'voice', signatureLine.value)) {
+      if (c.locked.has(signatureLine.value)) {
+        const open = [...c.names.voice.keys()].filter((id) => !c.locked.has(id));
+        error(
+          c,
+          signatureLine.ln,
+          `The voice "${signatureLine.value}" is LOCKED: nobody arrives with more of it than anybody else, so it cannot be a SIGNATURE. ${open.length > 0 ? `The voices that can be singled out are ${list(open)}.` : 'Every voice in this script is LOCKED, so none can be singled out.'}`,
+        );
+      } else signature = signatureLine.value;
+    }
+  }
+  return { id: decl.id, name: decl.name, about: about(c, details), scores, signature };
 }
 
 function readLocation(c: Ctx, decl: Decl): LocationDef {
@@ -2526,7 +3033,7 @@ function isSourceRef(value: unknown): boolean {
  * it can find in one run; `story` is null whenever there is at least one error.
  */
 export function parseStory(files: readonly SourceFile[]): { story: Story | null; diagnostics: Diagnostic[] } {
-  const c: Ctx = { missing: new Map(), diagnostics: [], names: emptyNames(), unrolled: new Set(), habits: new Set(), rules: DEFAULT_RULES, at: {} };
+  const c: Ctx = { missing: new Map(), diagnostics: [], names: emptyNames(), unrolled: new Set(), habits: new Set(), locked: new Set(), rules: DEFAULT_RULES, at: {}, texts: [] };
   const roots: Ln[] = [];
   for (const file of files) roots.push(...readLines(c, file));
   const decls = readDeclarations(c, roots);
@@ -2544,6 +3051,20 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
     c.rules = readRules(c, decl);
   }
 
+  // CREATION likewise, because a DISPOSITION is checked against its numbers (and it against MAX_RATING).
+  let creation: CreationRules | null = null;
+  let creationAt: Ln | null = null;
+  for (const decl of decls) {
+    if (decl.kind !== 'creation') continue;
+    if (creationAt) {
+      error(c, decl.ln, `CREATION may appear only once, and it is already at ${creationAt.file}:${creationAt.line}.`);
+      continue;
+    }
+    creationAt = decl.ln;
+    c.at['creation'] = ref(decl.ln);
+    creation = readCreation(c, decl);
+  }
+
   const groups: Record<Id, GroupDef> = {};
   const voices: Record<Id, VoiceDef> = {};
   const meters: Record<Id, MeterDef> = {};
@@ -2555,6 +3076,11 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
   const endings: Record<Id, EndingDef> = {};
   const chapters: Record<Id, ChapterDef> = {};
   const builds: Record<Id, BuildDef> = {};
+  const addresses: Record<Id, AddressDef> = {};
+  const dispositions: Record<Id, DispositionDef> = {};
+  let protagonist: Protagonist | null = null;
+  let protagonistAt: Ln | null = null;
+  let orphanDisposition = false;
   const coincidences: CoincidenceDef[] = [];
   const feedsAt = new Map<Id, Ln>();
   const locations: Record<Id, LocationDef> = {};
@@ -2567,6 +3093,30 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
   for (const decl of decls) {
     switch (decl.kind) {
       case 'rules':
+      case 'creation':
+        break;
+      case 'protagonist':
+        if (protagonistAt) {
+          error(c, decl.ln, `PROTAGONIST may appear only once, and it is already at ${protagonistAt.file}:${protagonistAt.line}. (The player makes their own; this is only who the script is written about.)`);
+          break;
+        }
+        protagonistAt = decl.ln;
+        c.at['protagonist'] = ref(decl.ln);
+        protagonist = readProtagonist(c, decl);
+        break;
+      case 'address':
+        addresses[decl.id] = readAddress(c, decl);
+        break;
+      case 'disposition':
+        if (!creationAt && !orphanDisposition) {
+          orphanDisposition = true;
+          error(
+            c,
+            decl.ln,
+            `The disposition "${decl.id}" is a character made by the rules of CREATION, and the script has no CREATION. Add one (CREATION, with POINTS, LOWEST, HIGHEST, REACH and SIGNATURE beneath it), or offer this character as a BUILD instead.`,
+          );
+        }
+        dispositions[decl.id] = readDisposition(c, decl, creation);
         break;
       case 'start':
         if (startAt) {
@@ -2637,6 +3187,18 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
 
   checkFeeding(c, counters, feedsAt);
 
+  // A script that declares no form of address has the one; one that declares no protagonist is written about Josef K.
+  if (Object.keys(addresses).length === 0) addresses[DEFAULT_ADDRESS.id] = DEFAULT_ADDRESS;
+  const firstAddress = Object.keys(addresses)[0] ?? DEFAULT_ADDRESS.id;
+  const written: Protagonist = protagonist ?? {
+    forename: DEFAULT_PROTAGONIST.forename,
+    letter: DEFAULT_PROTAGONIST.letter,
+    address: lookup(addresses, DEFAULT_PROTAGONIST.address) ? DEFAULT_PROTAGONIST.address : firstAddress,
+    pronouns: DEFAULT_PROTAGONIST.pronouns,
+    appearance: { face: DEFAULT_PROTAGONIST.face, drawing: null, look: {} },
+  };
+  namedOutright(c, written, (lookup(addresses, written.address) ?? DEFAULT_ADDRESS).name);
+
   if (!startAt) {
     const first = files[0];
     error(c, { file: first ? first.name : 'story', line: 1 }, files.length === 0 ? 'There is no script: no .docket files were given.' : 'The script has no START line, so the game has nowhere to begin. Add one at the left margin: START -> arrest.wake.');
@@ -2658,7 +3220,28 @@ export function parseStory(files: readonly SourceFile[]): { story: Story | null;
 
   if (start === null || diagnostics.some((d) => d.severity === 'error')) return { story: null, diagnostics };
 
-  const body: Omit<Story, 'version'> = { rules: c.rules, groups, voices, meters, counters, items, ideas, characters, tasks, endings, chapters, builds, coincidences, locations, nodes, start };
+  const body: Omit<Story, 'version'> = {
+    rules: c.rules,
+    groups,
+    voices,
+    meters,
+    counters,
+    items,
+    ideas,
+    characters,
+    tasks,
+    endings,
+    chapters,
+    builds,
+    protagonist: written,
+    addresses,
+    creation,
+    dispositions,
+    coincidences,
+    locations,
+    nodes,
+    start,
+  };
   const story: Story = { version: storyVersion(body), ...body };
   originsByStory.set(story, { ops: opLines, at: c.at });
   return { story, diagnostics };

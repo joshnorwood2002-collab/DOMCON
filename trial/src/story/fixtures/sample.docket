@@ -246,7 +246,7 @@ NODE test.faint
   RETURN
 
 NODE test.usher_calls
-  USHER: K.? He will see you now. The door is open.
+  USHER: {K}.? He will see you now. The door is open.
   IF clerk_impressed
     USHER: The clerk speaks well of you. That is unusual.
   > set door_open

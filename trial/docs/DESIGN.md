@@ -235,18 +235,53 @@ did not try.
 
 > Not now. Later, possibly. I am only telling you how it looks from here.
 
-### Starting ratings and growth
+### The accused, and how they are made
 
-There is no character creation. K. begins as Josef K.: every voice at 2, the
-Procurist and the Plea at 3, the Accused and the Doorkeeper at 1. In the
-arrest, the first six times the player follows a voice's advice that voice
-gains a point: the first ten minutes make the K. of this playthrough.
+The player does not play Josef K. They play an accused of their own: the
+Court's proceedings are the same for everybody, and this is somebody else's
+year of them. The script is written about Josef K. and printed about whoever
+the player made (docs/STORY-FORMAT.md, "The protagonist's words"); he remains
+the one a game is played by when nobody has been made, which is how the tests
+and the play-through bots run.
+
+A new game begins with a form in three leaves, in the Court's manner.
+
+**1. Particulars of the accused.** A forename; the surname, for which the form
+has room for one letter; a form of address (Herr, Frau, Fräulein, Doktor); and
+how the file is to refer to them (he, she, they). The narration then names
+them as Kafka names his people: "Marta M." once, "M." after that. For somebody
+who is "they", the letter also stands where "he" would ("M. rang"), so no verb
+changes and "they" stays free for the warders.
+
+**2. Description of the person.** How they are drawn. A sheet of heads to
+choose a face from, and then hair, beard, hat, dress, age, the wash and the
+ground, each from the art's own vocabulary, with the portrait redrawn at every
+change. A build that holds the owner's sketchbook also offers those drawn
+heads as faces. The portrait is on the Sheet for the rest of the game.
+
+**3. Disposition.** Seven points are placed on the three groups of voices, at
+least one and at most four on each. Every voice that can be taught begins at
+its group's score. One voice is singled out as the signature: it begins one
+higher. The Attic has only two voices that can be taught, so its score is
+also air: Breath is four and the Attic. Three dispositions are offered
+ready-made (the Official, the Lodger, the Climber) beside "your own".
+
+The Accused and the Doorkeeper are not the player's to set: nobody arrives
+with them. They begin where they begin for everybody.
+
+### Growth
+
+In the arrest, the first six times the player follows a voice's advice that
+voice gains a point: the first ten minutes go on making the accused of this
+playthrough.
 
 After that a voice grows in two ways. **Habit:** every fourth check attempted
-with a voice, pass or fail, raises it by one. K. becomes what he does.
-**Resolution:** at the start of each chapter after the first the player places
-one point where they like. No voice goes above 6. No experience numbers are
-ever shown.
+with a voice, pass or fail, raises it by one. The accused becomes what they
+do. **Resolution:** at the start of each chapter after the first the player
+places one point where they like. Neither takes a voice past its **ceiling**:
+its group's score and two (the signature, one further), and never above 6. A
+mind that arrived with little of the Bank in it can be schooled, but not into
+a director. No experience numbers are ever shown.
 
 ## 5. Systems
 

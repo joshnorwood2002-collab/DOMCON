@@ -1,5 +1,5 @@
 // STAND-IN, being written: the variety on the meadow.
 
 NODE fair.begin
-  NARRATOR: He walked as far as the lights on the meadow, stood a while at the edge of them, and walked back.
+  NARRATOR: {He} walked as far as the lights on the meadow, stood a while at the edge of them, and walked back.
   -> interim.evenings

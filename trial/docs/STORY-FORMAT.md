@@ -56,6 +56,52 @@ meter, a counter, or one of `leaves`, `stage`, `doors_tried`, `doors_untried`,
 
     NARRATOR: He had tried {doors_tried} of the doors on that landing.
 
+### The protagonist's words
+
+The player makes their own protagonist: a forename, the one letter of a
+surname, a form of address, pronouns. The script is written about its own
+protagonist, Josef K. (declared by `PROTAGONIST`, below), and it never names
+him or calls him "he" outright. It writes his words in braces, and whatever
+the player's protagonist is called is printed in their place:
+
+| You type | For Josef K. | For Marta M., Fräulein, "she" | For Robin T., Doktor, "they" |
+|---|---|---|---|
+| `{Josef}` | Josef | Marta | Robin |
+| `{K}.` | K. | M. | T. |
+| `{Herr} {K}.` | Herr K. | Fräulein M. | Doktor T. |
+| `{sir}` | sir | Fräulein | Doktor |
+| `{he}` `{He}` | he, He | she, She | T., T. |
+| `{him}` | him | her | them |
+| `{his}` | his | her | their |
+| `{hers}` | his | hers | theirs |
+| `{himself}` | himself | herself | themself |
+| `{man\|woman\|person}` | man | woman | person |
+
+- A word that begins with a capital is printed with one: `{He}`, `{His}`,
+  `{Sir}`, `{Man|Woman|Person}`.
+- `{K}` is the letter alone. The script writes the full stop after it, every
+  time: `{K}.`, `{K}.'s hat`. The checker refuses a `{K}` with no stop.
+- `{his}` is the word before a noun ("his hat"); `{hers}` is the word that
+  stands alone ("the hat was his").
+- Somebody who is "they" has no subject pronoun in this game: where the script
+  says `{he}`, their letter is printed ("T. rang"), so the verb never has to
+  change, and "they" is left free for the warders. Never write a contraction
+  on a pronoun (`{he}'d`): the checker refuses it. A possessive on the name
+  is fine (`{K}.'s hat`, `{Josef}'s`).
+- A three-way form gives the word for "he", for "she" and for "they", in that
+  order, and may hold any text, including none: `Yes{, my boy|, my girl|}.`
+  The first form is always Josef K.'s.
+- These words may be used anywhere the player reads text, including names,
+  `ABOUT`, `ROLE` and `PROMPT` (numbers may not be printed in those).
+- They are only for the protagonist. Another man is "he" in plain letters; and
+  what the inner voices say to the protagonist is "you", which needs nothing.
+
+    NARRATOR: Somebody must have slandered {Josef} {K}., because one morning, without {his} having done anything wrong, {he} was arrested.
+    GRUBACH: But {Herr} {K}., it is nothing bad. Not for a {man|woman|person} like you.
+
+The checker warns about a bare `K.`, `Josef K.` or `Herr K.` in text. It cannot
+tell whose a bare "he" is; that is the writer's care.
+
 ## What can be declared
 
 Each declaration starts at the left margin. Its details are indented beneath it
@@ -122,7 +168,9 @@ METER breath "Breath" BASE 2 VOICE lungs
 ```
 
 Its maximum is `BASE` plus the current rating of the `VOICE` named (the `VOICE`
-part is optional). `ZERO` is optional: the node named there interrupts whatever
+part is optional). `GROUP attic` in the same place adds the score that the
+character has in that group of voices (see `CREATION`; nothing in a game
+without scores). `ZERO` is optional: the node named there interrupts whatever
 is happening when the meter reaches zero, and must finish with `RETURN` (carry
 on where the story was), `END`, or a `->` to somewhere else.
 
@@ -251,7 +299,71 @@ The starting character. It must give a rating to every voice.
 BUILD official "The Official"
   ABOUT: Two sentences.
   RATINGS: procedure 4, ledger 4, standing 3, lungs 2
+  SCORES: office 3, home 2
 ```
+
+`SCORES` is optional: a score for every group of voices, as a character made
+under `CREATION` has. They add to a meter that names a `GROUP`, and they set
+how far a voice can be raised (its group's score and `REACH`). A build without
+them has neither: its voices can be raised to `MAX_RATING`.
+
+### PROTAGONIST (once) and ADDRESS
+
+Who the script is written about, and so who a game is played by when the
+player has made nobody.
+
+```
+PROTAGONIST
+  FORENAME: Josef
+  LETTER: K
+  ADDRESS: herr
+  PRONOUNS: he
+  FACE: k
+  LOOK: build=slight age=young hair=cropped dress=suit
+
+ADDRESS herr "Herr"
+  SIR: sir
+ADDRESS fraulein "Fräulein"
+  SIR: Fräulein
+```
+
+`PRONOUNS` is `he`, `she` or `they`. `FACE` is the word that chooses the
+proportions of a head drawn by code, and `LOOK` is checked against the art's
+vocabulary like a character's. An `ADDRESS` is a form of address the player
+may choose: its name is the word before the letter, and `SIR` is what is said
+where the script has `{sir}`. The protagonist's must be one of those
+declared. A script that declares none has `herr`, "Herr", "sir"; and a script
+with no `PROTAGONIST` is played by "Josef K.", "Herr", "he".
+
+### CREATION (once) and DISPOSITION
+
+How the player makes their own starting character. Without `CREATION` there
+is no such thing, and a game starts from a `BUILD`.
+
+```
+CREATION
+  POINTS: 7
+  LOWEST: 1
+  HIGHEST: 4
+  REACH: 2
+  SIGNATURE: 1
+
+DISPOSITION official "The Official"
+  ABOUT: Two sentences.
+  SCORES: bank 4, lodging 2, attic 1
+  SIGNATURE: procurist
+```
+
+The player places `POINTS` on the groups of voices, giving each at least
+`LOWEST` and at most `HIGHEST`, and singles out one voice. Every voice that is
+not `LOCKED` then begins at its group's score, and can be raised by points and
+by habit as far as the score and `REACH`, never above `MAX_RATING`. The voice
+singled out begins `SIGNATURE` higher and can be raised `SIGNATURE` further. A
+locked voice begins at what the game's `BUILD` gives it, whatever was placed.
+
+A `DISPOSITION` is one such character ready-made, offered beside "make your
+own". Its scores must obey the rules of `CREATION`; its `SIGNATURE` is
+optional and must be a voice that is not locked.
 
 ### START (once)
 

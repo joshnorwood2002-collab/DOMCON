@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------- pockets
 
 ITEM bicycle_licence "A bicycle licence"
-  ABOUT: It permits him to ride a bicycle. Nobody is disputing that.
+  ABOUT: It permits {him} to ride a bicycle. Nobody is disputing that.
 
 ITEM apple "An apple"
   ABOUT: Put by on the washstand the evening before, for breakfast. A good one.
@@ -17,7 +17,7 @@ ITEM house_key "A house key"
   ABOUT: To the advocate's house. Leni's. "Come whenever you like."
 
 ITEM letter_of_introduction "A letter of introduction"
-  ABOUT: From the manufacturer to the painter Titorelli. He has not read what it says.
+  ABOUT: From the manufacturer to the painter Titorelli. {He} has not read what it says.
 
 ITEM heath_landscape "A heath landscape"
   ABOUT: Two frail trees, far apart, in dark grass. A sunset. Unframed, and dusty from under a bed.
@@ -31,10 +31,10 @@ ITEM pocket_lamp "A pocket lamp"
 // ---------------------------------------------------------------- to see to
 
 TASK go_to_bank "Go to the bank"
-  ABOUT: He is arrested. It is not to stop him doing his work.
+  ABOUT: {He} is arrested. It is not to stop {him} doing {his} work.
 
 TASK apologise_burstner "Apologise to Fräulein Bürstner"
-  ABOUT: Her room was used this morning, in a sense through his fault.
+  ABOUT: Her room was used this morning, in a sense through {his} fault.
 
 TASK attend_inquiry "Attend the inquiry on Sunday"
   ABOUT: A house in Juliusstrasse. No hour was given.
@@ -49,7 +49,7 @@ TASK choose_outcome "Choose"
   ABOUT: Apparent acquittal, or protraction. The third exists in legends.
 
 TASK dismiss_advocate "Withdraw the case from the advocate"
-  ABOUT: In person. He wants to see how the man takes it.
+  ABOUT: In person. {He} wants to see how the man takes it.
 
 TASK show_cathedral "Show the Italian the cathedral"
   ABOUT: At ten.
@@ -60,13 +60,13 @@ ENDING like_a_dog "Like a Dog"
   ABOUT: The proceedings reached their end.
 
 ENDING not_fetched "Not Fetched"
-  ABOUT: He held himself in readiness.
+  ABOUT: {He} held {himself} in readiness.
 
 ENDING advocates_client "The Advocate's Client"
-  ABOUT: He was represented to the last.
+  ABOUT: {He} was represented to the last.
 
 ENDING apparent_acquittal "Apparent Acquittal"
-  ABOUT: He was released from the charge, for the present.
+  ABOUT: {He} was released from the charge, for the present.
 
 ENDING protraction "Protraction"
   ABOUT: The case was kept where it was.
@@ -76,7 +76,7 @@ ENDING protraction "Protraction"
 CHAPTER arrest "The Arrest"
   NUMBER: 1
   MONTH: 1
-  DATE: The morning of his thirtieth birthday
+  DATE: The morning of {his} thirtieth birthday
 
 CHAPTER examination "First Examination"
   NUMBER: 2
@@ -116,7 +116,7 @@ CHAPTER cathedral "In the Cathedral"
 CHAPTER the_end "The End"
   NUMBER: 9
   MONTH: 12
-  DATE: The eve of his thirty-first birthday
+  DATE: The eve of {his} thirty-first birthday
 
 // ---------------------------------------------------------------- coincidences
 // One sentence each, in the narration's manner. Those marked court_scene are
@@ -126,7 +126,7 @@ COINCIDENCE
   TEXT: Somewhere in the building a door was opened, a question asked, and the door shut again without an answer.
 
 COINCIDENCE
-  TEXT: A man K. had never seen put his head in, said that he begged pardon, it was the wrong room, and withdrew. He had been carrying a file.
+  TEXT: A man {K}. had never seen put his head in, said that he begged pardon, it was the wrong room, and withdrew. He had been carrying a file.
 
 COINCIDENCE
   TEXT: Outside a child began to count aloud and lost its place twice at the same number.
@@ -138,7 +138,7 @@ COINCIDENCE
   TEXT: A woman crossed with a washtub and did not look at anybody.
 
 COINCIDENCE
-  TEXT: In the street somebody called a name twice. It was not K.'s, though for a moment it had seemed to be.
+  TEXT: In the street somebody called a name twice. It was not {K}.'s, though for a moment it had seemed to be.
 
 COINCIDENCE
   TEXT: A small boy came in, looked round as if he had been sent to fetch somebody, and went out again satisfied.
@@ -147,7 +147,7 @@ COINCIDENCE
   TEXT: The light sank and recovered. Nobody remarked on it.
 
 COINCIDENCE
-  TEXT: Two men carrying a bench between them asked K. to stand aside, and he did.
+  TEXT: Two men carrying a bench between them asked {K}. to stand aside, and {he} did.
 
 COINCIDENCE
   TEXT: From the floor above came the sound of a chair being moved, set down, and moved back to where it had been.
@@ -159,7 +159,7 @@ COINCIDENCE
   TEXT: A clock struck somewhere, one stroke more than the hour.
 
 COINCIDENCE
-  TEXT: On the stairs an old man raised his hat to K., and then, seeing who it was, raised it again a little higher.
+  TEXT: On the stairs an old man raised his hat to {K}., and then, seeing who it was, raised it again a little higher.
 
 COINCIDENCE IF court_scene
   TEXT: A clerk came through the wrong door, bowed to the room in general, and left by the right one.
@@ -183,13 +183,13 @@ COINCIDENCE IF court_scene
   TEXT: The air moved, as though a door had been opened onto more air of the same kind.
 
 COINCIDENCE IF court_scene
-  TEXT: A girl put her head round the door, looked at K. with interest, and reported what she had seen to somebody behind her.
+  TEXT: A girl put her head round the door, looked at {K}. with interest, and reported what she had seen to somebody behind her.
 
 COINCIDENCE IF court_scene
-  TEXT: One of the officials took out his watch, looked from it to K., and put it away without comment.
+  TEXT: One of the officials took out his watch, looked from it to {K}., and put it away without comment.
 
 COINCIDENCE IF court_scene
-  TEXT: A file was carried past from one room to another. It was thick. It was not necessarily his.
+  TEXT: A file was carried past from one room to another. It was thick. It was not necessarily {hers}.
 
 COINCIDENCE IF court_scene
   TEXT: Somewhere under the roof a typewriter began, stopped after one line, and did not go on.

@@ -2,8 +2,8 @@
 // src/contracts.ts. Everything is SVG text made by pure functions; nothing
 // here touches a document, so the script checker can load it under Node.
 
-import type { Anchor, Art, FigureOnStage, Id, Look, SceneMood } from '../contracts.ts';
-import { CATALOGUE, LOOK_VOCABULARY, anchorNames, catalogueEntry } from './catalogue.ts';
+import type { Anchor, Appearance, Art, FigureOnStage, Id, Look, SceneMood } from '../contracts.ts';
+import { CATALOGUE, LOOK_VOCABULARY, WARDROBE, anchorNames, catalogueEntry } from './catalogue.ts';
 import type { CatalogueEntry } from './catalogue.ts';
 import { drawFigure } from './figure.ts';
 import { CARD_H, CARD_W, drawHead } from './head.ts';
@@ -15,8 +15,11 @@ import { PLATES } from './plates/index.ts';
 export const COVER_W = 480;
 export const COVER_H = 880;
 
-/** The character id of K., the one person with no face. */
+/** The character id of K., who has no face on his own card or on the cover. */
 const K = 'k';
+
+/** How the id of one of the owner's drawn faces begins: face_01, face_02 and so on. */
+const FACE = 'face_';
 
 /**
  * A plate nobody has drawn yet: a ruled page with its description written on
@@ -95,6 +98,10 @@ export function createArt(drawings: Readonly<Record<string, string>> = {}): Art 
   }
   const image = (url: string, w: number, h: number): string =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet"><rect width="${w}" height="${h}" fill="${PALETTE.paper}"/><image href="${escapeAttr(url)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/></svg>`;
+  // The drawn faces a player may take, in the order of their ids. Own keys only: "constructor" is nobody's face.
+  const faces: readonly Id[] = Object.keys(drawings)
+    .filter((id) => id.startsWith(FACE) && typeof drawings[id] === 'string' && drawings[id] !== '')
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 
   return {
     sceneAnchors: () => anchors,
@@ -133,5 +140,18 @@ export function createArt(drawings: Readonly<Record<string, string>> = {}): Art 
       return pen.svg(COVER_W, COVER_H);
     },
     lookVocabulary: () => LOOK_VOCABULARY,
+    faces: () => faces,
+    self(appearance: Appearance): string {
+      // Whatever arrives here was typed by a player or read from a save: nothing in it is taken on trust.
+      const drawing = typeof appearance.drawing === 'string' && faces.includes(appearance.drawing) ? drawings[appearance.drawing] : undefined;
+      if (drawing) return image(drawing, CARD_W, CARD_H);
+      const face = typeof appearance.face === 'string' ? appearance.face : '';
+      const look: Record<string, string> = {};
+      if (appearance.look && typeof appearance.look === 'object') {
+        for (const [key, value] of Object.entries(appearance.look)) if (typeof value === 'string') look[key] = value;
+      }
+      return drawHead(face, look, false, true);
+    },
+    wardrobe: () => WARDROBE,
   };
 }

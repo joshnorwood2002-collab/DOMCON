@@ -15,21 +15,21 @@ IDEA joke_for_birthday "It Is a Joke for My Birthday"
   WHILE: ledger -1
   RESULT: I acknowledge that a joke ends, and that this has not ended. I let the sentence stand, since on the morning in question it was my opinion, and my opinion on that morning is part of the matter.
   AFTER: nightshirt +1, set joke_inked
-  ENTRY: The accused submitted that his arrest had been arranged by colleagues as a joke.
+  ENTRY: The accused submitted that {his} arrest had been arranged by colleagues as a joke.
 
 IDEA done_nothing_wrong "I Have Done Nothing Wrong"
   PROMPT: I have done nothing wrong. I put this first because it is the whole of what I have to say, and the rest is only here because one page looks like too little.
   WHILE: accused -1
-  RESULT: I have done nothing wrong. I have been advised that this is what the guilty say. I say it anyway, as an innocent man must, in the same words.
+  RESULT: I have done nothing wrong. I have been advised that this is what the guilty say. I say it anyway, as an innocent {man|woman|person} must, in the same words.
   AFTER: plea +1, set innocence_inked
-  ENTRY: The accused submitted that he had done nothing wrong. The submission was placed with the others to that effect.
+  ENTRY: The accused submitted that {he} had done nothing wrong. The submission was placed with the others to that effect.
 
 IDEA trial_if_recognised "It Is a Trial Only If I Recognise It"
   PROMPT: These are proceedings only if I recognise them as such. For the present I do, out of something like pity.
   WHILE: standing -1
   RESULT: I recognise the proceedings to the extent of this submission and no further. Where I have attended, I attended as a visitor.
   AFTER: plea +1, set recognises_nothing
-  ENTRY: The accused submitted that he did not recognise the proceedings. The submission was received in the proceedings.
+  ENTRY: The accused submitted that {he} did not recognise the proceedings. The submission was received in the proceedings.
 
 IDEA great_organisation "The Great Organisation"
   PROMPT: Behind the warders, the Inspector and the magistrate there stands a great organisation, with judges of high and highest rank and their train of clerks, ushers and police. Its purpose remains to be stated.
@@ -77,7 +77,7 @@ IDEA dogs_patience "A Dog's Patience"
   WHILE: procurist -2
   RESULT: I have understood how it is done. One waits where one is told to, reads what one is given, and is grateful for the bed. I set it out here as a method. It is one.
   AFTER: breakfast +1, set patience_inked
-  ENTRY: The accused submitted that he had learned to wait.
+  ENTRY: The accused submitted that {he} had learned to wait.
 
 IDEA only_necessary "It Need Not Be True, Only Necessary"
   PROMPT: One need not hold everything to be true. One need only hold it to be necessary.

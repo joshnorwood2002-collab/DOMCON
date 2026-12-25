@@ -1,5 +1,5 @@
 // STAND-IN, being written: a tenement in Charlottenstrasse.
 
 NODE house.begin
-  NARRATOR: He stood a while before a house door in Charlottenstrasse without knowing what had brought him to it, and went home.
+  NARRATOR: {He} stood a while before a house door in Charlottenstrasse without knowing what had brought {him} to it, and went home.
   -> interim.evenings

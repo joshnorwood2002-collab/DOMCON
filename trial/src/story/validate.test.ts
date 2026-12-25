@@ -308,6 +308,16 @@ test('looks: a key or a value the art does not know is a warning', () => {
   assert.deepEqual(lint(usher('anything=goes'), { anchors: ENV.anchors ?? {} }), []);
 });
 
+test('looks: the PROTAGONIST\u2019s LOOK is checked like a character\u2019s, on its own line', () => {
+  const who = (look: string): string => ['PROTAGONIST', '  FORENAME: Josef', `  LOOK: ${look}`].join('\n');
+  only(lint(who('biuld=slight')), 'warning', 3, /The art does not know the LOOK key "biuld" \(on the PROTAGONIST\), so it will be ignored\. Did you mean "build"\?/);
+  only(lint(who('build=slihgt')), 'warning', 3, /The art does not know "slihgt" for the LOOK key "build" \(on the PROTAGONIST\), so it will be ignored\. Did you mean "slight"\? It knows slight, stout\./);
+  assert.deepEqual(lint(who('build=slight head=bare')), []);
+  // Without the art there is nothing to check it against, and a script with no PROTAGONIST has no look to check.
+  assert.deepEqual(lint(who('anything=goes'), { anchors: ENV.anchors ?? {} }), []);
+  assert.deepEqual(lint(''), []);
+});
+
 test('sounds: a name the sound does not know is a warning, in a node or in an item', () => {
   only(lint(inNode('NARRATOR: x', '> sound lmap', 'EXIT')), 'warning', 3, /There is no sound called "lmap", so nothing will be heard\. Did you mean "lamp"\?/);
   only(lint('ITEM whistle "A whistle"\n  USE: sound shriek\n' + inNode('> give whistle', 'EXIT')), 'warning', 2, /There is no sound called "shriek"/);

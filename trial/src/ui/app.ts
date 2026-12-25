@@ -5,7 +5,7 @@
 // contracts; src/main.ts hands in the two functions that turn a game into
 // text and back.
 
-import type { Art, AudioEngine, Engine, GameState, Id, SaveStore, Settings } from '../contracts.ts';
+import type { Art, AudioEngine, Disposition, Engine, GameState, Id, Protagonist, SaveStore, Settings } from '../contracts.ts';
 import { openArchive } from './archive.ts';
 import { buildCover } from './cover.ts';
 import { dialogOpen } from './dialog.ts';
@@ -36,9 +36,21 @@ export interface InterfaceDeps {
   readSave(text: string): { state: GameState; revised: boolean } | null;
 }
 
+/** A protagonist as the form a new game begins with hands them over. */
+export interface Made {
+  readonly who: Protagonist;
+  /** Their starting character in the player's own proportions, or null for the story's ready-made one. */
+  readonly disposition: Disposition | null;
+}
+
 export interface Interface {
   /** Shows the cover. Call once, when the page is ready. */
   start(): void;
+  /**
+   * Begins a new game at once, without the form: as the protagonist given,
+   * or, with none, as the story's own. The game in progress, if any, is lost.
+   */
+  begin(made?: Made): void;
   /** The settings in force. */
   readonly settings: Readonly<Settings>;
 }
@@ -136,10 +148,16 @@ export function createInterface(deps: InterfaceDeps): Interface {
     return screen;
   }
 
-  function begin(): void {
+  function begin(made?: Made): void {
     const build = Object.keys(story.builds)[0];
     if (build === undefined) return;
-    const events = engine.start({ build, seed: deps.seed(), before: endingsReached(loadArchive(store)) });
+    const events = engine.start({
+      build,
+      seed: deps.seed(),
+      before: endingsReached(loadArchive(store)),
+      ...(made ? { who: made.who } : {}),
+      ...(made?.disposition ? { disposition: made.disposition } : {}),
+    });
     save();
     openGame().begin(events);
   }
@@ -180,7 +198,7 @@ export function createInterface(deps: InterfaceDeps): Interface {
         version: deps.version,
         art: deps.art,
         resume: saved ? resumeLine(saved.state) : null,
-        onBegin: begin,
+        onBegin: () => begin(),
         onResume: resume,
         onArchive: () => openArchive(deps.root, story, loadArchive(store)),
         onSettings: showSettings,
@@ -191,5 +209,5 @@ export function createInterface(deps: InterfaceDeps): Interface {
     shownBefore = true;
   }
 
-  return { start: showCover, settings };
+  return { start: showCover, begin, settings };
 }

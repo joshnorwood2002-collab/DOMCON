@@ -1,18 +1,21 @@
 // Checks the art against its contract: the catalogue and the look vocabulary
 // match docs/LOOK.md word for word, every drawn plate has exactly its anchors,
 // and everything drawn is well-formed, filterless, within its size and stroke
-// limits, quick enough, and the same every time.
+// limits, quick enough, and the same every time. The protagonist's portrait
+// is checked at the end: the wardrobe a player chooses from, the faces, and
+// the card that is made of an appearance, whatever the appearance holds.
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { FigureOnStage, Look, SceneMood } from '../contracts.ts';
-import { CATALOGUE, LOOK_DEFAULTS, LOOK_VOCABULARY, anchorNames } from './catalogue.ts';
+import type { Appearance, FigureOnStage, Look, SceneMood } from '../contracts.ts';
+import { CATALOGUE, LOOK_DEFAULTS, LOOK_VOCABULARY, WARDROBE, anchorNames } from './catalogue.ts';
 import { drawFigure } from './figure.ts';
 import { createArt } from './index.ts';
-import { PALETTE, Pen } from './pen.ts';
+import { PALETTE, Pen, makeRng } from './pen.ts';
 import { PLATES } from './plates/index.ts';
 
 const lookMd = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'docs', 'LOOK.md'), 'utf8');
@@ -328,4 +331,186 @@ test('with the owner\'s drawings, those are the portraits and the cover', () => 
   assert.ok(!art.cover().includes('<image'));
   // The drawings do not change the plates or the anchors.
   assert.deepEqual(withDrawings.sceneAnchors(), art.sceneAnchors());
+});
+
+// ---------------------------------------------------------------- the protagonist
+
+const made = (face: string, look: Look = {}, drawing: string | null = null): Appearance => ({ face, drawing, look });
+
+test('the wardrobe: every question and every answer is in the vocabulary and has a name', () => {
+  const wardrobe = art.wardrobe();
+  assert.deepEqual(wardrobe, WARDROBE);
+  const keys = wardrobe.map((choice) => choice.key);
+  assert.equal(new Set(keys).size, keys.length, 'a key is asked twice');
+  for (const key of ['hair', 'face', 'head', 'dress', 'age', 'turn', 'skin', 'ground', 'medium']) assert.ok(keys.includes(key), `the wardrobe does not ask about ${key}`);
+  for (const key of ['prop', 'pose']) assert.ok(!keys.includes(key), `the wardrobe asks about ${key}`);
+  for (const choice of wardrobe) {
+    const known = LOOK_VOCABULARY[choice.key];
+    assert.ok(known, `${choice.key} is not a key of the vocabulary`);
+    assert.ok(choice.name.trim() !== '' && choice.name === choice.name.trim(), `${choice.key} has no name`);
+    assert.ok(choice.values.length >= 2, `${choice.key} offers no choice`);
+    const values = choice.values.map((v) => v.value);
+    const names = choice.values.map((v) => v.name);
+    assert.equal(new Set(values).size, values.length, `${choice.key}: a value is offered twice`);
+    assert.equal(new Set(names).size, names.length, `${choice.key}: two values have the same name`);
+    for (const { value, name } of choice.values) {
+      assert.ok(known.includes(value), `${choice.key}=${value} is not in the vocabulary`);
+      assert.ok(name.trim() !== '' && name === name.trim(), `${choice.key}=${value} has no name`);
+      assert.ok(/^[A-Z]/.test(name) && !name.includes('_'), `${choice.key}=${value} is named "${name}", which is not plain English`);
+    }
+    // Whoever chooses nothing gets what is drawn by default, so the default is always on offer.
+    assert.ok(values.includes(LOOK_DEFAULTS[choice.key] as string), `${choice.key}: the default is not offered`);
+  }
+  const turn = wardrobe.find((choice) => choice.key === 'turn');
+  assert.deepEqual([...(turn?.values.map((v) => v.value) ?? [])].sort(), ['front', 'profile', 'three_quarter']);
+  // The names the creation form was promised.
+  const nameOf = (key: string, value: string): string | undefined => wardrobe.find((c) => c.key === key)?.values.find((v) => v.value === value)?.name;
+  assert.equal(nameOf('hair', 'bun'), 'In a bun');
+  assert.equal(nameOf('turn', 'three_quarter'), 'Three-quarter');
+  assert.equal(nameOf('medium', 'pen'), 'Ballpoint');
+  assert.equal(nameOf('face', 'clean'), 'None');
+});
+
+test('the wardrobe is the table in docs/LOOK.md, exactly', () => {
+  const rows = tableRows('The form asks');
+  assert.equal(rows.length, WARDROBE.length, 'number of questions');
+  rows.forEach((row, i) => {
+    const [name, keyCell, answers] = row as [string, string, string];
+    const choice = WARDROBE[i] as (typeof WARDROBE)[number];
+    assert.equal(name, choice.name);
+    assert.equal(ticked(keyCell)[0], choice.key);
+    assert.equal(answers, choice.values.map((v) => `${v.name} (\`${v.value}\`)`).join(' · '), `${choice.key}: answers`);
+  });
+});
+
+test('every answer in the wardrobe changes the protagonist\'s card', () => {
+  const base = art.self(made('somebody'));
+  for (const choice of WARDROBE) {
+    const seen = new Map<string, string>();
+    for (const { value } of choice.values) {
+      const svg = art.self(made('somebody', { [choice.key]: value }));
+      assertWellFormed(svg, `self ${choice.key}=${value}`);
+      if (value === LOOK_DEFAULTS[choice.key]) assert.equal(svg, base, `${choice.key}=${value} is the default`);
+      else assert.notEqual(svg, base, `${choice.key}=${value} draws nothing of its own`);
+      for (const [other, drawn] of seen) assert.notEqual(svg, drawn, `${choice.key}=${value} is the same drawing as ${choice.key}=${other}`);
+      seen.set(value, svg);
+    }
+  }
+});
+
+test('self: one well-formed card for any appearance at all, within limits', () => {
+  const rnd = makeRng('test/self');
+  const keys = Object.keys(LOOK_VOCABULARY);
+  const strange = ['', ' ', 'purple', 'HAIR', '<svg>', '"quoted"', 'a&b', '__proto__', 'constructor', '0', 'none ', 'ünïcödé', 'x'.repeat(200)];
+  const appearances: Appearance[] = [made(''), made('k'), made('k', { build: 'slight', age: 'young', hair: 'cropped', dress: 'suit' }), made('somebody', {}, 'face_99'), made('somebody', {}, 'huld'), made('somebody', {}, '')];
+  for (let i = 0; i < 400; i++) {
+    const look: Record<string, string> = {};
+    for (const key of keys) {
+      if (rnd.chance(0.45)) continue;
+      // Mostly words of the vocabulary; now and then a word nobody knows.
+      look[key] = rnd.chance(0.06) ? rnd.pick(strange) : rnd.pick(LOOK_VOCABULARY[key] as readonly string[]);
+    }
+    if (rnd.chance(0.1)) look[rnd.pick(['tail', 'wings', '', 'toString', '<key>', 'hair '])] = rnd.pick(strange);
+    const face = rnd.chance(0.1) ? rnd.pick(strange) : 'face ' + i;
+    appearances.push(made(face, look, rnd.chance(0.1) ? rnd.pick(['face_01', 'face_99', 'k_figure', '<img>', '']) : null));
+  }
+  let largest = 0;
+  let most = 0;
+  for (const appearance of appearances) {
+    const what = JSON.stringify(appearance).slice(0, 300);
+    const svg = art.self(appearance);
+    assertWellFormed(svg, what);
+    assert.equal((svg.match(/<svg[\s>]/g) ?? []).length, 1, `${what}: not exactly one <svg>`);
+    assert.equal(viewBox(svg), '0 0 300 400', what);
+    // Without drawings nothing is an image, whatever drawing the appearance names.
+    assert.ok(!svg.includes('<image'), what);
+    assert.equal(art.self(appearance), svg, `${what}: not the same twice`);
+    largest = Math.max(largest, svg.length);
+    most = Math.max(most, penDowns(svg));
+    assert.ok(svg.length < 220 * 1024, `${what}: ${Math.round(svg.length / 1024)} KB`);
+    assert.ok(penDowns(svg) <= 4500, `${what}: ${penDowns(svg)} strokes`);
+  }
+  assert.ok(largest > 0 && most > 0);
+  // A drawing that is not there is as good as none, and a look that is not a look as good as an empty one.
+  assert.equal(art.self(made('somebody', {}, 'face_99')), art.self(made('somebody')));
+  assert.equal(art.self({ face: 'somebody', drawing: null, look: null } as unknown as Appearance), art.self(made('somebody')));
+  assert.equal(art.self({ face: 'somebody' } as unknown as Appearance), art.self(made('somebody')));
+  assert.equal(art.self(made('somebody', { hair: 'purple', tail: 'long' })), art.self(made('somebody')));
+  assert.equal(art.self(made('somebody', { hair: 7 } as unknown as Look)), art.self(made('somebody')));
+});
+
+test('self: the face word is the face, and the protagonist has one', () => {
+  const look: Look = { age: 'young', hair: 'short', dress: 'shirt' };
+  const words = Array.from({ length: 60 }, (_, i) => String(i + 1));
+  const cards = words.map((word) => art.self(made(word, look)));
+  assert.equal(new Set(cards).size, cards.length, 'two face words drew the same card');
+  words.forEach((word, i) => assert.equal(art.self(made(word, { ...look })), cards[i], `face ${word} is not the same twice`));
+  // The same word with the turn changed is a different card, and still that word's own.
+  for (const turn of ['three_quarter', 'profile']) {
+    const turned = words.slice(0, 12).map((word) => art.self(made(word, { ...look, turn })));
+    assert.equal(new Set(turned).size, turned.length, `two face words drew the same card, ${turn}`);
+  }
+  // K. is faceless on his own card; a protagonist who takes the word "k" is not. The eyes, the nose and the mouth are a great many more strokes.
+  const k: Look = { build: 'slight', hair: 'cropped', dress: 'suit' };
+  const faceless = art.portrait('k', k);
+  const withFace = art.self(made('k', k));
+  assert.notEqual(withFace, faceless);
+  assert.ok(penDowns(withFace) > penDowns(faceless) + 100, `the protagonist "k" has ${penDowns(withFace)} strokes against K.'s ${penDowns(faceless)}`);
+});
+
+test('self takes under 25 ms', () => {
+  const looks: Look[] = [{}, { hair: 'curls', dress: 'jumper', ground: 'red' }, { hair: 'plait', head: 'bare', dress: 'tunic', ground: 'violet', skin: 'violet', medium: 'colour' }, { head: 'hood', eyes: 'hollow', ground: 'hatch' }];
+  for (const look of looks) art.self(made('warm', look));
+  const t0 = performance.now();
+  let n = 0;
+  for (let round = 0; round < 5; round++) {
+    for (const look of looks) {
+      art.self(made('timed ' + round, look));
+      n++;
+    }
+  }
+  const each = (performance.now() - t0) / n;
+  assert.ok(each < 25, `${each.toFixed(1)} ms for a card`);
+});
+
+test('faces: the drawings whose ids begin face_, in order, and none without drawings', () => {
+  assert.deepEqual(art.faces(), []);
+  const url = 'data:image/jpeg;base64,';
+  const withDrawings = createArt({ face_10: url + 'TEN', huld: url + 'HULD', face_02: url + 'TWO', k_figure: url + 'K', face_01: url + 'ONE', preface_03: url + 'NO', Face_04: url + 'NO', face_05: '' });
+  assert.deepEqual(withDrawings.faces(), ['face_01', 'face_02', 'face_10']);
+  assert.deepEqual(withDrawings.faces(), withDrawings.faces());
+  assert.deepEqual(createArt({ huld: url + 'HULD' }).faces(), []);
+});
+
+test('self with a drawn face is that drawing, and with anything else is drawn by code', () => {
+  const url = 'data:image/jpeg;base64,';
+  const withDrawings = createArt({ face_01: url + 'ONE', face_02: url + 'TWO', huld: url + 'HULD', k_figure: url + 'K' });
+  const look: Look = { hair: 'bob', dress: 'blouse' };
+  for (const [id, data] of [['face_01', 'ONE'], ['face_02', 'TWO']] as const) {
+    const card = withDrawings.self(made('anna', look, id));
+    assertWellFormed(card, id);
+    assert.equal(viewBox(card), '0 0 300 400');
+    assert.ok(card.includes(`<image href="${url}${data}"`) && card.includes('preserveAspectRatio="xMidYMid slice"'), `${id} is not shown`);
+    // The drawing is the whole card: neither the face word nor the look changes it.
+    assert.equal(withDrawings.self(made('otto', { hair: 'bald' }, id)), card);
+  }
+  // Somebody else's portrait, the cover figure and an id that is no drawing are not faces to be taken.
+  const drawn = art.self(made('anna', look));
+  for (const id of ['huld', 'k_figure', 'face_03', 'constructor', '']) {
+    const card = withDrawings.self(made('anna', look, id));
+    assert.ok(!card.includes('<image'), `${id} was shown as a face`);
+    assert.equal(card, drawn);
+  }
+  assert.equal(withDrawings.self(made('anna', look)), drawn);
+});
+
+test('nobody already in the game is drawn differently', () => {
+  // Fingerprints of drawings as they were before the protagonist could be made. If one of these fails, somebody
+  // in the game has changed on the page: that is only ever done on purpose, and then the fingerprint is changed with it.
+  const print = (svg: string): string => createHash('sha256').update(svg).digest('hex').slice(0, 16);
+  assert.equal(print(art.cover()), 'b38af8e22de8660a', 'the cover');
+  const prints: Readonly<Record<string, string>> = { k: '6d2c756798935b4d', willem: '923ffc3a1f765611', leni: 'a840235daef51331', magistrate: '3561f9a7ecfd6978' };
+  for (const { id, look } of CAST) assert.equal(print(art.portrait(id, look)), prints[id], `the portrait of ${id}`);
+  const people: FigureOnStage[] = CAST.map((c, i) => ({ anchor: ['by_door', 'middle', 'bed', 'desk'][i] as string, character: c.id, look: c.look }));
+  assert.equal(print(art.scene('bedroom', people, { inverted: false, closeness: 0 })), '772e4071bff6462f', 'the cast standing in the bedroom');
 });
