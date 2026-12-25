@@ -82,11 +82,22 @@ Neither takes a voice past its ceiling.
 
 **Breath** is spent in the Court's air, on stairs and in shouting. With little
 left, the thing that matters cannot be done; with none, the accused is carried
-out. **Standing** is the accused's position at the bank and in the house.
-Neither ends the game. The Court does not let anybody leave early.
+out. A little of it comes back as each month turns. **Standing** is the
+accused's position at the bank and in the house. Neither ends the game. The
+Court does not let anybody leave early.
 
-Between chapters there are Evenings to spend: at the desk, at the bank, in
-company, or in the attics uninvited.
+## Evenings
+
+Between chapters a leaf of the calendar comes off and there are two Evenings
+to spend: at the desk, at the bank, in company, in the attics uninvited. Some
+belong to the case and some to the life, and the year remembers which.
+
+One Evening in each month's turn can be spent going **out into the town**.
+The town has nothing to do with the case. It has an inn by a bridge, a variety
+on a meadow, a quay, a house in Charlottenstrasse with its door standing open,
+and a road up a hill. One place an evening; a place gone back to is not the
+same as it was. Readers of Kafka's other books will meet people they know.
+Nobody there has heard of the accused.
 
 ## Keys
 
@@ -113,5 +124,6 @@ settings, the endings reached and the accused it remembers.
 
 ## Endings
 
-There are five, and the Archive on the cover keeps the ones you have reached
-and whose file each was.
+There are six, and the Archive on the cover keeps the ones you have reached
+and whose file each was. Five are decided on the last evening of the year, by
+what the year was spent on. The sixth has to be walked into.

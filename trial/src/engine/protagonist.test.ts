@@ -270,6 +270,16 @@ test('tidy: a forename is trimmed, loses its braces and control characters, and 
   assert.equal(tidyWith({ forename: 'Wilhelmine Luise Auguste' }).forename, 'Wilhelmine Luise');
   assert.equal(tidyWith({ forename: 'Maximiliane Rosa Anna' }).forename, 'Maximiliane Rosa', 'cut at sixteen, and the space left at the end goes too');
   assert.equal(Array.from(tidyWith({ forename: '\u{1F600}'.repeat(40) }).forename).length, 16, 'characters, not halves of them');
+  // A family of four is seven characters joined into one, and is kept whole or not at all: two of them fit, and a third would not.
+  const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+  assert.equal(tidyWith({ forename: family.repeat(5) }).forename, family.repeat(2), 'never cut in the middle of what is read as one');
+  assert.equal(tidyWith({ forename: `Anna Maria Lu${family}` }).forename, 'Anna Maria Lu');
+  // A letter and its accent are one character however they were typed, and are kept or left together.
+  assert.equal(tidyWith({ forename: 'Maximiliane Rose\u0301' }).forename, 'Maximiliane Ros\u00E9');
+  assert.equal(tidyWith({ forename: 'Maximiliane Rosae\u0301' }).forename, 'Maximiliane Rosa');
+  assert.equal(tidyWith({ forename: 'Maximiliane Rosx\u0301\u0302' }).forename, 'Maximiliane Ros', 'an accent that has no letter of its own to become');
+  // One character piled higher than a whole name may be is nobody's name.
+  assert.equal(tidyWith({ forename: `a${'\u0301'.repeat(40)}` }).forename, 'Josef');
   assert.equal(tidyWith({ forename: 'a|b|c' }).forename, 'a|b|c', 'a bar is only a bar');
   // Nothing left: the story's own.
   for (const nothing of ['', '   ', '{}', '\u0000\u0001', '}{', 7, null, undefined, {}, ['Anna'], true]) {

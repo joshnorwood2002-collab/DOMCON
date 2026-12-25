@@ -17,6 +17,11 @@ drawn, and their disposition (points placed on the three groups of voices, and
 one voice singled out). The script is written about Josef K. and printed about
 whoever was made. How to play is in [docs/PLAYING.md](docs/PLAYING.md).
 
+The city of the case is also the city of Kafka's other stories. On a free
+evening the accused can walk out into it: an inn by a bridge where a land
+surveyor is waiting, a variety on a meadow, a quay, a landing in a tenement
+with one door kept shut. There are six endings, and one of them is there.
+
 This folder is self-contained. It shares nothing with the other game in this
 repository.
 
@@ -48,9 +53,11 @@ dead end, and any brace left in a text.
 
 A game played at random nearly always ends the same way, so every other
 ending also has a guided route (`scripts/routes.ts`: the choices that lead to
-it, named by their labels), which the playtest plays first. `npm run playtest`
-is the strict one: it fails if any ending, place or scene is never reached.
-`node scripts/routes.ts` plays the routes alone.
+it, named by their labels), which the playtest plays first. The same file has
+tours: guided games that are after no ending and spend every evening they can
+in one place of the town, so that the later evenings there are played at all.
+`npm run playtest` is the strict one: it fails if any ending, place or scene
+is never reached. `node scripts/routes.ts` plays the routes and tours alone.
 
 `npm run check` runs all of it.
 
@@ -76,6 +83,7 @@ is the strict one: it fails if any ending, place or scene is never reached.
 - [docs/STORY-FORMAT.md](docs/STORY-FORMAT.md): how the script is written.
 - [docs/STYLE.md](docs/STYLE.md): the one hand all the text is written in.
 - [docs/NARRATIVE.md](docs/NARRATIVE.md): the story chapter by chapter.
+- [docs/WORLD.md](docs/WORLD.md): the town of the free evenings, place by place.
 - [docs/SOURCE.md](docs/SOURCE.md): the novel, digested for consistency.
 - [docs/LOOK.md](docs/LOOK.md): how everything is drawn.
 - [docs/PLAYING.md](docs/PLAYING.md): how to play.

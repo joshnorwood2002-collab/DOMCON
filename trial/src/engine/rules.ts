@@ -445,15 +445,39 @@ function ownField(v: Record<string, unknown>, key: string): unknown {
   return Object.prototype.hasOwnProperty.call(v, key) ? v[key] : undefined;
 }
 
-/** A forename as it may be printed: no brace and no control character in it, spaces single, at most FORENAME_MAX characters. Empty when nothing is left. */
+/** What a reader takes for one character (a letter with its accents, an emoji joined of several), where the machine can say. */
+const GRAPHEMES: { segment(text: string): Iterable<{ segment: string }> } | null = (() => {
+  try {
+    return new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  } catch {
+    return null;
+  }
+})();
+
+/** The beginning of a text, at most `max` characters long, and never cut in the middle of what a reader takes for one character. */
+function cutTo(text: string, max: number): string {
+  if (GRAPHEMES === null) return Array.from(text).slice(0, max).join('');
+  let kept = '';
+  let length = 0;
+  for (const { segment } of GRAPHEMES.segment(text)) {
+    const size = Array.from(segment).length;
+    if (length + size > max) break;
+    kept += segment;
+    length += size;
+  }
+  return kept;
+}
+
+/** A forename as it may be printed: letters and their accents composed, no brace and no control character in it, spaces single, at most FORENAME_MAX characters. Empty when nothing is left. */
 function tidyForename(v: unknown): string {
   if (typeof v !== 'string') return '';
   const plain = v
+    .normalize('NFC')
     .replace(/\s+/gu, ' ')
     .replace(/[{}\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu, '')
     .replace(/ +/g, ' ')
     .trim();
-  return Array.from(plain).slice(0, FORENAME_MAX).join('').trim();
+  return cutTo(plain, FORENAME_MAX).trim();
 }
 
 /** The first letter of what is given, as a capital. Empty when there is no letter in it. */

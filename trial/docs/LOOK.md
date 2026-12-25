@@ -228,13 +228,35 @@ an `Appearance`, which is a face word, perhaps the id of a drawing, and a look.
 - **`self(appearance)`** gives the card. If `appearance.drawing` is one of
   `faces()`, the card is that drawing. Otherwise the head is drawn by code from
   `appearance.look`, with a face, and `appearance.face` settles everything the
-  look does not: how wide the jaw is and how long the chin, the weight and arch
-  of the brows, the size of the eyes, the breadth of the nose, the fullness of
-  the lips, the neck, and whether the face is one of the soft ones (lashes, no
-  shadow hatched on the chin) or one of the hard ones. The same word is always
+  look does not: see "What a face word decides" below. The same word is always
   the same face; two words are two faces. The cast is not drawn this way: their
-  heads keep the narrower range they always had, and K.'s own card stays
+  heads keep the settled features they always had, and K.'s own card stays
   faceless.
+- **What a face word decides.** `featuresOf(word)` in `src/art/head.ts` deals
+  some forty measures from the word alone, each within the range
+  `FEATURE_RANGE` gives it:
+  - the head: one of eight shapes (oval, long, round, square, heart,
+    heavy-jawed, gaunt, lantern) and then its breadth at the crown, the cheek,
+    the jaw and the chin, the height of the forehead, the length of the face
+    and of the chin, the hairline;
+  - the eyes: size, spacing, tilt, how heavy the lid, the bags under them, the
+    shadow of the socket;
+  - the brows: weight, arch, tilt, height, length, and whether they meet;
+  - the nose: breadth, length, bend (snub to hooked), how far it stands out;
+  - the mouth: fullness of the lips, width, the turn of the corners;
+  - the ears, the neck, how the head is carried, how much of the face is in
+    shade, hollow cheeks, and whether the face is one of the soft ones
+    (lashes, no shadow under the lip) or one of the hard ones.
+
+  The measures are dealt independently of one another and of the pronouns the
+  player chose: no face is a man's face or a woman's. Variety of shape is a
+  warp of the head's own space, so hair, hats, beards, spectacles and ears
+  follow the skull by construction. Age lines still come from the look's
+  `age`. The office's faces are the words `1` to `192`, sixteen to a sheet,
+  and on any one sheet every measure is dealt from a shuffled pack, so that
+  the sixteen are spread over the whole of each range and no two are alike.
+  Other words (a name, say) are dealt by plain seeded draws. If the number of
+  heads on a sheet ever changes, `SHEET` in `head.ts` changes with it.
 - **The wardrobe.** `wardrobe()` is what a creation form asks, in order, with a
   name for each question and each answer. It is a selection from the table
   above: nothing that is carried and no pose, and not the dress that belongs
@@ -257,7 +279,10 @@ an `Appearance`, which is a face word, perhaps the id of a drawing, and a look.
 | Ground behind | `ground` | None (`none`) · Hatched (`hatch`) · Red (`red`) · Violet (`violet`) · Red flames (`flames`) |
 | Drawn in | `medium` | Ballpoint (`pen`) · Red ballpoint (`red`) · Pencil (`pencil`) · Ballpoint and coloured pencil (`colour`) |
 
-`node scripts/art-preview.ts --self` draws sheets of protagonists to look at.
+`node scripts/art-preview.ts --self` draws sheets of protagonists to look at,
+and `--faces` only the sheets that show the range of faces: a sheet of sixteen
+at the size the form shows them, every measure at its least and its most, and
+the unlikeliest heads under every hair, hat and beard.
 
 ## The pictures
 

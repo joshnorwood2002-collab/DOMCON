@@ -23,6 +23,15 @@ set in one chapter and read in another.
 | `80-cathedral.docket` | chapter 8 | `cathedral.` |
 | `90-the-end.docket` | chapter 9 and every ending | `the_end.` |
 | `95-interims.docket` | the eight Interims, the Evenings, The Friend, A Dream, the Deputy Director, fainting | `interim.` `evening.` `friend.` `dream.` `deputy.` `common.` |
+| `96-town.docket` | the town's streets, the hill, the hoarding, the two people met on the bridge, and the sixth ending | `town.` `theatre.` |
+| `97-fair.docket` | the variety on the meadow | `fair.` |
+| `98-house.docket` | the landing in Charlottenstrasse | `house.` |
+| `99-inn.docket` | the inn by the bridge | `inn.` |
+| `99-quay.docket` | the quay | `quay.` |
+
+The five files of the town are written to [WORLD.md](WORLD.md), which is to
+them what this page is to the chapters. They declare their own characters,
+counters and the ending `taken_on`.
 
 The four `0x` files are already written. **A chapter's writer declares nothing
 global**: no voices, counters, items, ideas, characters, tasks or endings. If a
@@ -68,7 +77,8 @@ cathedral … -> interim.eight -> the_end.begin
 `doorkeeper`. `window` and `doorkeeper` are never rolled. `accused` and
 `doorkeeper` cannot be bought.
 
-**Meters:** `breath` and `standing`, six each.
+**Meters:** `standing` is six. `breath` is four and the score of the Attic:
+six for Josef K., from five to eight for an accused the player has made.
 
 **Accounts of conduct** (counters): `protest` / `deference`, `the_case` /
 `the_life`, `use` / `regard`.
@@ -93,6 +103,8 @@ attics nobody asked for), `legends`.
 | A habit of Rank tried on the Court | the check at −2, and Standing −1 on failure |
 | A door | always one of: Breath −1, Standing −1, a Debt, or somebody's good opinion; say which in the label's last words |
 | The Breakfast passing a check | Breath +1 or Standing +1 |
+| The month's turn (every Interim, as the leaf comes off) | Breath +2 |
+| An Evening in the town | Breath +2 |
 
 **Short of breath.** When `breath <= 2` a decisive choice is withheld and
 *leave the room* is offered in its place (`IF breath > 2` on the one,
@@ -540,6 +552,11 @@ Fräulein Bürstner (perhaps), a policeman.
 5. **Like a Dog** (`END like_a_dog`): otherwise, including a K. who chose an
    outcome and did not keep it up.
 
+The sixth ending, **Taken On** (`END taken_on`), is not in this file and is
+not tested here. It is reached in the town during Interim eight
+(`theatre.journey` in `96-town.docket`), and a game that ends there never
+comes to `the_end.begin`.
+
 **The last night, for 5.** The two gentlemen; "Which theatre are you playing
 at?"; the hold; the square and the refusal to go further; the figure coming
 up the steps who is, perhaps, Fräulein Bürstner (the sentence about her
@@ -580,6 +597,11 @@ to the next chapter.
 | seven | | the same, without the advocate if `dismissed_huld` |
 | eight | | the same |
 
+In every Interim one Evening may also be spent **in the town**
+(`[Go out into the town.]`, once an Interim, flag `interim_at_town`). In
+Interim eight the table under the placard is manned, and the sixth ending can
+be reached from it.
+
 **The Evenings** (each 150 to 250 words, with one small choice or check):
 
 - `evening.desk`: `> faircopy`; `the_case` +1. The text knows how much of the
@@ -605,6 +627,10 @@ to the next chapter.
 - `evening.magistrate`: he reports. `attended` +1; `the_case` +1; a leaf. If
   an Interim passes without it after `chose_protraction`, protraction is
   lost, and nobody tells him.
+- `town.begin` (in `96-town.docket`): the town. `the_life` +1; Breath +2;
+  `town_evenings` +1; then the streets, where one place is chosen for the
+  evening. Every way out of the town ends in `town.late`, which goes back to
+  the menu of Evenings. One leaf for the visit. See [WORLD.md](WORLD.md).
 
 **The Friend** (`friend.`, about 800 words; plates `hall`, `dining_room`,
 `burstner`): Fräulein Montag moving in, an armful at a time; Frau Grubach's

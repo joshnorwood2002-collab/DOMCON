@@ -113,6 +113,35 @@ reaches the player only through somebody who half knows it.
 Never: magic, madness, dream as explanation; a top to the hierarchy; a reason
 for the arrest; an outside the Court cannot reach, or proof that it can.
 
+### The town
+
+The city of the case is also the city of Kafka's other stories, and on a free
+Evening the accused can walk out into it. The whole of it is in
+[WORLD.md](WORLD.md). In short:
+
+- **The inn by the bridge.** A land surveyor has been waiting there for some
+  time to be let up to a castle on the hill. A messenger brings him letters.
+  The telephone hums.
+- **The variety on the meadow.** A rider and her gallery, an ape who has given
+  a report, a man fasting in the straw whom nobody stops to look at, and
+  afterwards a panther. On the hoarding, a placard for a theatre that takes
+  everybody on.
+- **The quay.** A bark with a bier on its deck and a hunter on the bier, who
+  died long ago and is still travelling. A stoker with a grievance. A
+  traveller back from a penal colony.
+- **A landing in Charlottenstrasse.** A family, their three lodgers, a
+  charwoman, and a shut door behind which something is the matter with the
+  son, a commercial traveller.
+- **The streets between them**, the road up the hill, which does not arrive,
+  and a policeman at a corner who is asked the way.
+
+The town rhymes with the case and nobody in it says so. Nobody there has heard
+of the accused; nothing there helps or harms the case; the Court's people do
+not appear. It is where the Life is, for somebody who gives their Evenings to
+it. A place gone back to has moved on: each has three or four evenings in it.
+Every visit puts one line in the file all the same, because the file notes
+where the accused was seen.
+
 ## 4. The inner voices
 
 Twelve, in three groups named for the places K.'s mind is made of. Every voice
@@ -256,8 +285,12 @@ changes and "they" stays free for the warders.
 **2. Description of the person.** How they are drawn. A sheet of heads to
 choose a face from, and then hair, beard, hat, dress, age, the wash and the
 ground, each from the art's own vocabulary, with the portrait redrawn at every
-change. A build that holds the owner's sketchbook also offers those drawn
-heads as faces. The portrait is on the Sheet for the rest of the game.
+change. The office has a hundred and ninety-two heads, sixteen to a sheet, and
+each is a different person: the shape of the head, the eyes, the brows, the
+nose, the mouth, the ears. None of them is a man's face or a woman's; the
+pronouns decide nothing about the drawing. A build that holds the owner's
+sketchbook also offers those drawn heads as faces. The portrait is on the
+Sheet for the rest of the game.
 
 **3. Disposition.** Seven points are placed on the three groups of voices, at
 least one and at most four on each. Every voice that can be taught begins at
@@ -450,13 +483,16 @@ columns show what the weeks brought (the bank's, and the Court's), and K. has
 - **The attics, uninvited.** Something is learned; the file grows. (The Case)
 - **The advocate**, once he has one. He talks. A Debt is paid down. (The Case)
 - **Mother**, from the sixth month. Takes both Evenings. (Regard)
+- **The town.** Once in each Interim: one place, for the evening. (The Life)
 
 Debts come due here: a Debt outstanding claims an Evening before K. chooses.
+As the leaf comes off the calendar, two points of Breath come back.
 
 ## 6. Structure
 
-Nine chapters and eight Interims. One playthrough reads about 20,000 of some
-40,000 words and takes two and a half to three hours.
+Nine chapters and eight Interims, and the town for the Evenings between. One
+playthrough reads some 23,000 of about 67,000 words (49,000 in the case,
+18,000 in the town) and takes about three hours.
 
 | | Chapter | Month | What it is | Words |
 |---|---|---|---|---|
@@ -470,6 +506,7 @@ Nine chapters and eight Interims. One playthrough reads about 20,000 of some
 | 8 | In the Cathedral | 11 | The Italian who does not come; the chaplain; the doorkeeper | 3,600 |
 | 9 | The End | 12 | Two gentlemen in frock coats; the walk; the quarry; or one of four other last evenings | 3,000 |
 | | Interims and their scenes | | The Friend, A Dream, the Deputy Director, Hasterer, Elsa, the attics, Mother | 4,500 |
+| | The town | | The inn, the variety, the quay, the landing, the streets; the table under the placard | 18,000 |
 
 The Court's places are set-pieces, played through. The lodging and the bank
 are places K. returns to and looks around.
@@ -480,8 +517,9 @@ Submission at the first Interim.
 
 ## 7. Endings
 
-Tested in this order on the last evening; the first whose conditions hold is
-the one that happens.
+Six. Five are tested in this order on the last evening; the first whose
+conditions hold is the one that happens. The sixth is not tested at all: it
+is walked into, in the town, in the last Interim of the year.
 
 1. **Not Fetched.** K. has dismissed or never taken the advocate, made no
    arrangement with the painter, kept the reading that the door was meant only
@@ -506,6 +544,15 @@ the one that happens.
    somebody leans out; nobody ever learns who. What differs from one K. to
    another is what he asks at the last, which voice speaks last, and what is
    read out afterwards.
+6. **Taken On.** In the last Interim of the year the table under the placard
+   on the meadow is manned, until midnight and on no other day. A
+   theatre is taking people on: everybody, as whatever they say they were,
+   under whatever name they give, papers or none. Whoever steps up, answers
+   and gets on the train is not at home on the eve of the birthday. It is the
+   one door in the game at which nobody is posted. Nothing is carried forward
+   and nothing is decided: the case is not won, lost or dropped. *The file's
+   last leaf: the accused was taken on, under the name given. The file was
+   forwarded.*
 
 **Actual acquittal** exists only in legend. It is an empty frame among the
 endings. At the painter's there is always the choice *Apply for actual
