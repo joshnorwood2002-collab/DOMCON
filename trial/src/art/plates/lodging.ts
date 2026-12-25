@@ -124,7 +124,7 @@ const parlour: Plate = {
         pen.poly([[cup[0] - e * 0.03, cup[1] - e * 0.05], [cup[0] - e * 0.022, cup[1]], [cup[0] + e * 0.022, cup[1]], [cup[0] + e * 0.03, cup[1] - e * 0.05]], true, { passes: 2 });
       },
     });
-    chair(st, [806, 478], { facing: 'left' });
+    chair(st, [770, 478], { facing: 'left' });
 
     // In the foreground: her armchair, with the basket of stockings beside it; and the fern.
     rug(st, [st.P(-0.75, 0, 4.5), st.P(0.85, 0, 4.5), st.P(1.0, 0, 3.05), st.P(-0.9, 0, 3.05)], 0.16);
@@ -226,7 +226,7 @@ const burstner: Plate = {
     rug(st, [st.P(-0.7, 0, 4.3), st.P(-0.22, 0, 4.3), st.P(-0.2, 0, 3.3), st.P(-0.72, 0, 3.3)], 0.16);
 
     // The night table, pulled into the middle of the room to be a desk: a candle, matches, a book, a pincushion.
-    chair(st, [600, 482], { facing: 'left' });
+    chair(st, [562, 482], { facing: 'left' });
     table(st, [540, 522], {
       w: 0.46,
       d: 0.36,

@@ -343,3 +343,64 @@ export function clippedText(page: Page): Promise<string[]> {
     return cut;
   });
 }
+
+// ---------------------------------------------------------------- playing as a player does
+
+/**
+ * Plays with real clicks (the pointer, not the page's own script), at random
+ * under a fixed seed, until `until` (an expression over g, the test hook)
+ * holds, the game ends, or `most` clicks have been made. Returns the clicks
+ * made. Slower than botPlay, and nearer to a person.
+ */
+export async function clickPlay(page: Page, seed: number, most: number, until: string): Promise<number> {
+  let random = seed >>> 0;
+  const next = (n: number): number => {
+    random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+    return n <= 1 ? 0 : Math.floor((random / 4294967296) * n);
+  };
+  for (let clicks = 0; clicks < most; clicks++) {
+    if (await game<boolean>(page, `g.state().ending !== null || (${until})`)) return clicks;
+    const more = page.locator('.sheet .continue:visible', { hasText: 'Continue' });
+    if ((await more.count()) > 0) {
+      await more.first().click();
+      continue;
+    }
+    const open = page.locator('.sheet .choices .choice:not(.locked)');
+    const n = await open.count();
+    if (n === 0) return clicks;
+    const marks = page.locator('.picture:not(.folded) .mark');
+    const marked = await marks.count();
+    if (marked > 0 && next(3) === 0) {
+      await marks.nth(next(marked)).click();
+      continue;
+    }
+    const checks = page.locator('.sheet .choices .choice:not(.locked):not(.before):has(.check-line)');
+    const fresh = page.locator('.sheet .choices .choice:not(.locked):not(.before)');
+    const checkCount = await checks.count();
+    const freshCount = await fresh.count();
+    if (checkCount > 0 && next(3) !== 0) await checks.nth(next(checkCount)).click();
+    else if (freshCount > 0 && next(8) !== 0) await fresh.nth(next(freshCount)).click();
+    else await open.nth(next(n)).click();
+  }
+  return most;
+}
+
+/** The first chapter's id, from the page's own script. */
+export function firstChapter(page: Page): Promise<string> {
+  return game<string>(page, 'Object.keys(g.story.chapters)[0]');
+}
+
+/** How readable one colour is on another: the contrast ratio of WCAG, 1 to 21. Colours as "rgb(r, g, b)". */
+export function contrast(a: string, b: string): number {
+  const light = (colour: string): number => {
+    const parts = (colour.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const [r, g, bl] = parts.map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (bl ?? 0);
+  };
+  const la = light(a);
+  const lb = light(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}

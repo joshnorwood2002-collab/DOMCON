@@ -271,6 +271,7 @@ ol, ul { list-style: none; }
   font-style: italic;
 }
 .voice-head { display: flex; align-items: center; gap: 6px; font-style: normal; }
+.voice-head .who { flex: 1; min-width: 0; }
 .emblem { flex: none; display: inline-block; width: 15px; height: 15px; color: var(--deep-violet); }
 .emblem svg { display: block; width: 100%; height: 100%; }
 
@@ -681,7 +682,7 @@ ol, ul { list-style: none; }
 /* ---------------------------------------------------------------- the archive */
 
 .frames { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rule) 14px; margin-bottom: var(--rule); }
-.frame { min-width: 0; }
+.frame { min-width: 0; display: flex; flex-direction: column; }
 /* A frame: a heavy pen line, a strip of bare paper, a fine line, and the mat. */
 .frame-mat {
   box-sizing: border-box;
@@ -692,6 +693,7 @@ ol, ul { list-style: none; }
   outline: 3px solid var(--ink);
   outline-offset: 4px;
   margin: 7px;
+  flex: 1;
   border-radius: 1px 2px 1px 3px;
   box-shadow: 9px 10px 0 -5px rgba(22, 19, 15, 0.2);
 }
@@ -710,9 +712,9 @@ ol, ul { list-style: none; }
 .file-count { display: flex; align-items: center; gap: 10px; }
 .spine-large { height: 17px; }
 .stages-title { margin-top: var(--rule); border-bottom: 1px solid var(--ink); line-height: calc(var(--rule) - 1px); }
-.stage { position: relative; min-height: var(--rule); padding-left: 26px; }
-.stage.passed { color: var(--graphite); }
-.stage.present { font-weight: bold; }
+.stage-row { position: relative; min-height: var(--rule); padding-left: 26px; }
+.stage-row.passed { color: var(--graphite); }
+.stage-row.present { font-weight: bold; }
 .group-about { margin: calc(var(--rule) * -1) 0 var(--rule); color: var(--graphite); font-size: 0.9em; font-style: italic; }
 .voice-actions { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; }
 .voice-closed { color: var(--graphite); font-size: 0.86em; font-style: italic; }
@@ -725,7 +727,7 @@ ol, ul { list-style: none; }
 .account { display: grid; grid-template-columns: 1fr 1fr; }
 .account-side { min-width: 0; min-height: calc(var(--rule) * 2); padding: 0 10px; }
 .account-left { border-right: 1.5px solid var(--ink); text-align: right; }
-.account-name { line-height: var(--rule); }
+.account-name { line-height: var(--rule); white-space: normal; overflow: visible; }
 .account-stamps { display: flex; flex-wrap: wrap; gap: 2px 3px; }
 .account-left .account-stamps { justify-content: flex-end; }
 .small-stamp { display: block; width: 21px; height: 21px; margin: 2px 0; }
@@ -793,12 +795,11 @@ ol, ul { list-style: none; }
 .cal-leaf.present .cal-number { font-weight: bold; }
 /* A month gone: the leaf is torn off, and only the stub under the binding is left. */
 .cal-leaf.gone { background: transparent; border-color: transparent; box-shadow: none; }
-.cal-leaf.gone .cal-top { height: 6px; }
+.cal-leaf.gone .cal-top { position: relative; height: 6px; }
 .cal-leaf.gone .cal-top::after {
   content: "";
-  display: block;
+  position: absolute; left: 0; right: 0; top: 100%;
   height: 6px;
-  margin-top: 6px;
   background:
     linear-gradient(135deg, var(--ink) 25%, transparent 25%) 0 0 / 8px 6px,
     linear-gradient(225deg, var(--ink) 25%, transparent 25%) 0 0 / 8px 6px;
@@ -829,7 +830,7 @@ ol, ul { list-style: none; }
 
 @media (min-width: 900px) {
   .screen.game {
-    --margin: clamp(168px, 19vw, 250px);
+    --margin: clamp(184px, 21vw, 260px);
     max-width: 1240px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) clamp(272px, 30vw, 380px);
@@ -929,7 +930,7 @@ ol, ul { list-style: none; }
   }
   .page > * { grid-column: 2; }
   /* The voices' notes stand in the margin, beside the line they follow. */
-  .page > .notes { grid-column: 1; padding: 0 20px 0 18px; }
+  .page > .notes { grid-column: 1; padding: 0 16px 0 14px; }
   .notes .e-voice { margin-left: 0; font-size: 0.94em; }
   .notes .e-voice:last-child { margin-bottom: var(--rule); }
   .foot { margin-left: var(--margin); max-width: 33em; }
@@ -939,7 +940,7 @@ ol, ul { list-style: none; }
   .panel { max-width: 46em; margin: 0 auto; }
   .voice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
   .slips-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
-  .accounts { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 18px; }
+  .panel .accounts { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 18px; }
 }
 
 /* ---------------------------------------------------------------- less motion */

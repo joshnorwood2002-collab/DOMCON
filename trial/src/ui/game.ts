@@ -8,7 +8,7 @@
 // rather than the engine, so that a change appears when its line does.
 
 import type { Art, Engine, FigureOnStage, GameEvent, Id, PlaceView, Settings } from '../contracts.ts';
-import { button, clear, el } from './dom.ts';
+import { button, clear, el, fitText } from './dom.ts';
 import { optionList, placeEntries, placeList } from './choices.ts';
 import type { Numbered, PlaceEntry } from './choices.ts';
 import type { EntryContext } from './entries.ts';
@@ -117,8 +117,15 @@ export function createGameScreen(deps: GameDeps): GameScreen {
 
   sheet.root.addEventListener('scroll', () => picture.sheetScrolled(sheet.root.scrollTop), { passive: true });
   // Names in the bar are sized to fit, so they are fitted again when the page changes width.
+  let refitting = 0;
   window.addEventListener('resize', () => {
-    if (root.isConnected) topbar.update(shown);
+    if (!root.isConnected) return;
+    topbar.update(shown);
+    window.clearTimeout(refitting);
+    refitting = window.setTimeout(() => {
+      sheet.refit();
+      for (const name of strap.root.querySelectorAll<HTMLElement>('.fit')) fitText(name);
+    }, 120);
   });
   sheet.root.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -491,6 +498,7 @@ export function createGameScreen(deps: GameDeps): GameScreen {
     settingsChanged() {
       sheet.setPace(deps.settings.pace);
       topbar.update(shown);
+      sheet.refit();
     },
   };
 }

@@ -1,0 +1,27 @@
+// STAND-IN, being written: the town K. walks out into of an evening, where the
+// rest of Kafka's world goes on (the Castle on the hill, the inn by the
+// bridge, the fair on the meadow, the quay, a tenement in Charlottenstrasse).
+// The joints that must survive: town.begin is entered from the menu of
+// Evenings in 95-interims.docket; the streets lead to fair.begin
+// (97-fair.docket) and house.begin (98-house.docket); every evening spent in
+// the town ends by going back to interim.evenings.
+
+LOCATION town.streets "The town, towards evening"
+  ART streets
+  ABOUT: From the head of the bridge: roofs going down to the river, and over them the hill.
+  SPOT fair "The lights on the meadow" -> fair.begin
+  SPOT house_door "A house door in Charlottenstrasse" -> house.begin
+  SPOT middle "The way home" -> town.home
+
+NODE town.begin
+  > set interim_at_town
+  > add evenings -1
+  > add the_life 1
+  > heal breath 2
+  > move town.streets
+  NARRATOR: K. went out into the town and walked until the air in him had been changed.
+  EXIT
+
+NODE town.home
+  NARRATOR: He went home by the long way.
+  -> interim.evenings

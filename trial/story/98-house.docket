@@ -1,0 +1,5 @@
+// STAND-IN, being written: a tenement in Charlottenstrasse.
+
+NODE house.begin
+  NARRATOR: (stand-in) He stood a while before a house door in Charlottenstrasse, and went home.
+  -> interim.evenings

@@ -1,241 +1,701 @@
-// STAND-IN for the Interims and the scenes that belong to them. The real file replaces this whole file.
+// The Interims: the eight stretches of weeks between the chapters, the
+// Evenings K. spends in them, The Friend, A Dream, the Deputy Director, and
+// fainting. See docs/NARRATIVE.md, section 6.
+//
+// How an Interim runs: interim.<n> (the calendar, the two columns, anything
+// that belongs to these weeks alone) -> interim.scenes (A Dream, The Friend)
+// -> interim.debt (a Debt claims an Evening) -> interim.evenings (the menu,
+// which every evening comes back to) -> interim.onward (the next chapter).
+//
+// Flags that begin "interim_" are this file's own. The ones that carry are in
+// docs/NARRATIVE.md, section 4; this file sets friend_done,
+// opened_burstner_door, visited_mother, lost_client_list, lost_signature and
+// lost_private_office.
+
+CHARACTER interim_caller "A voice on the telephone"
+  ROLE: It gave no name
+
+// ---------------------------------------------------------------- the places
 
 LOCATION interim.calendar "The weeks between"
   ART calendar
-  ABOUT: A leaf of the calendar.
-  SPOT leaf "The calendar" -> interim.standin_look
+  ABOUT: A tear-off calendar on the wall of his office, and under it the desk diary, ruled in two columns: the bank's, and the other.
+  SPOT leaf "The evenings that are left" -> interim.evenings
 
-NODE interim.standin_look
-  NARRATOR: (Nothing yet.)
-  EXIT
+LOCATION evening.lamp "His desk, at night"
+  ART desk
+  ABOUT: The lamp, a quire of the bank's paper, and the Submission.
+  SPOT pages "The Submission" -> interim.evenings
+
+LOCATION evening.office "His office, after hours"
+  ART office
+  ABOUT: The servants have gone. One lamp, two telephones, and light under the Deputy Director's door.
+  SPOT middle "The Deputy Director" AS deputy -> interim.evenings IF interim_deputy_in
+  SPOT desk "His desk" -> interim.evenings
+
+LOCATION evening.tavern "The regulars' table"
+  ART tavern
+  ABOUT: A long table under a row of hats. Judges, prosecutors, lawyers, and one layman.
+  SPOT head_of_table "Hasterer" AS hasterer -> interim.evenings
+
+LOCATION evening.attic "The offices, on a weekday"
+  ART offices
+  ABOUT: The corridor under the roof. Nobody sent for him.
+  SPOT near "A man on the bench" AS accused_man -> interim.evenings
+  SPOT far "The Information Officer" AS information -> interim.evenings
+
+LOCATION evening.sickroom "The advocate's bedroom"
+  ART sickroom
+  ABOUT: One candle. The advocate has sent for him, and receives him in bed.
+  SPOT in_bed "The advocate" AS huld -> interim.evenings
+  SPOT at_bedside "Leni" AS leni -> interim.evenings
+
+LOCATION evening.small_town "His mother's room"
+  ART mother
+  ABOUT: A room in a small town, a morning's journey off. A window, a chair.
+  SPOT in_chair "His mother" AS mother -> interim.evenings
+
+LOCATION evening.courtroom "The hall, as the month turns"
+  ART assembly_empty
+  ABOUT: The same room, empty. A small table on the platform, and a notebook.
+  SPOT middle "The Examining Magistrate" AS magistrate -> interim.evenings
+
+LOCATION friend.hall "The hall, on a Sunday"
+  ART hall
+  ABOUT: Five doors and a coat stand. Every few minutes Fräulein Montag crosses with an armful.
+  ENTER -> friend.montag IF interim_friend_looked and !friend_done
+  SPOT middle "Fräulein Montag, with an armful" AS montag -> friend.montag IF !friend_done
+  SPOT door_parlour "Frau Grubach, behind her door" -> friend.grubach ONCE
+  SPOT door_dining "The two in the dining-room doorway" -> friend.watchers IF friend_done
+  SPOT door_burstner "Fräulein Bürstner's door" -> friend.door
+  SPOT door_k "His own door" -> friend.own_door
+
+LOCATION friend.dining_room "The dining room"
+  ART dining_room
+  ABOUT: Long and narrow, with one window. The table is laid for the boarders' Sunday dinner.
+  SPOT far_end "Fräulein Montag" AS montag -> friend.watchers
+  SPOT near_end "Captain Lanz" AS lanz -> friend.watchers IF friend_done
+  WAY door "The hall" -> friend.hall
+
+LOCATION friend.burstner_room "Fräulein Bürstner's room"
+  ART burstner
+  ABOUT: Nobody. Two beds now.
+  WAY door "The hall" -> friend.hall
+
+LOCATION dream.churchyard "A churchyard"
+  ART dream
+  ABOUT: A fine day. A fresh mound.
+  SPOT artist "An artist" AS artist -> interim.evenings
+
+// ---------------------------------------------------------------- the eight Interims
 
 NODE interim.one
   > move interim.calendar
-  NARRATOR: (Interim one is still to be written.)
-  IF telephoned_hasterer
-    NARRATOR: (stand-in: telephoned_hasterer is set)
-  IF defended_burstner
-    NARRATOR: (stand-in: defended_burstner is set)
-  IF asked_burstner_work
-    NARRATOR: (stand-in: asked_burstner_work is set)
-  IF reenacted_arrest
-    NARRATOR: (stand-in: reenacted_arrest is set)
-  IF kissed_burstner
-    NARRATOR: (stand-in: kissed_burstner is set)
-  IF clause_clerks
-    NARRATOR: (stand-in: clause_clerks is set)
-  IF fainted_in_offices
-    NARRATOR: (stand-in: fainted_in_offices is set)
-  IF chose_apparent
-    NARRATOR: (stand-in: chose_apparent is set)
-  IF chose_protraction
-    NARRATOR: (stand-in: chose_protraction is set)
-  IF dismissed_huld
-    NARRATOR: (stand-in: dismissed_huld is set)
-  IF kept_huld
-    NARRATOR: (stand-in: kept_huld is set)
+  NARRATOR: The leaf with his birthday on it came off the calendar, and nine more after it.
+  NARRATOR: *The bank.* The three clerks gave no sign for ten days, which he counted as a sign. The work went as it always had.
+  NARRATOR: *The Court.* Nothing in writing. On the tenth day he was called to the telephone.
+  > sound telephone
+  INTERIM_CALLER: A short inquiry into your matter will be held on Sunday, so as not to disturb your work. Others will follow. The house is in Juliusstrasse. Take down the number.
+  NARRATOR: K. took down the number. When he looked up the line was dead, and nobody had told him an hour.
+  APPOINTMENT [2]: A day, a street, a number. No hour. An appointment without an hour cannot be kept and cannot be missed. Assume nine.
+  FILE: The accused was summoned by telephone. He did not ask at what hour.
+  > task attend_inquiry
+  NARRATOR: The Deputy Director, who wanted the telephone, had been standing behind him.
+  DEPUTY: While I have you, Herr K. Sunday morning, a party on my sailing boat. Hasterer comes, whom you know. I should be glad of you.
+  NARRATOR: They had never got on. From the Deputy Director this was a hand held out.
+  INTERCESSOR [3]: A public prosecutor, on a boat, for a whole morning, with nowhere to go. You could not have arranged it better.
   CHOICE
-    * [stand-in: an evening at the desk] ONCE
-      > faircopy
-      > add the_case 1
-      LOOP
-    * [stand-in: an evening for himself] ONCE
-      > add the_life 1
-      > heal breath 6
-      LOOP
-    * [stand-in: the rounds] ONCE IF chose_apparent
-      > add rounds 1
-      > add the_case 1
-      LOOP
-    * [stand-in: the magistrate] ONCE IF chose_protraction
-      > add attended 1
-      > add the_case 1
-      LOOP
-    * [stand-in: go on]
-      -> examination.begin
+    * [Accept warmly. On Saturday, send word that he is unwell.]
+      NARRATOR: On Saturday evening the bank's servant carried round a note: Herr K. regretted, a chill. It was read, he heard later, on the landing stage, aloud.
+      > add use 1
+    * CHECK procurist 3 "You are very kind. On Sunday I am already engaged."
+      PASS
+        NARRATOR: He said it as a man says it whose Sundays are in demand. The Deputy Director bowed, a little lower than usual, to the engagement.
+      FAIL
+        NARRATOR: It came out as: already obliged. The Deputy Director looked at the telephone, on which K. still had his hand.
+        DEPUTY: Obliged, on a Sunday. I shall not ask.
+        > hurt standing 1
+  -> interim.scenes
 
 NODE interim.two
   > move interim.calendar
-  NARRATOR: (Interim two is still to be written.)
-  CHOICE
-    * [stand-in: an evening at the desk] ONCE
-      > faircopy
-      > add the_case 1
-      LOOP
-    * [stand-in: an evening for himself] ONCE
-      > add the_life 1
-      > heal breath 6
-      LOOP
-    * [stand-in: the rounds] ONCE IF chose_apparent
-      > add rounds 1
-      > add the_case 1
-      LOOP
-    * [stand-in: the magistrate] ONCE IF chose_protraction
-      > add attended 1
-      > add the_case 1
-      LOOP
-    * [stand-in: go on]
-      -> offices.begin
+  > done attend_inquiry
+  NARRATOR: Six leaves came off the calendar, one for each day on which nothing came.
+  NARRATOR: *The bank.* A week like other weeks. He dictated, received, signed, and was twice seen looking at the telephone.
+  NARRATOR: *The Court.* No summons.
+  IF renounced_hearings
+    NARRATOR: He had told them to keep their interrogations. He could not believe that he had been taken at his word.
+  ELSE
+    NARRATOR: He had asked when he was next required, and the answer had fitted no line of a diary.
+  APPOINTMENT [3]: No summons is not no appointment. The same house, the same day. You are expected. They have saved themselves a telephone call.
+  FILE: No summons was issued. The accused considered himself summoned.
+  -> interim.scenes
 
 NODE interim.three
   > move interim.calendar
-  NARRATOR: (Interim three is still to be written.)
-  CHOICE
-    * [stand-in: friend_done] ONCE
-      > set friend_done
-      LOOP
-    * [stand-in: opened_burstner_door] ONCE
-      > set opened_burstner_door
-      LOOP
-    * [stand-in: visited_mother] ONCE
-      > set visited_mother
-      LOOP
-    * [stand-in: lost_client_list] ONCE
-      > set lost_client_list
-      LOOP
-    * [stand-in: lost_signature] ONCE
-      > set lost_signature
-      LOOP
-    * [stand-in: lost_private_office] ONCE
-      > set lost_private_office
-      LOOP
-    * [stand-in: an evening at the desk] ONCE
-      > faircopy
-      > add the_case 1
-      LOOP
-    * [stand-in: an evening for himself] ONCE
-      > add the_life 1
-      > heal breath 6
-      LOOP
-    * [stand-in: the rounds] ONCE IF chose_apparent
-      > add rounds 1
-      > add the_case 1
-      LOOP
-    * [stand-in: the magistrate] ONCE IF chose_protraction
-      > add attended 1
-      > add the_case 1
-      LOOP
-    * [stand-in: go on]
-      -> whipper.begin
+  NARRATOR: The rest of the month came off the calendar, and the first leaves of the next.
+  NARRATOR: *The bank.* The quarter's accounts were closed a day early. The Director said so at K.'s door, with his hat already on.
+  NARRATOR: *The Court.* Nothing.
+  IF fainted_in_offices
+    NARRATOR: He told nobody that he had been carried out. There was nobody whom it would have been useful to tell.
+  -> interim.scenes
 
 NODE interim.four
   > move interim.calendar
-  NARRATOR: (Interim four is still to be written.)
-  CHOICE
-    * [stand-in: an evening at the desk] ONCE
-      > faircopy
-      > add the_case 1
-      LOOP
-    * [stand-in: an evening for himself] ONCE
-      > add the_life 1
-      > heal breath 6
-      LOOP
-    * [stand-in: the rounds] ONCE IF chose_apparent
-      > add rounds 1
-      > add the_case 1
-      LOOP
-    * [stand-in: the magistrate] ONCE IF chose_protraction
-      > add attended 1
-      > add the_case 1
-      LOOP
-    * [stand-in: go on]
-      -> uncle.begin
+  NARRATOR: Two months came off the calendar.
+  NARRATOR: *The bank.* He gave the order for the lumber-room to be cleared, and gave it again. The servants promised it each time for the next day.
+  NARRATOR: *The Court.* No summons, no visit, no telephone. He caught himself listening for it, as for a tap.
+  LEDGER [3]: Two months without an entry. A bank that stops writing to a debtor has not forgotten him. It has passed him to another department. Carry it forward.
+  -> interim.scenes
 
 NODE interim.five
   > move interim.calendar
-  NARRATOR: (Interim five is still to be written.)
-  CHOICE
-    * [stand-in: an evening at the desk] ONCE
-      > faircopy
-      > add the_case 1
-      LOOP
-    * [stand-in: an evening for himself] ONCE
-      > add the_life 1
-      > heal breath 6
-      LOOP
-    * [stand-in: the rounds] ONCE IF chose_apparent
-      > add rounds 1
-      > add the_case 1
-      LOOP
-    * [stand-in: the magistrate] ONCE IF chose_protraction
-      > add attended 1
-      > add the_case 1
-      LOOP
-    * [stand-in: go on]
-      -> painter.begin
+  NARRATOR: The summer came off the calendar, and the autumn after it. The leaves went into the basket under the desk, which the servant emptied on Fridays.
+  NARRATOR: *The bank.* The Deputy Director took over two matters of K.'s, to relieve him, and mentioned the relief at a meeting.
+  NARRATOR: *The Court.* The advocate began to send for him: a card, then Leni on the telephone, then the card again. The first submission, he learned each time, was nearly finished.
+  NARRATOR: He had stopped going to the regulars' table. His uncle had said that everybody knew, and K. did not care to learn which of the gentlemen there had known first.
+  -> interim.scenes
 
 NODE interim.six
   > move interim.calendar
-  NARRATOR: (Interim six is still to be written.)
-  CHOICE
-    * [stand-in: an evening at the desk] ONCE
-      > faircopy
-      > add the_case 1
-      LOOP
-    * [stand-in: an evening for himself] ONCE
-      > add the_life 1
-      > heal breath 6
-      LOOP
-    * [stand-in: the rounds] ONCE IF chose_apparent
-      > add rounds 1
-      > add the_case 1
-      LOOP
-    * [stand-in: the magistrate] ONCE IF chose_protraction
-      > add attended 1
-      > add the_case 1
-      LOOP
-    * [stand-in: go on]
-      -> block.begin
+  NARRATOR: The winter came off the calendar, a leaf at a time.
+  NARRATOR: *The bank.* The Deputy Director came in each morning to ask after a file, and stayed to read the ones that lay open.
+  IF chose_apparent
+    NARRATOR: *The Court.* The painter sent word by one of the girls, who waited at the bank for a coin: the judges were to be called on singly, in the evenings, and the gentleman must come too.
+  ELIF chose_protraction
+    NARRATOR: *The Court.* A slip came, unstamped: the Examining Magistrate would receive his report as the month turned. It named no hour.
+  ELIF refused_both
+    NARRATOR: *The Court.* Nothing. The painter did not write, and the girls did not come.
+  ELSE
+    NARRATOR: *The Court.* The painter wrote to ask what he had decided. The envelope came to the bank, with a judge sketched on the back in red.
+  NARRATOR: He no longer went to Elsa; nothing had ended it. And the cousin who saw to his mother's affairs wrote: her eyes were worse, and she asked whether Josef was coming for his birthday, as promised three birthdays ago.
+  APPOINTMENT [3]: A day there and a day back: both evenings, and the Deputy Director alone with your desk. That is the fare.
+  -> interim.scenes
 
 NODE interim.seven
   > move interim.calendar
-  NARRATOR: (Interim seven is still to be written.)
-  CHOICE
-    * [stand-in: an evening at the desk] ONCE
-      > faircopy
-      > add the_case 1
-      LOOP
-    * [stand-in: an evening for himself] ONCE
-      > add the_life 1
-      > heal breath 6
-      LOOP
-    * [stand-in: the rounds] ONCE IF chose_apparent
-      > add rounds 1
-      > add the_case 1
-      LOOP
-    * [stand-in: the magistrate] ONCE IF chose_protraction
-      > add attended 1
-      > add the_case 1
-      LOOP
-    * [stand-in: go on]
-      -> cathedral.begin
+  NARRATOR: Another month of leaves.
+  NARRATOR: *The bank.* An Italian client was announced for next month, a man of consequence. K. was remembered to have some Italian.
+  IF dismissed_huld
+    NARRATOR: *The Court.* The advocate's house had nothing more to say to him, and Leni did not telephone. He had expected to feel the difference more.
+  ELIF kept_huld
+    NARRATOR: *The Court.* The advocate sent word that the first submission was as good as finished.
+  ELSE
+    NARRATOR: *The Court.* Nothing.
+  ACCUSED [3]: A month in which nothing comes is a month in which something was decided. A corn merchant has this from his sixth lawyer. It is therefore established.
+  -> interim.scenes
 
 NODE interim.eight
   > move interim.calendar
-  NARRATOR: (Interim eight is still to be written.)
+  NARRATOR: The calendar was thin now. One could count what was left of it without lifting a leaf.
+  IF lost_private_office
+    NARRATOR: *The bank.* His work was sent along the corridor to him already sorted, with the difficult part taken out.
+  ELSE
+    NARRATOR: *The bank.* The Deputy Director had the Italian's business now, and thanked K. for the cathedral.
+  NARRATOR: *The Court.* Nothing. No summons, no slip, nobody on the stairs.
+  LEDGER [3]: Twenty-six leaves left on the wall. You have counted them twice. It is the one file in this matter that you are permitted to count.
+  NIGHTSHIRT [4]: In a few weeks it will be a year. It began in a nightshirt. Have the black coat brushed.
+  -> interim.scenes
+
+// ---------------------------------------------------------------- what every Interim does
+
+NODE interim.scenes
+  IF (fainted_in_offices or interim_fainted) and !seen(dream.begin)
+    -> dream.begin
+  IF seen(interim.three) and !seen(friend.begin)
+    -> friend.begin
+  -> interim.debt
+
+NODE interim.debt
+  > move interim.calendar
+  > unset interim_at_desk
+  > unset interim_at_bank
+  > unset interim_at_elsa
+  > unset interim_at_table
+  > unset interim_at_attics
+  > unset interim_at_advocate
+  > unset interim_reported
+  > unset interim_at_town
+  > add evenings -9
+  > add evenings 2
+  IF debts > 0
+    IF seen(interim.five)
+      NARRATOR: One evening went to a favour owed: Leni had a letter to be carried across the town by somebody who would not be asked his business.
+    ELIF promised_usher
+      NARRATOR: One evening went to a favour owed: the usher wanted his complaint about the student copied in a good hand, by a man with a position.
+    ELSE
+      NARRATOR: One evening went to a favour owed: the Captain wanted a letter to his colonel looked over by a man of business, and Frau Grubach asked for him.
+    > add debts -1
+    > add evenings -1
+  -> interim.evenings
+
+NODE interim.evenings
+  > move interim.calendar
+  IF evenings <= 0
+    -> interim.onward
+  IF evenings >= 2
+    NARRATOR: Two evenings were his own.
+  ELSE
+    NARRATOR: One evening was left to him.
   CHOICE
-    * [stand-in: an evening at the desk] ONCE
-      > faircopy
-      > add the_case 1
-      LOOP
-    * [stand-in: an evening for himself] ONCE
-      > add the_life 1
-      > heal breath 6
-      LOOP
-    * [stand-in: the rounds] ONCE IF chose_apparent
-      > add rounds 1
-      > add the_case 1
-      LOOP
-    * [stand-in: the magistrate] ONCE IF chose_protraction
-      > add attended 1
-      > add the_case 1
-      LOOP
-    * [stand-in: go on]
-      -> the_end.begin
+    * [Sit down at his desk, to the Submission.] IF !interim_at_desk
+      -> evening.desk
+    * [Stay late at the bank.] IF !interim_at_bank
+      -> evening.bank
+    * [Go to Elsa.] IF !seen(interim.six) and !interim_at_elsa
+      -> evening.elsa
+    * [Go to the regulars' table.] IF !seen(interim.five) and !interim_at_table
+      -> evening.table
+    * [Go to the advocate, who has sent for him.] IF seen(interim.five) and !dismissed_huld and !interim_at_advocate
+      -> evening.advocate
+    * [Go the round of the judges with the painter.] IF chose_apparent
+      -> evening.rounds
+    * [Report to the Examining Magistrate.] IF chose_protraction and !interim_reported
+      -> evening.magistrate
+    * [Take the train to his mother. It needs both evenings.] IF seen(interim.six) and evenings >= 2 and !visited_mother
+      -> evening.mother
+    * [Go out into the town.] IF !interim_at_town
+      -> town.begin
+    * [Go up to the Court's offices, unsummoned, at the cost of breath.] DOOR IF seen(interim.three) and !interim_at_attics and !chose_apparent and (!chose_protraction or interim_reported)
+      -> evening.attics
+  -> interim.onward
+
+NODE interim.onward
+  IF seen(interim.eight)
+    -> the_end.begin
+  ELIF seen(interim.seven)
+    -> cathedral.begin
+  ELIF seen(interim.six)
+    -> block.begin
+  ELIF seen(interim.five)
+    -> painter.begin
+  ELIF seen(interim.four)
+    -> uncle.begin
+  ELIF seen(interim.three)
+    -> whipper.begin
+  ELIF seen(interim.two)
+    -> offices.begin
+  -> examination.begin
+
+// ---------------------------------------------------------------- the Evenings
+
+NODE evening.desk
+  > move evening.lamp
+  > set interim_at_desk
+  > add evenings -1
+  > add the_case 1
+  IF interim_desk_begun
+    NARRATOR: He locked his door and sat down again to the Submission.
+  ELSE
+    > set interim_desk_begun
+    NARRATOR: He cleared his desk of everything but the lamp, squared a quire of the bank's paper, and wrote at the top *Submission*, and under it his name and position, as on a letter of credit.
+  IF mulling(account_of_my_life)
+    NARRATOR: The account of his whole life had reached his eleventh year, and the question of whether he now approved of it.
+  > faircopy
+  IF inked == 0
+    NARRATOR: Nothing was ready to be copied fair. The evening went on the first sentence, which by midnight existed in four versions, each of them true.
+    FILE: The accused worked on a submission. Nothing was submitted.
+  ELIF inked == 1
+    NARRATOR: One paragraph stood in ink and could not be taken back. It had halved what was left to do.
+  ELIF inked == 2
+    NARRATOR: Two paragraphs stood in ink. Each had halved what was left, so that a quarter remained.
+  ELIF inked == 3
+    NARRATOR: Three paragraphs in ink. An eighth remained. He could have covered an eighth with his hand.
+  ELSE
+    NARRATOR: What remained had been halved so often that he could no longer see it. It was there each time he sat down.
+  CHOICE
+    * [Read it over once, aloud, to the wardrobe.]
+      PLEA [3]: It reads well. A submission that reads well aloud has, in a sense, been heard already, and by the one listener certain to follow every clause.
+    * [Go to bed while it is still today.]
+      NARRATOR: He left the pen across the page, so that the page should not think itself finished.
+      > heal breath 1
+  -> interim.evenings
+
+NODE evening.bank
+  > set interim_at_bank
+  > add evenings -1
+  > add the_life 1
+  IF lost_private_office
+    NARRATOR: He stayed late in the room at the end of the corridor, which had one telephone and no anteroom. What was sent along to him he did as well as ever, and it was collected.
+  ELSE
+    > move evening.office
+    NARRATOR: He stayed at the bank until the servants had gone. The files went as they always had: opened, decided, initialled, closed. Not one asked him anything that he could not answer.
+    PROCURIST [3]: Eleven matters before ten o'clock. Nobody in any attic can do that. Leave them squared on the desk, where the morning will find them.
+  > heal standing 2
+  IF !lost_private_office and !interim_deputy_called
+    -> deputy.late
+  -> interim.evenings
+
+NODE deputy.late
+  > set interim_deputy_called
+  > set interim_deputy_in
+  NARRATOR: At half past nine the Deputy Director's door opened without a knock. He had taken to coming in like that, as into a room where he had left something.
+  DEPUTY: Do not get up, Herr K. I only want the shipping correspondence. I shall know it when I see it.
+  CHOICE
+    * CHECK ledger 3 [Put the right file into his hand before he reaches the shelf.]
+      PASS
+        NARRATOR: K. had it out before the Deputy Director was round the desk. He weighed it in his hand, as if he had expected a lighter one, and said good night twice.
+        > heal standing 1
+      FAIL
+        NARRATOR: What K. handed him was a client's file, unfinished, with K.'s pencil in the margins. The Deputy Director read a page standing, and took it with him, since he had it.
+        > hurt standing 1
+    * [Go on writing. Let him look.]
+      NARRATOR: He looked for some time, on the shelves and then on K.'s desk, lifting K.'s papers by their corners. He found it. He did not say where.
+  > unset interim_deputy_in
+  -> interim.evenings
+
+NODE evening.elsa
+  > set interim_at_elsa
+  > add evenings -1
+  > add the_life 1
+  IF seen(interim.three) and !interim_elsa_rang
+    -> evening.elsa_telephone
+  -> evening.elsa_stays
+
+NODE evening.elsa_telephone
+  > set interim_elsa_rang
+  > sound telephone
+  NARRATOR: He was at Elsa's when the telephone in the passage of the wine-house rang, and it was for the gentleman. K. had told nobody where he was.
+  INTERIM_CALLER: You are to come to the offices. At once.
+  WINDOW [3]: The landlord has stayed in the passage, drying a glass. He is drying it for the second time.
+  CHOICE
+    * "I am coming." TAG as_required IF !innocence_inked
+      NARRATOR: He went, and climbed the five floors. The offices were dark. A woman washing the stairs said that nobody was there of an evening, and that nobody, so far as she knew, had sent for anybody.
+      > hurt breath 1
+      FILE: The accused attended when called. Nobody had called.
+      -> interim.evenings
+    * "And what happens if I do not come?"
+      INTERIM_CALLER: We shall know where to find you.
+      K: Shall I be punished for not having come of my own accord?
+      INTERIM_CALLER: No.
+      NARRATOR: The line went dead. He stood holding the receiver, with permission.
+      FILE: The accused was called and did not come. No penalty was incurred.
+  -> evening.elsa_stays
+
+NODE evening.elsa_stays
+  NARRATOR: Elsa waited at table in a wine-house all night, and by day received her visitors from bed. She asked how the bank was and did not listen to the answer. It was the one evening on which nobody examined anybody.
+  IF !interim_elsa_photo
+    > set interim_elsa_photo
+    > give elsa_photograph
+    NARRATOR: She gave him a photograph of herself, taken after a dance, and watched to see which pocket it went into.
+  BREAKFAST [2]: Fed, rested, and asked nothing. You are in working order. The situation is not without resources.
+  > heal breath 6
+  -> interim.evenings
+
+NODE evening.table
+  > move evening.tavern
+  > set interim_at_table
+  > add evenings -1
+  > add the_life 1
+  NARRATOR: The regulars' table stood under a row of hats: judges, prosecutors, lawyers, and K., the one layman they put up with, at Hasterer's elbow.
+  IF telephoned_hasterer and !interim_table_before
+    HASTERER: You rang my office on your birthday, K., and left your name and no matter. My clerk entered it as a matter. He enters everything.
+  > set interim_table_before
+  CHOICE
+    * "A word from you in the right quarter, Hasterer, would not hurt a friend of mine." ONCE TAG helper
+      HASTERER: For a friend of yours I shall mention it to a man who dines with a man. Write me the friend's name on a card.
+      NARRATOR: K. wrote his own, as the friend's banker. Hasterer pocketed the card unread.
+      > add debts 1
+      FILE: A public prosecutor undertook to mention the name of the accused. It was already known.
+    * "A point of law. In the attic courts, is a case settled at the first hearing?" ONCE
+      HASTERER: At the first, and by the first impression. Everything after it is execution. I have that from a magistrate's clerk, who had it from the magistrate's wife.
+    * "How long does a case in the attic courts last?" ONCE
+      HASTERER: Nothing is so much as looked at before the third year. The early hearings are a courtesy. A clerk's superior told me so at this table, in your chair.
+    * "What becomes of a submission up there?" ONCE
+      HASTERER: It is weighed. On a scale, I mean. A heavy one is taken for a bad conscience and a light one for contempt, and nobody has ever opened either.
+  IF interim_table_walked
+    NARRATOR: Towards eleven he walked Hasterer home, arm in arm: for four streets, a man with a prosecutor on his arm and nothing against him.
+  ELSE
+    > set interim_table_walked
+    NARRATOR: Towards eleven Hasterer took his arm for the walk home. Under a street lamp they met the Director of the bank, who saw whose arm it was and raised his hat first.
+  > heal standing 1
+  -> interim.evenings
+
+NODE evening.attics
+  DOORKEEPER: Not now. You have not been sent for. I do not say that anybody up there would send you down again.
+  > move evening.attic
+  > set interim_at_attics
+  > add evenings -1
+  > add the_case 1
+  > add uninvited 1
+  > unset interim_carried
+  IF seasick_inked
+    > hurt breath 1
+  ELSE
+    > hurt breath 2
+  IF interim_carried
+    -> evening.carried
+  NARRATOR: He climbed to the attic by the stair beside the usher's door. On a weekday evening the benches were as full as on a Sunday, and nobody stood up for him.
+  STAIR [3]: The flights are shorter than they were. Nothing has been done to the stair. Go on up.
+  FILE: The accused presented himself at the offices. He had not been summoned.
+  CHOICE
+    * [Sit down on the bench among the accused, and wait as they wait.] ONCE
+      > add regard 1
+      NARRATOR: They made room for him, the width of one man exactly.
+      IF seized_accused
+        NARRATOR: The grey man whose arm he had once taken moved to the far end, and answered from there.
+      K: How long have you been waiting today?
+      ACCUSED_MAN: Since two. One is not called on a weekday. One comes all the same.
+      K: Then what is it that you wait for?
+      ACCUSED_MAN: For five o'clock. At five one may go home.
+      FILE: The accused waited an hour with the others. He was not called. Nobody was.
+    * "A question for the Information Officer. Where is my file at this moment?" ONCE
+      INFORMATION: On a table. That much is certain. Which table I cannot tell you, and it would not help you: the tables are moved.
+      FILE: The accused inquired where his file was. The inquiry was added to it.
+      IF organisation_inked
+        FILE: A further official was met by the accused, and counted.
+    * CHECK stair 3 [Look for the lawyers' room.] FINAL
+      PASS
+        NARRATOR: A low room, with one hatch so high that a lawyer who wished to look out had first to find a colleague to stand on. In the floor was a hole, too small to fall through, large enough for a leg. A leg was in it, to the knee. Its owner went on reading.
+        FILE: The accused visited the lawyers' room. He is not a lawyer.
+      FAIL
+        NARRATOR: He took a stair too soon and came out in the corridor underneath. From the ceiling hung a leg in a striped trouser, moving a little, as a leg does whose owner is reading. He had found the lawyers' room, from below.
+        FILE: The accused was observed looking at a ceiling.
+  NARRATOR: He came down by the same stair, and stood for some time in the street, breathing air that nobody had used.
+  -> interim.evenings
+
+NODE evening.carried
+  > unset interim_carried
+  NARRATOR: That was the evening. He was put into a cab by people who seemed glad to see it go, and was home before nine with nothing done.
+  -> interim.evenings
+
+NODE evening.advocate
+  > move evening.sickroom
+  > set interim_at_advocate
+  > add evenings -1
+  > add the_case 1
+  > unset interim_carried
+  > hurt breath 1
+  IF interim_carried
+    -> evening.carried
+  NARRATOR: The advocate received him in bed, by one candle. Leni brought the tea, set it where K. could not reach it without leaning across her, and stayed.
+  IF kept_huld
+    HULD: You came very near to taking your case away from me. I mention it for the last time. I shall mention it again.
+  ELSE
+    HULD: The first submission is as good as finished. I have told you so before. It is truer now than it was then.
+  NARRATOR: Then he talked: of officials who were his friends and must never be approached, of the harm done by questions, of how much was being done that could not be shown.
+  CHOICE
+    * [Leave before the tea is cold.] TAG haste
+      NARRATOR: He left in the middle of a sentence. It went on behind him through two doors, in the same tone.
+      -> interim.evenings
+    * CHECK appointment 5 "On what date does the submission go in?"
+      PASS
+        HULD: Before the end of next month. There: you have a date. I hope it gives you more pleasure than it gives me.
+        FILE: The advocate of the accused named a date.
+      FAIL
+        NARRATOR: The advocate explained for forty minutes why a date binds nobody but the man who names it. At the door Leni said, low, that he had not begun: he held that everything depended on the first sentence.
+    * [Drink the tea and let him talk.]
+      NARRATOR: The tea was good. By eleven K. knew the names of four officials to whom he must never speak, and had forgotten two.
+  IF debts > 0
+    > add debts -1
+    NARRATOR: An evening of listening was taken in part payment of what he owed in that house.
+  FILE: The accused consulted his advocate. The advocate spoke.
+  -> interim.evenings
+
+NODE evening.mother
+  > move evening.small_town
+  > add evenings -2
+  > add regard 2
+  > set visited_mother
+  NARRATOR: The Deputy Director granted two days' leave before the sentence was finished. The journey took a morning. K. had promised to come on every birthday, and had not come for three.
+  > hurt standing 1
+  NARRATOR: His mother sat by the window, with her face towards where the light was. She was nearly blind now, and had grown devout. The cousin who saw to her affairs stayed in the doorway.
+  MOTHER: Josef. And the bank? They manage, with you away? A director cannot be spared for long.
+  NARRATOR: She had believed for years that he was the director. Nobody had found it worth correcting.
+  CHOICE
+    * "I am the senior clerk, Mother. There is a director above me."
+      MOTHER: You were always modest. I have told everybody here that you are modest as well.
+    * "They manage, for two days."
+      NARRATOR: She nodded. It was the answer she already had.
+    * [Tell her that he has been arrested, whatever the cousin in the doorway makes of it.] DOOR
+      DOORKEEPER: Not now. She has not asked. She is the one person who has not.
+      NARRATOR: He told her, in four sentences. She listened with her head on one side. Then she said that he must eat something, and that in her day, too, young men had had their difficulties with the authorities, and had all become something.
+      > hurt standing 1
+      FILE: The accused informed his mother of the proceedings. She asked whether he was eating.
+  NARRATOR: She did not ask about anything. On the train back he searched the two days for a question of hers that he had left unanswered. There was none.
+  FILE: The accused was absent from the city for two days, and returned.
+  -> interim.evenings
+
+NODE evening.rounds
+  > add evenings -1
+  > add the_case 1
+  > unset interim_carried
+  > hurt breath 1
+  IF interim_carried
+    -> evening.carried
+  IF rounds == 0
+    NARRATOR: Titorelli called for him at the bank at six, in an overcoat over his nightshirt, and waited among the clerks in the anteroom, drawing one of them.
+    > hurt standing 1
+    NARRATOR: The first judge lived over a dairy, and received them in shirtsleeves, with his feet in a basin.
+    TITORELLI: This is the gentleman. He is innocent. I vouch for it. It says so here, above where you sign.
+    CHOICE
+      * "Good evening. It is warm." TAG as_required IF !innocence_inked
+        NARRATOR: It was what he had been told to say, and it was true. The judge agreed that it was warm, signed under the painter's name, and asked what the bank gave on a small deposit.
+      * "I am innocent. I can say so myself."
+        NARRATOR: The judge looked at the painter as at a man who has brought a dog that talks. He signed all the same, a little lower down than was usual.
+        > add protest 1
+    FILE: A judge of the lowest grade affirmed the innocence of the accused. The affirmation was placed in the file.
+  ELIF rounds == 1
+    NARRATOR: The second judge was at supper, and signed between the soup and the meat. His wife asked whether this was the innocent gentleman or the one from last week. The painter said that it was this week's.
+    FILE: A second judge affirmed the innocence of the accused. He did not look up.
+  ELSE
+    NARRATOR: That evening's judge was not at home. They waited two hours on his stairs, in the air of his stairs, while the painter explained how many signatures made enough. Nobody, he said, had ever found that out by stopping.
+    FILE: The accused waited on a judge's stairs. The waiting was entered.
+  > add rounds 1
+  -> interim.evenings
+
+NODE evening.magistrate
+  > move evening.courtroom
+  > set interim_reported
+  > add evenings -1
+  > add the_case 1
+  > add attended 1
+  IF attended == 1
+    NARRATOR: He went as the month turned. The hall was empty but for the Examining Magistrate at his little table, who looked for K. in the notebook, did not find him among the house-painters, and found him.
+  ELSE
+    NARRATOR: He went as the month turned. On the stairs he found that he had the answers ready, in their order, like the coins for a fare.
+  MAGISTRATE: Name. Occupation. Has anything changed in your circumstances since you last appeared?
+  CHOICE
+    * "Josef K. Senior clerk of a bank. Nothing has changed." TAG as_required IF !innocence_inked
+      MAGISTRATE: Entered. You may go.
+    * "Josef K. Nothing has changed, and I have done nothing wrong."
+      MAGISTRATE: The second part is not asked.
+      NARRATOR: He wrote it down all the same. It needed a fresh page.
+      > add protest 1
+    * CHECK plea 5 "Before I answer: what stage has my case reached?"
+      PASS
+        MAGISTRATE: It has reached me. That is the arrangement. For as long as you come, it goes no further. Name.
+      FAIL
+        NARRATOR: The Examining Magistrate took the question for an application and began to enter it: the accused asks that his case be moved on. K. withdrew it twice, the second time loudly.
+        > hurt breath 1
+        FILE: The accused applied for progress in his case, and withdrew the application.
+  APPOINTMENT [3]: Four minutes of questions, ninety of tram and stairs, and the same next month. That is what you have bought, and what it is made of.
+  FILE: The accused reported to the Examining Magistrate. Nothing had changed.
+  -> interim.evenings
+
+// ---------------------------------------------------------------- The Friend
+
+NODE friend.begin
+  > move friend.hall
+  NARRATOR: For a week K. could not get a word with Fräulein Bürstner. She came home when he was out and was out when he came home.
+  IF kissed_burstner
+    NARRATOR: His letter, which apologised at some length, was not answered.
+  ELSE
+    NARRATOR: His letter, which asked for ten minutes, was not answered.
+  NARRATOR: On Sunday morning there was traffic in the hall. Fräulein Montag, a teacher of French, pale, with a slight limp, was moving into Fräulein Bürstner's room: linen, then books, then linen again, an armful at a time.
+  WINDOW [3]: The living-room door is open the width of an eye. It has been since the first armful.
+  EXIT
+
+NODE friend.grubach
+  > set interim_friend_looked
+  NARRATOR: For weeks she had brought his breakfast herself, set it down, and waited to be spoken to. He had not spoken.
+  IF defended_burstner
+    NARRATOR: It was the quarrel over Fräulein Bürstner. She took it that she was not forgiven.
+  CHOICE
+    * "Is this to go on all day, Frau Grubach?" TAG rank
+      NARRATOR: She began to cry, which he took for an answer. It was relief: he had said something to her, and she did not mind what.
+    * "You look as if you had not slept, Frau Grubach. What is it?"
+      GRUBACH: Oh, Herr K., you are speaking to me. It is only the rooms. My nephew the Captain must have a proper one, and the Fräulein offered hers, and I lay awake thinking you would take it as aimed at you.
+      NARRATOR: She cried into her apron, with relief. He let her finish.
+      > add regard 1
+    * [Pass her door without a word.]
+      NARRATOR: The door closed by the width of an eye.
+  EXIT
+
+NODE friend.montag
+  > move friend.dining_room
+  MONTAG: Herr K. I should like a few words with you, on my friend's behalf. In the dining room, if you would. One cannot talk in a hall.
+  NARRATOR: The dining room was long and narrow, the table laid for the boarders' Sunday dinner. She went to the window end and spoke from there, as from a desk.
+  MONTAG: You asked my friend, in writing, for a conversation. She knows what it would be about, or believes that she does, and is persuaded that it would benefit nobody, yourself least. I offered to tell you so; a third person can say such a thing more easily. I think that is complete.
+  IF asked_burstner_work
+    MONTAG: She asked me to add that she was sorry not to say it herself. She has begun at the lawyer's office and is tired in the evenings. You will understand that, she says. You asked.
+  PLEA [3]: Benefit nobody: a finding, and no hearing. You could take it apart clause by clause. She would hear every clause and then repeat the message.
+  CHOICE
+    * CHECK nightshirt 3 [Bow, and thank her, as a man takes delivery of a message.]
+      PASS
+        NARRATOR: He bowed and thanked her. It was done correctly, and she seemed a little disappointed to have brought so many sentences for it.
+      FAIL
+        NARRATOR: He bowed, and heard himself say that she might have told him so on a postcard. Fräulein Montag agreed that a postcard had been considered.
+    * "And you, Fräulein Montag? You have carried things all morning. Did you want this move?"
+      MONTAG: The light is better there for correcting. I have forty exercise books a week. My own room goes to the Captain. Nobody asked me either, Herr K. But I was told beforehand, which I value.
+      > add regard 1
+    * "A conversation that would benefit nobody has not yet been held. How does she know?"
+      MONTAG: Because she would be one of the two people holding it.
+  > sound door
+  > set friend_done
+  NARRATOR: The door opened and Captain Lanz came in: about forty, tall, sunburnt. He bowed slightly to K., went to Fräulein Montag, and kissed her hand with a correctness that K. was meant to compare with something.
+  IF reenacted_arrest
+    NIGHTSHIRT [2]: He was behind the wall on the night you played the Inspector and shouted your own name. That bow was for the name.
+  FILE: The accused received a communication through a third person. It was complete.
+  > move friend.hall
+  NARRATOR: K. went out. The two of them came as far as the dining-room doorway and stood there, talking low, like people waiting to see which door a man will take.
+  EXIT
+
+NODE friend.watchers
+  WINDOW: Fräulein Montag and the Captain, in the dining-room doorway, since you left the room. They speak to each other and they look at you.
+  EXIT
+
+NODE friend.door
+  IF opened_burstner_door
+    NARRATOR: Her door was shut again. He did not know which of them had shut it.
+    EXIT
+  IF friend_done
+    NARRATOR: He knocked. Nothing. He knocked again, with two people in the dining-room doorway who had stopped talking.
+  ELSE
+    NARRATOR: He knocked. Nothing. He knocked again.
+  CHOICE
+    * [Open her door, at the cost of what the house thinks of him.] DOOR
+      DOORKEEPER: Not now. It is not locked. That is all I can tell you about it.
+      > move friend.burstner_room
+      NARRATOR: Nobody. Two beds now, end to end along one wall, three chairs heaped with linen, a wardrobe standing open. She had gone out early, it seemed, while he was still asleep.
+      DOORKEEPER [2]: The room is open and she is not in it. So there is a second door, and it cannot be knocked at. Not now.
+      > set opened_burstner_door
+      > hurt standing 1
+      FILE: The accused entered a room in the absence of its two tenants, and left it at once.
+      > move friend.hall
+    * [Take his hand from the handle.]
+      NARRATOR: It had been lying there for some time. He put it in his pocket.
+  EXIT
+
+NODE friend.own_door
+  IF friend_done
+    NARRATOR: He went into his room. For the rest of that Sunday things were set down beyond the wall, one at a time, each in its new place.
+    -> interim.scenes
+  CHOICE
+    * [Go in, and shut the door on the whole removal.] TAG haste
+      NARRATOR: All morning steps went past his door with a slight limp, and nobody knocked. Whatever Fräulein Montag had to say to him, she kept.
+      -> interim.scenes
+    * [Stay in the hall.]
+      EXIT
+
+// ---------------------------------------------------------------- A Dream
+
+NODE dream.begin
+  > move dream.churchyard
+  NARRATOR: That night K. dreamed. It was a fine day and he meant to go for a walk, and after two steps he was in a churchyard. A fresh mound drew him, and he was in a hurry to reach it.
+  NARRATOR: Two men held a gravestone in the air between them, and as he arrived drove it into the earth, where it stood as if built. A third man stepped out of a bush, in trousers and a badly buttoned shirt, holding an ordinary pencil. K. knew him at once for an artist.
+  NARRATOR: With the ordinary pencil he wrote on the stone, in gold: HERE LIES. Every letter came out clean and deep. Then he looked round at K., and could not go on.
+  ROLL twenty_hands 3 "Understand what is wanted of him"
+    PASS
+      TWENTY_HANDS: You have already knelt. Your hands are in the earth to the wrist. It comes away easily. Somebody has seen to that.
+    FAIL
+      NARRATOR: K. stood there. The artist stamped his foot. A small bell began in the chapel, and stopped when he raised his hand. At last, unwillingly, he drew a J, and it was nearly finished before K. understood.
+  NARRATOR: Only the top was a crust. Under it everything had been made ready. He dug with his fingers and went down on his back, as on a gentle current, into a great hole; and above him his name raced across the stone in mighty flourishes.
+  NARRATOR: Entranced by the sight, he woke.
+  FILE: The accused slept. No statement was taken.
+  -> interim.scenes
+
+// ---------------------------------------------------------------- fainting
 
 NODE common.faint
+  > sound faint
+  NARRATOR: The floor tilted, as a deck does, and K. found that he was being held under both arms by two men he had not noticed before.
+  NARRATOR: They took him towards the air, and with every step nearer to it they did worse than he did. One undid his collar. The other stopped to lean on the doorpost, and under his coat K. saw gilt buttons.
   FILE: The accused was unwell.
   > heal breath 3
+  > set interim_fainted
+  > set interim_carried
+  > offer seasickness_on_land
   IF court_scene and month == 2
     -> offices.after_faint
   ELIF court_scene and month == 5
@@ -248,8 +708,40 @@ NODE common.faint
     -> cathedral.after_faint
   RETURN
 
+// ---------------------------------------------------------------- the Deputy Director
+
 NODE common.standing_lost
   > add privileges_lost 1
   > heal standing 3
-  NARRATOR: (The Deputy Director takes something.)
+  IF privileges_lost == 1
+    > set lost_client_list
+    NARRATOR: What that had cost was settled at the bank within the week. The Deputy Director sent for him. On the desk between them lay the list of K.'s clients, and along the desk's edge ran a little ornamental balustrade, which the Deputy Director tried with one finger as he spoke.
+    DEPUTY: You have a great deal on your mind, Herr K. Everybody says so, and nobody says what. I shall see your clients for the present. I am glad to offer you the relief.
+    IF clause_clerks
+      NARRATOR: Kaminer stood by the door with a copy of the list, smiling, as he could not help doing.
+    CHOICE
+      * "The Director will hear of this." IF !arithmetic_inked
+        > set interim_objected
+      * "The Director will hear of this, and the clerk who copied that list will pay for it." IF arithmetic_inked
+        > set interim_objected
+      * "As you think best."
+        DEPUTY: I knew that you would see it so. One sees more clearly with less in front of one.
+    IF interim_objected
+      DEPUTY: By all means. He will ask who drew the list up. Kullich drew it up, on my instructions, in his own time. I should be sorry for Kullich.
+      FILE: The accused complained to his employer. A junior clerk was reprimanded.
+  ELIF privileges_lost == 2
+    > set lost_signature
+    NARRATOR: What that had cost was a matter of signatures. From the first of the month, the Deputy Director explained, letters above a certain sum would carry his name beside K.'s; then, on reflection, in place of it. As he reflected he pressed one small baluster of the railing on his desk back and forth. It gave a little.
+    DEPUTY: Two signatures look like doubt, Herr K. One looks like confidence. We have to think how a thing looks.
+    LEDGER [3]: Your name at the foot of a letter moved money. From the first it moves nothing. Enter the date.
+    NARRATOR: He was asked to sign the note recording the change. It was the last paper he signed for the bank that had any effect.
+    FILE: The accused signed a declaration that he would no longer sign.
+  ELIF privileges_lost == 3
+    > set lost_private_office
+    NARRATOR: What that had cost was his room. The Deputy Director needed it: for the files, for the light, for a gentleman from the head office. Herr K. would be comfortable at the end of the corridor, beside the lumber-room, where it was quiet.
+    NARRATOR: As he said so, the little balustrade came away in his hand: a length of rail with four balusters. He looked at it without surprise and laid it in a drawer.
+    DEPUTY: There. It was never properly fixed. One ought not to keep what is not properly fixed.
+    FILE: The accused changed rooms.
+  ELSE
+    NARRATOR: The Deputy Director passed him on the stairs that week and wished him a good morning. There was nothing more of K.'s that he wanted.
   RETURN

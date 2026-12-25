@@ -46,6 +46,8 @@ export interface Sheet {
   setPace(pace: Settings['pace']): void;
   /** Brings the end of the page into view, keeping the given node's top on screen when it can. */
   bringIntoView(from: HTMLElement | null): void;
+  /** Sizes every name on the page to fit again: the page has changed width, or the size of its type. */
+  refit(): void;
 }
 
 interface Step {
@@ -265,5 +267,8 @@ export function createSheet(ctx: EntryContext, hooks: SheetHooks): Sheet {
       pace = next;
     },
     bringIntoView,
+    refit() {
+      for (const name of page.querySelectorAll<HTMLElement>('.fit')) fitText(name);
+    },
   };
 }

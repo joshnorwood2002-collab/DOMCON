@@ -79,7 +79,7 @@ function ownWords(text: string, action: boolean, cont: Continuity): HTMLElement 
 
 function voice(ctx: EntryContext, id: Id, text: string): HTMLElement {
   const def = ctx.story.voices[id];
-  const head = el('span', 'voice-head', def ? emblemBox(ctx, def.group) : null, el('span', { class: 'who', text: voiceName(ctx.story, id) }));
+  const head = el('span', 'voice-head', def ? emblemBox(ctx, def.group) : null, el('span', { class: 'who fit', text: voiceName(ctx.story, id) }));
   return el('div', 'e e-voice', head, el('p', { text }));
 }
 

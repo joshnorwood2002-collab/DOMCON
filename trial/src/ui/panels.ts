@@ -51,11 +51,11 @@ function stageList(stage: number): HTMLElement {
   for (let n = 1; n <= STAGES; n++) {
     if (n > stage) {
       // What is to come is not in the file yet: a blank line.
-      list.appendChild(el('li', { class: 'stage to-come', aria: { hidden: 'true' } }));
+      list.appendChild(el('li', { class: 'stage-row to-come', aria: { hidden: 'true' } }));
     } else if (n === stage) {
-      list.appendChild(el('li', 'stage present', svgBox(tickSvg(`stage:${n}`), 'tick'), el('span', { text: stageName(n) }), el('span', { class: 'sr', text: ' (the present stage)' })));
+      list.appendChild(el('li', 'stage-row present', svgBox(tickSvg(`stage:${n}`), 'tick'), el('span', { text: stageName(n) }), el('span', { class: 'sr', text: ' (the present stage)' })));
     } else {
-      list.appendChild(el('li', { class: 'stage passed', text: stageName(n) }));
+      list.appendChild(el('li', { class: 'stage-row passed', text: stageName(n) }));
     }
   }
   return list;
@@ -77,7 +77,7 @@ function voiceRow(engine: Engine, id: Id, actions: PanelActions, memory: PanelMe
   );
 
   const open = memory.made.has(id);
-  const toggle = button('small-button made-toggle', 'What it is made of', () => {
+  const toggle = button('small-button made-toggle', 'Made of', () => {
     if (open) memory.made.delete(id);
     else memory.made.add(id);
     actions.redraw();

@@ -19,6 +19,34 @@ import { nextRandom, seedRng } from './rng.ts';
  */
 export type BotPolicy = 'random' | 'first' | 'last' | 'explorer';
 
+/**
+ * A hand on the bot's shoulder, for the endings that no wandering reaches: a
+ * player who wants something plays towards it, and a route says how. Whatever
+ * the guide does not decide is left to the policy.
+ *
+ * Every pattern is tested against one line of text per thing on offer: its
+ * key, its label, and then what a player can see about it, for example
+ *
+ *   block.decision#o2 You are dismissed. The papers may be sent to my office at the bank. CHECK:procurist:5:final:42%
+ *   evening.attics#o9 Go up to the Court's offices, unsummoned, at the cost of breath. DOOR
+ *   arrest.papers#o1 ... TAG:helper
+ *   friend.hall#s3 Fräulein Bürstner's door SPOT
+ *   arrest.bedroom#w1 The next room WAY
+ */
+export interface BotGuide {
+  /** Tried in order: the first pattern that matches anything on offer decides, and one of the things it matches is taken. */
+  readonly prefer?: readonly RegExp[];
+  /** Left alone while anything else is on offer. `prefer` wins over `avoid`. */
+  readonly avoid?: readonly RegExp[];
+  /** The only paragraphs this run takes up, as they are offered. Without this the policy takes up whatever comes. */
+  readonly ideas?: readonly Id[];
+  /** Voices on which this run places its points, in this order and round again. Without this the policy scatters them. */
+  readonly points?: readonly Id[];
+}
+
+/** How often one preferred thing is taken before the guide lets go of it, so that a preference cannot become a circle. */
+const PREFER_AT_MOST = 6;
+
 /** Steps with nothing new and nothing changed after which a run is called stuck. */
 export const STUCK_AFTER = 400;
 const DEFAULT_MAX_STEPS = 20_000;
@@ -31,8 +59,10 @@ export interface BotOptions {
   readonly maxSteps?: number;
   /** Endings to pretend earlier games reached, for the script's `before_...` conditions. */
   readonly before?: readonly Id[];
-  /** Called after every step with what the bot did and what came of it, for a verbose replay. */
-  readonly trace?: (action: string, events: readonly GameEvent[]) => void;
+  /** What this run plays towards. */
+  readonly guide?: BotGuide;
+  /** Called after every step with what the bot did, what came of it and the state it left, for a verbose replay. */
+  readonly trace?: (action: string, events: readonly GameEvent[], state: GameState) => void;
 }
 
 export interface BotRun {
@@ -121,8 +151,27 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
     return r.value;
   };
   const any = <T>(list: readonly T[]): T => list[Math.min(list.length - 1, Math.floor(random() * list.length))] as T;
-  /** One of the list by the policy; `fresh` says which of them the explorer has not tried. */
-  const choose = <T>(list: readonly T[], fresh: (item: T) => boolean): T => {
+  const guide = options.guide;
+  const preferred = new Map<string, number>();
+  /**
+   * One of the list: by the guide when it has a view, otherwise by the policy.
+   * `fresh` says which of them the explorer has not tried; `text` is the line
+   * the guide's patterns are tested against, and its first word is the key.
+   */
+  const choose = <T>(offered: readonly T[], fresh: (item: T) => boolean, text?: (item: T) => string): T => {
+    let list = offered;
+    if (guide && text) {
+      for (const pattern of guide.prefer ?? []) {
+        const wanted = list.filter((item) => pattern.test(text(item)) && (preferred.get(text(item)) ?? 0) < PREFER_AT_MOST);
+        if (wanted.length === 0) continue;
+        const pick = any(wanted);
+        preferred.set(text(pick), (preferred.get(text(pick)) ?? 0) + 1);
+        return pick;
+      }
+      const avoid = guide.avoid ?? [];
+      const rest = list.filter((item) => !avoid.some((pattern) => pattern.test(text(item))));
+      if (rest.length > 0) list = rest;
+    }
     if (policy === 'first') return list[0] as T;
     if (policy === 'last') return list[list.length - 1] as T;
     if (policy === 'explorer') {
@@ -164,10 +213,11 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
       return error instanceof Error ? error.message : String(error);
     }
     for (const e of events) if (e.t === 'place') locations.add(e.id);
-    options.trace?.(action, events);
+    options.trace?.(action, events, engine.state);
     return events;
   };
 
+  let pointsPlaced = 0;
   /** Paragraphs the bot has rubbed out once already. It does so once each, so that swapping them about is never mistaken for progress. */
   const rubbedOut = new Set<Id>();
 
@@ -182,6 +232,18 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
     const s = engine.state;
     for (const id of Object.keys(story.ideas)) {
       if (s.ideas[id]?.status !== 'offered') continue;
+      if (guide?.ideas) {
+        // A guided run takes up the paragraphs it was told to, and makes room for them at the cost of any other.
+        if (!guide.ideas.includes(id)) continue;
+        const room = engine.pencilSlots();
+        if (room.used >= room.total) {
+          const out = Object.keys(story.ideas).find((other) => s.ideas[other]?.status === 'mulling' && !guide.ideas?.includes(other));
+          if (out === undefined || !engine.dropIdea(out)) continue;
+          options.trace?.(`rub out the paragraph ${out}`, [], engine.state);
+        }
+        if (engine.takeUpIdea(id)) options.trace?.(`take up the paragraph ${id}`, [], engine.state);
+        continue;
+      }
       const room = engine.pencilSlots();
       if (room.used >= room.total) {
         // No room. Now and then the wandering policies rub a paragraph out to make some, as a player
@@ -193,15 +255,19 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
         const out = any(pencilled);
         if (!engine.dropIdea(out)) continue;
         rubbedOut.add(out);
-        options.trace?.(`rub out the paragraph ${out}`, []);
+        options.trace?.(`rub out the paragraph ${out}`, [], engine.state);
       }
-      if (engine.takeUpIdea(id)) options.trace?.(`take up the paragraph ${id}`, []);
+      if (engine.takeUpIdea(id)) options.trace?.(`take up the paragraph ${id}`, [], engine.state);
     }
     const open = Object.keys(story.voices).filter((id) => story.voices[id]?.locked === false);
     // Each point is tried once: a voice at its ceiling refuses it, and the point is then kept for later.
     for (let tries = s.points; tries > 0 && s.points > 0 && open.length > 0; tries--) {
-      const voice = choose(open, () => false);
-      if (engine.spendPoint(voice)) options.trace?.(`place a point on ${voice}`, []);
+      const wanted = (guide?.points ?? []).filter((id) => open.includes(id));
+      const voice = wanted.length > 0 ? (wanted[pointsPlaced % wanted.length] as Id) : choose(open, () => false);
+      if (engine.spendPoint(voice)) {
+        pointsPlaced++;
+        options.trace?.(`place a point on ${voice}`, [], engine.state);
+      } else if (wanted.length > 0) pointsPlaced++;
     }
   };
 
@@ -229,7 +295,12 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
     } else if (view.mode === 'choice') {
       const open = view.options.filter((o) => !o.check?.locked);
       if (open.length === 0) return finish('error', `a choice in ${engine.state.at?.node} is waiting with nothing that can be picked`);
-      const option = choose(open, (o) => !o.chosenBefore);
+      const option = choose(
+        open,
+        (o) => !o.chosenBefore,
+        (o) =>
+          `${o.key} ${o.label}${o.door ? ' DOOR' : ''}${o.tag ? ` TAG:${o.tag}` : ''}${o.check ? ` CHECK:${o.check.voice}:${o.check.difficulty}:${o.check.final ? 'final' : 'retry'}:${Math.round(o.check.chance * 100)}%` : ''}`,
+      );
       result = act(`choose ${option.key} "${option.label}"`, () => engine.choose(option.key));
     } else {
       const { spots, ways } = view.place;
@@ -239,7 +310,11 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
       const thing =
         policy === 'last' && ways.length > 0
           ? { spot: null, way: ways[ways.length - 1] ?? null }
-          : choose(things, (t) => (t.spot ? !t.spot.usedBefore : t.way ? !waysTaken.has(t.way.key) : false));
+          : choose(
+              things,
+              (t) => (t.spot ? !t.spot.usedBefore : t.way ? !waysTaken.has(t.way.key) : false),
+              (t) => (t.spot ? `${t.spot.key} ${t.spot.label} SPOT${t.spot.usedBefore ? ' USED' : ''}` : t.way ? `${t.way.key} ${t.way.label} WAY${waysTaken.has(t.way.key) ? ' TAKEN' : ''}` : ''),
+            );
       if (thing.spot) {
         const spot = thing.spot;
         result = act(`use ${spot.key} "${spot.label}"`, () => engine.interact(spot.key));

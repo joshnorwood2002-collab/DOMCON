@@ -248,6 +248,11 @@ standing people are given last in each list.
 | `tavern` | The regulars' table: a long table, hats on hooks, smoke | `table` `hooks` `door` · `head_of_table` |
 | `mother` | A room in a small town: a window, a chair, an old woman who does not see well | `chair` `window` `door` · `in_chair` `middle` |
 | `dream` | A churchyard: a fresh mound, two men holding a stone, an artist with a pencil | `mound` `stone` · `artist` |
+| `streets` | The town towards evening, from the head of the bridge: roofs going down to the river, an inn with a lamp, the lights of a fair on the meadow, masts at the quay, and over it all a hill with the Castle on it, half in mist | `inn` `fair` `quay` `hill_road` `hoarding` `house_door` · `middle` `corner` |
+| `inn` | The taproom of the Bridge Inn: a long table, benches along the wall, a stove, and a telephone on a desk by the counter | `table` `telephone` `stove` `counter` `door` · `at_table` `on_bench` `middle` |
+| `fair` | The variety on the meadow: a ring under canvas with a gallery over it, a cage with straw in the passage, a table under a placard | `ring` `gallery` `cage` `placard` · `in_ring` `in_cage` `at_table` `middle` |
+| `quay` | The landing stage at dusk: a bark with a bier on its deck, a steamer with the gangway down, a crate, and the Castle hill across the water | `bark` `steamer` `crate` `steps` · `on_bier` `at_gangway` `by_crate` `middle` |
+| `landing` | A landing in a tenement: a flat's door ajar, a second door kept shut, the stair going on up, something small on one step | `shut_door` `flat_door` `stair` `step` · `in_doorway` `middle` |
 
 As Breath falls in a Court plate the hatching thickens and the ceiling comes
 down (the interface passes the art a number from 0 to 1).
