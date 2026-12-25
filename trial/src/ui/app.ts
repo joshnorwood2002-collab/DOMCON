@@ -209,7 +209,15 @@ export function createInterface(deps: InterfaceDeps): Interface {
 
   /** The file of a finished game is closed: it goes into the archive and the notebook is shut. */
   function closeFile(ending: Id): void {
-    addToArchive(store, { id: ending, date: new Date().toISOString().slice(0, 10), leaves: engine.state.file.length, who: whose(engine, engine.state.who) });
+    const caption = story.endings[ending]?.about ?? '';
+    addToArchive(store, {
+      id: ending,
+      date: new Date().toISOString().slice(0, 10),
+      leaves: engine.state.file.length,
+      who: whose(engine, engine.state.who),
+      // The caption is kept as it was printed for this accused: the archive may be opened when somebody else is on the form.
+      ...(caption === '' ? {} : { about: engine.tell(caption, engine.state.who) }),
+    });
     store.remove(SAVE_SLOT);
     showCover();
   }
@@ -238,7 +246,8 @@ export function createInterface(deps: InterfaceDeps): Interface {
         resume: saved ? resumeLine(saved.state) : null,
         onBegin: showForm,
         onResume: resume,
-        onArchive: () => openArchive(deps.root, story, loadArchive(store)),
+        // A file closed before captions were kept is told about the script's own protagonist, whose file it then was.
+        onArchive: () => openArchive(deps.root, story, loadArchive(store), (text) => engine.tell(text, engine.tidy({}))),
         onSettings: showSettings,
       }),
     );

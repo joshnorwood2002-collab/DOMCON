@@ -122,19 +122,30 @@ export interface ArchiveEntry {
   readonly leaves: number;
   /** Whose file it was, as the file had it: "Marta M." Files closed before the accused had a name of their own have none. */
   readonly who?: string;
+  /** The ending's caption as it was printed for that accused ("She held herself in readiness."). Older files have none. */
+  readonly about?: string;
 }
 
 /** The longest name of an accused the archive keeps. */
 const WHO_MAX = 40;
 
-/** A name read from the archive: one line of plain text, or nothing. */
-function whoseText(v: unknown): string {
+/** The longest caption of an ending the archive keeps. */
+const ABOUT_MAX = 160;
+
+/** A name or a caption read from the archive: one line of plain text of at most `max` characters, or nothing. */
+function lineOfText(v: unknown, max: number): string {
   if (typeof v !== 'string') return '';
   const plain = v
+    .slice(0, max * 8)
     .replace(/[{}\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim();
-  return Array.from(plain).slice(0, WHO_MAX).join('').trim();
+  return Array.from(plain).slice(0, max).join('').trim();
+}
+
+/** A name read from the archive: one line of plain text, or nothing. */
+function whoseText(v: unknown): string {
+  return lineOfText(v, WHO_MAX);
 }
 
 export function loadArchive(store: SaveStore): ArchiveEntry[] {
@@ -150,11 +161,13 @@ export function loadArchive(store: SaveStore): ArchiveEntry[] {
       const leaves = bag['leaves'];
       if (typeof id !== 'string' || !/^[a-z][a-z0-9_]*$/.test(id)) continue;
       const who = whoseText(bag['who']);
+      const about = lineOfText(bag['about'], ABOUT_MAX);
       entries.push({
         id,
         date: typeof date === 'string' ? date.slice(0, 40) : '',
         leaves: typeof leaves === 'number' && Number.isFinite(leaves) ? Math.max(0, Math.trunc(leaves)) : 0,
         ...(who === '' ? {} : { who }),
+        ...(about === '' ? {} : { about }),
       });
     }
   } catch {

@@ -40,8 +40,12 @@ function frame(className: string, ...inside: (Node | null)[]): HTMLElement {
   return el('li', `frame ${className}`, mat);
 }
 
-/** Opens the Archive. `entries` is every file closed on this device, in order. */
-export function openArchive(host: HTMLElement, story: Story, entries: readonly ArchiveEntry[]): void {
+/**
+ * Opens the Archive. `entries` is every file closed on this device, in order.
+ * An ending's caption is the one kept with the file, as it was printed for
+ * that accused; `tell` prints the script's caption for a file that kept none.
+ */
+export function openArchive(host: HTMLElement, story: Story, entries: readonly ArchiveEntry[], tell: (text: string) => string): void {
   const dialog = openDialog(host, { label: 'Archive', className: 'sheet-dialog archive' });
   const box = dialog.box;
   const done = button('small-button dialog-done', 'Back', () => dialog.shut());
@@ -60,7 +64,7 @@ export function openArchive(host: HTMLElement, story: Story, entries: readonly A
       frame(
         'reached',
         el('h3', { class: 'frame-name', text: ending.name }),
-        el('p', { class: 'frame-about', text: ending.about }),
+        el('p', { class: 'frame-about', text: last.about ?? tell(ending.about) }),
         // Whose file it was. A file closed before the accused had a name of their own says nothing.
         last.who ? el('p', { class: 'typed frame-whose', text: `In the matter of ${last.who}` }) : null,
         el('p', { class: 'typed frame-when', text: `${dateText(last.date)}. ${leavesText(last.leaves)}.` }),
