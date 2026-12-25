@@ -1,0 +1,372 @@
+// The Bridge Inn (docs/WORLD.md, section 3). From The Castle: a man who was
+// sent for as land surveyor and cannot get in. Three visits and an "as it
+// was". The accused is a guest at the other end of the table.
+//
+// The first visit: the two make each other out (inn.stranger). The second:
+// the letter of praise (inn.letter) and the telephone, which is a door
+// (inn.receiver, inn.hum). The third: the night interview (inn.night).
+// People and things are spots; a spot used ONCE gives its anchor up to a
+// plainer one, so everything reads sensibly a second time.
+//
+// Joints: inn.begin is entered from town.streets; every way out ends in
+// town.late. Each visit ends on one FILE line (inn.door, inn.night_end, or
+// the "as it was" in inn.begin).
+//
+// Reads: month. Counts: inn_visits. Sets and reads its own flags: inn_lifted,
+// inn_told_of_telephone, inn_offered_telephone,
+// inn_gave_name, inn_said_assistant, inn_asked_when (the telephone, second
+// visit); inn_asked_for_self, inn_asked_for_surveyor, inn_tried_waking (the
+// night interview, third visit). Gives: inn_denial. Offers: inn_night_hour.
+
+COUNTER inn_visits
+  ABOUT: Evenings at the Bridge Inn.
+
+CHARACTER inn_surveyor "The Surveyor"
+  ROLE: Sent for
+  LOOK: build=medium age=young hair=tousled face=stubble dress=overcoat pose=sitting
+
+CHARACTER inn_landlady "The landlady"
+  ROLE: Of the Bridge Inn
+  LOOK: build=stout age=middle hair=bun dress=apron prop=tray
+
+CHARACTER inn_peasant "An old man on the bench"
+  ROLE: The fields are where they are
+  LOOK: build=bent age=old hair=short face=full_beard head=cap dress=overcoat pose=sitting medium=pencil
+
+CHARACTER inn_assistants "The assistants"
+  ROLE: Sent to him
+  LOOK: build=slight age=young hair=cropped face=goatee dress=suit
+
+CHARACTER inn_messenger "Barnabas"
+  ROLE: A messenger
+  LOOK: build=slight age=young hair=short face=clean dress=tunic prop=papers
+
+CHARACTER inn_voice "A voice from the hill"
+  ROLE: It asked who was speaking
+
+CHARACTER inn_secretary "The secretary"
+  ROLE: From the hill. Not on duty.
+  LOOK: build=small age=middle hair=parted face=clean dress=overcoat prop=briefcase pose=sitting eyes=shadowed
+
+ITEM inn_denial "A denial, dictated"
+  ABOUT: The undersigned has carried out no surveying of any kind and is in a position to prove it. Dictated by {him}, written by another, sent by nobody.
+
+IDEA inn_night_hour "The Hour at Which They Cannot Refuse"
+  PROMPT: I have it on good authority, though not the Court's, that an official surprised at night by an applicant he has no file for must grant what is asked. It remains to find the official, and the hour.
+  WHILE: breakfast -1
+  RESULT: I have gone into it. The official must be competent in the matter, awake, and taken by surprise. Those who are competent in mine are not to be found, and those who are to be found have been expecting me. I let the paragraph stand for the sake of the hour.
+  AFTER: appointment +1
+  ENTRY: The accused submitted that there is an hour at which nothing can be refused. The hour was not stated.
+
+LOCATION inn.taproom "The Bridge Inn"
+  ART inn
+  ABOUT: The taproom. A long table, benches along the wall, a stove, and by the counter a telephone with a desk to itself.
+  SPOT at_table "The man at the far end of the table" AS inn_surveyor -> inn.stranger ONCE IF inn_visits == 1
+  SPOT at_table "The Surveyor, with a letter" AS inn_surveyor -> inn.letter ONCE IF inn_visits == 2
+  SPOT at_table "The Surveyor, asleep" AS inn_surveyor -> inn.table IF inn_visits == 3
+  SPOT at_table "The Surveyor" AS inn_surveyor -> inn.table
+  SPOT middle "Two young men, alike" AS inn_assistants -> inn.assistants ONCE IF inn_visits == 1
+  SPOT middle "The messenger" AS inn_messenger -> inn.messenger IF inn_visits == 2
+  SPOT middle "The gentleman in the fur" AS inn_secretary -> inn.night IF inn_visits == 3
+  SPOT on_bench "The men on the bench" AS inn_peasant -> inn.bench ONCE IF inn_visits == 1
+  SPOT on_bench "The men on the bench" AS inn_peasant -> inn.bench ONCE IF inn_visits == 2
+  SPOT on_bench "The men on the bench" AS inn_peasant -> inn.bench_again IF inn_visits <= 2
+  SPOT counter "The landlady" -> inn.landlady ONCE IF inn_visits == 1
+  SPOT counter "The counter" -> inn.counter
+  SPOT telephone "The telephone" -> inn.receiver IF inn_visits == 2 and !inn_lifted
+  SPOT telephone "The telephone" -> inn.telephone
+  SPOT stove "The stove" -> inn.stove
+  SPOT door "The door to the bridge" -> inn.door
+
+// ---------------------------------------------------------------- arriving
+
+NODE inn.begin
+  > add inn_visits 1
+  IF inn_visits == 1
+    -> inn.first
+  ELIF inn_visits == 2
+    -> inn.second
+  ELIF inn_visits == 3
+    -> inn.third
+  > move inn.taproom
+  IF month >= 9
+    NARRATOR: The inn was as it had been, except that the Surveyor had a post at last. He was caretaker at the school, where there was nothing to survey and two stoves to light, and of an evening he came in to sit at his end of the table with his coat on.
+  ELSE
+    NARRATOR: The inn was as it had been: the lamp over the door, the six on the bench, the telephone on its desk. The Surveyor sat at his end of the long table and lifted two fingers from his glass, which between them now did for a greeting.
+  IF inn_visits == 4
+    IF inn_asked_for_surveyor
+      INN_SURVEYOR: The landlady says that somebody asked for me one night while I slept, and that it was granted. She tells me such things to see what I shall do.
+    ELIF inn_tried_waking
+      INN_SURVEYOR: I dreamed the other night that somebody was trying to wake me, for something that would not keep. One is not let alone here even asleep.
+    > sound telephone
+    NARRATOR: Once the telephone rang. The whole room looked at it until it stopped.
+  ELIF inn_visits == 5
+    NARRATOR: Only one of the assistants was by the stove. Nobody could say which. The Surveyor thought it possible that it was both.
+  ELIF inn_visits == 6
+    NARRATOR: The telephone's desk stood a hand's width nearer the door than before. Nobody on the bench would say who had moved it.
+  ELSE
+    NARRATOR: A new letter lay by his elbow, unopened. He said that he knew what was in it, and that he was saving it.
+  NARRATOR: They sat an hour, and neither asked how the other's matter stood.
+  FILE: The accused has now been seen at the Bridge Inn on {inn_visits} evenings. No reason for them has been found.
+  -> town.late
+
+// ---------------------------------------------------------------- the first visit
+
+NODE inn.first
+  > move inn.taproom
+  NARRATOR: The inn stood where the bridge came ashore, with one lamp over its door. Inside were a long table, a stove, and a bench along the wall with six peasants on it, who all stopped talking at the same word.
+  WINDOW [2]: Six on the bench have watched the door since the latch moved, and you since it opened. Two young men in the middle of the room are watching the six.
+  INN_LANDLADY: Sit where you like. Not that end. That end is the Surveyor's. He surveys nothing, so he is always in.
+  NARRATOR: At that end sat a man of about {K}.'s age, in a coat that had been slept in, with a full glass before him. He looked {K}. over as one looks over an envelope, for the sender.
+  EXIT
+
+NODE inn.stranger
+  NARRATOR: {K}. sat down across the corner from him. The man moved his glass an inch nearer himself and went on looking.
+  INN_SURVEYOR: You were not born here. And she did not wipe the table for you, so you are not from the hill. Then you were sent for. As what?
+  CHOICE
+    * "As nothing. I am the senior clerk of a bank." TAG rank
+      INN_SURVEYOR: Then there is a desk, and by nine somebody has noticed whether you are at it. I ask because I was sent for myself. As land surveyor.
+    * "Nobody sent for me. I came out for the air."
+      INN_SURVEYOR: For the air. I came for a post. I was sent for, as land surveyor, and I walked the last of it at night, in snow.
+    * "And you? You have the look of a man who was."
+      INN_SURVEYOR: As land surveyor. It is good of you to see it. Nobody here can.
+      > add regard 1
+  NARRATOR: He told it fast, as a thing told often. He had come late one night. The Castle on the hill had known of no surveyor, and within the hour had telephoned that it did. Since then nobody had shown him a field.
+  INN_SURVEYOR: I have two assistants, who were sent to me. I have letters. I have this end of the table. I have everything a surveyor has except land, and leave to go up.
+  PROCURIST [3]: An appointment confirmed by telephone, over nobody's signature. The bank would not open an account on it. He has crossed a country on it.
+  CHOICE
+    * "Your Castle. Has it any say with the courts?" TAG helper
+      INN_SURVEYOR: If it has, it has not told me. It has not told me whether it has a say with me. But one asks after courts as one asks after a doctor. So there is a court, and it has you.
+    * "I was arrested one morning, in my bed. Nobody has said what for."
+      INN_SURVEYOR: By a court? I have not heard of that one. In your bed. Then they knew the house, and the floor, and that you would be in it.
+    * [Say nothing of yourself. Ask what his letters say.]
+      INN_SURVEYOR: That I am taken on, and that my superior is a man who has never heard of me. But you look at the door each time it opens. Somebody expects you somewhere. Do not trouble to deny it.
+  NARRATOR: So {K}. told it, since nobody here could know {him}: the two men before breakfast, the inspector behind a night table in another lodger's room, the bank that expected {him} at nine all the same. The Surveyor heard it as one hears the terms of somebody else's legacy.
+  INN_SURVEYOR: They came to you. Two of them, to the bed, and an inspector after. I have been here since the snow and nobody has once come to me. Nobody accuses me of anything. I have asked for that too. I go up to them, and the road turns aside.
+  NARRATOR: When {K}. got up the Surveyor shook {his} hand for some time. Nobody had congratulated {him} on it before, and {K}. found {himself} standing straighter, and put a stop to it.
+  NIGHTSHIRT [3]: Six peasants heard every word of your arrest and understood none of it. It is the best hearing you have had. They also saw that you enjoyed it.
+  EXIT
+
+NODE inn.assistants
+  NARRATOR: Two young men stood in the middle of the room in tight dark jackets, as alike as a letter and its press copy. When {K}. looked at them, both saluted.
+  INN_ASSISTANTS: We are the Surveyor's assistants. We are waiting for the instruments. He is waiting for them too, and he says that we ought to have brought them.
+  NARRATOR: {K}. asked which of them was which. They gave two names at once, and then, to be of help, changed places.
+  LEDGER [3]: Two assistants, one face, no chain, no stakes, no level. Two wages are being paid for this and entered where he cannot see.
+  EXIT
+
+NODE inn.landlady
+  NARRATOR: The landlady took up the whole of the space behind the counter. She wiped it, slowly, towards {K}.
+  INN_LANDLADY: You are not from the hill and you are not from here. Those are the two things a guest can be. Beer?
+  NARRATOR: It came before {he} had answered, and it was good. {K}. asked what the Surveyor was, then.
+  INN_LANDLADY: The same as you, only he will not go home. Every day he asks me what he may do. I say: nothing. He takes that for the beginning of a conversation.
+  EXIT
+
+// ---------------------------------------------------------------- the room, on any evening
+
+NODE inn.bench
+  NARRATOR: The bench made room for {K}. by not moving. The nearest, an old man with an unlit pipe, addressed {K}.'s shoes.
+  IF inn_visits == 1
+    INN_PEASANT: He says he is the Surveyor. The Castle said no, and then the Castle said yes. So he is. We have no need of one. The fields are where they are.
+    ACCUSED [2]: The hill telephoned that he was unknown, and telephoned again that he was known. The old man has both from an under-steward's son, who held the receiver. It is therefore established.
+  ELSE
+    INN_PEASANT: He has had a letter. He has them often. The white one brings them down, and takes nothing up that we have seen. It keeps him quiet, a letter.
+  EXIT
+
+NODE inn.bench_again
+  NARRATOR: The bench had said what it had to say. It looked at {K}.'s shoes and waited for them to move on.
+  EXIT
+
+NODE inn.table
+  IF inn_visits == 3
+    NARRATOR: He slept with his cheek on his folded arms and his boots wet to the ankle, like a man who has walked uphill all day and arrived where he set out. A letter lay under his elbow, face down. {K}. let it lie.
+    STAIR [3]: He has been up the hill road again. It climbs, and one counts the turnings, and the last turning is to one side. I know no more of it than that.
+  ELSE
+    NARRATOR: The Surveyor had gone back to his glass. He nodded to {K}., and then, since {K}. was still standing there, nodded again.
+  EXIT
+
+NODE inn.counter
+  IF inn_visits == 3
+    NARRATOR: The shutter was down over the counter and a cloth lay over the taps. Behind the wall the landlady slept, audibly, like somebody with nothing pending.
+  ELSE
+    NARRATOR: The landlady was counting something below the counter and did not look up for a guest who had no order to give.
+  EXIT
+
+NODE inn.telephone
+  IF inn_visits == 1
+    NARRATOR: It had a small desk to itself by the counter, a crank, and no directory: the newest thing in the room. The peasants sat so as not to have their backs to it.
+    IF !inn_told_of_telephone
+      > set inn_told_of_telephone
+      INN_LANDLADY: That goes up the hill and nowhere else. Nobody here rings it. Now and then it rings us, and we let it.
+  ELIF inn_visits == 2
+    NARRATOR: The receiver was back on its hook. The peasants sat as before, so as not to have their backs to it. One of them had moved a little farther off.
+  ELSE
+    NARRATOR: The receiver hung on its hook in the dark by the counter. Whatever hummed in it was presumably humming now, with nobody listening.
+  EXIT
+
+NODE inn.stove
+  IF inn_visits == 3
+    NARRATOR: The stove had been let go down. The tiles were still warm to the hand, and for once nobody sat nearest.
+    EXIT
+  NARRATOR: The stove was of green tiles, and gave its heat to whoever sat nearest. Who that was had been settled in this house long ago, and not in favour of guests.
+  BREAKFAST [2]: A warm room, a bench, beer to be had. Supper is past its hour. Sit.
+  EXIT
+
+// ---------------------------------------------------------------- the second visit
+
+NODE inn.second
+  > move inn.taproom
+  NARRATOR: This time the bench went on talking when {he} came in, which {K}. chose to take as progress. In the middle of the room a young man stood waiting, cap in hand, in a close white jacket that shone like the lining of a better one.
+  NARRATOR: The Surveyor was on his feet at his end of the table, holding a sheet of paper up to the lamp.
+  INN_SURVEYOR: You, in the good coat. Come here. You have the look of somebody who answers letters for a living.
+  EXIT
+
+NODE inn.letter
+  NARRATOR: It was on good paper, and signed with a flourish that had long ago stopped being a name. The surveying done so far, it said, had the writer's approval, and the assistants had given satisfaction too. He was to go on as he had begun. He was not being lost sight of.
+  INN_SURVEYOR: I have surveyed nothing. I have not been shown one boundary stone. The assistants have carried my coat, twice, to the wrong house. You answer letters. How does one answer that?
+  LEDGER [3]: Work done, none. Praise received, one letter. The account is in credit and nothing was ever paid in. At the bank nobody writes to complain of that.
+  CHOICE
+    * "Thank them, and say you await their instructions." TAG as_required IF !innocence_inked
+      INN_SURVEYOR: I have written that four times. It is the only letter of mine they have never praised.
+      NARRATOR: He wrote it a fifth time, since a {man|woman|person} of business advised it, and blotted it with his sleeve.
+    * CHECK procurist 3 [Dictate the answer a bank would send.]
+      MOD +1 IF seen(inn.stranger) "The Surveyor has told {him} how matters stand"
+      PASS
+        NARRATOR: {K}. dictated it standing, as at the bank. One thanked the writer for his confidence. One took him at his word. And so that work so well thought of might go on, one asked, by return, for the plans of the land concerned.
+        INN_SURVEYOR: That is how they would write it themselves. So they will know exactly how to leave it lying. It is the best letter I have sent.
+      FAIL
+        NARRATOR: {K}. dictated, and it came with an ease that ought to have warned {him}. Only when the Surveyor read it back did {he} hear it: the undersigned had carried out no work of any kind, was in a position to prove it, and asked that this be placed on record.
+        INN_SURVEYOR: Every word is true. But it reads as if I had been charged with surveying. I cannot send them a denial. They would think there was something in it.
+        NARRATOR: He handed the sheet back. {K}. put it in {his} pocket-book, where it lay among {his} own papers without looking out of place.
+        > give inn_denial
+    * "Do not answer. Praise that nobody contradicts becomes a reference."
+      INN_SURVEYOR: Then in a year I shall have a drawer of commendations and not one field. I must think whether that is not what a career is, here.
+  NARRATOR: The messenger had followed all of it with a smile, and now spoke for the first time.
+  INN_MESSENGER: I shall call again for the answer, if there is one, or if there is not. The letter was handed to me from under a great many others, so it may have lain a while. It is not for me to look at the date.
+  EXIT
+
+NODE inn.messenger
+  NARRATOR: The messenger stood very straight and quite at his ease, like somebody who has been told to wait and has made a profession of it. He smiled at {K}. He smiled, it turned out, at everybody.
+  EXIT
+
+NODE inn.receiver
+  IF inn_offered_telephone
+    NARRATOR: Nobody sat near the telephone, and the receiver was on its hook.
+  ELSE
+    > set inn_offered_telephone
+    NARRATOR: Nobody sat near the telephone. The Surveyor called across the room that a guest might use it: that was not forbidden, he had been told, only not advised.
+  CHOICE
+    * [Lift the receiver.] DOOR
+      -> inn.hum
+    * [Leave it on its hook.]
+      NARRATOR: {K}. took {his} hand back. The Surveyor nodded, as at a decision he had come to himself on a good many evenings.
+      EXIT
+
+NODE inn.hum
+  > set inn_lifted
+  DOORKEEPER: Not now. Nobody has said that a guest may not. Nobody has said who is at the other end, which is not the same as nobody.
+  > sound castle_hum
+  NARRATOR: No exchange answered. What came was the sound a school makes from three streets off, when every class is reciting something different, except that it came from much farther than any school and never drew breath.
+  NARRATOR: {K}. listened longer than {he} would have waited for any client. Then one voice came up out of the rest, near and severe.
+  INN_VOICE: Who is speaking?
+  CHOICE
+    * "{Josef} {K}., senior clerk of the bank." TAG rank
+      INN_VOICE: We have nothing under bank. You are not entered, so you cannot very well be speaking. Hang up, please, and leave the line to those who are.
+      > set inn_gave_name
+    * "The Surveyor's new assistant."
+      INN_VOICE: He has two. A third was not sent. Then he has engaged one himself. His zeal will be acknowledged in the next letter.
+      > set inn_said_assistant
+      > add use 1
+    * "When may the Surveyor come up?"
+      INN_VOICE: Not tomorrow. Nor on any other day that I have in front of me.
+      > set inn_asked_when
+      > add regard 1
+    * [Say nothing. Listen.]
+      NARRATOR: The voice asked a second time and did not ask a third. It did not ring off. It went back in among the others, as a clerk steps back into a full office and shuts the door.
+  NARRATOR: The hum went on after it. {K}. hung up. On the bench nobody had turned round, and nobody had missed a word.
+  EXIT
+
+// ---------------------------------------------------------------- the third visit
+
+NODE inn.third
+  > move inn.taproom
+  NARRATOR: It was later than {he} had meant. The bench was empty, the shutter was down over the counter, and one lamp had been left burning over the long table.
+  NARRATOR: Under it the Surveyor slept with his head on his arms and his glass by his ear. Across from him, in a travelling fur, with a briefcase on his knees, sat a small clean gentleman who was plainly waiting for a room, and not this one.
+  WINDOW [2]: Nobody is at the pane, and nobody on the bench. Of the two who are here, neither is looking at you.
+  EXIT
+
+NODE inn.night
+  NARRATOR: The gentleman begged {K}. to sit. He was a secretary from the hill, bound for the other inn, where the gentlemen put up. He had mistaken the lamp, and was now too sleepy to stand. He gave his name and his chief's, and {K}. caught neither.
+  IF inn_said_assistant
+    INN_SECRETARY: You will be the third assistant. It was telephoned up. No? It is entered, so I should not deny it too loudly.
+  INN_SECRETARY: I must warn you, it is only fair. By day an applicant is expected. One has his file, one refuses him in good order. But a secretary surprised at night, unannounced, must grant whatever he is asked. There is no defence. Our whole protection is that applicants sleep.
+  NARRATOR: He looked at {K}. with dread and some fondness, as a cashier looks at a client who may be about to withdraw everything. Across the table the Surveyor breathed into his sleeve.
+  PLEA [3]: An applicant, gentlemen, at night, unannounced, before an official who has stated of his own accord that he must grant. I ask you to observe that every term of it is met in your person.
+  CHOICE
+    * "Then I ask. There are proceedings against me. Have them stopped." ONCE TAG helper
+      INN_SECRETARY: Proceedings. Against you? I do not ask by whom. It is not by us. We accuse nobody up there. We have never had the staff. So I may refuse you. You cannot know what that is, at this hour, to be able to refuse. I am most obliged.
+      NARRATOR: He reached across the table and shook {K}.'s hand in both of his.
+      > set inn_asked_for_self
+      LOOP
+    * [Ask it for the man asleep: that he be let in, and shown his land.] DOOR
+      DOORKEEPER: Not now. It is his door, and he is not at it. Nobody has said that somebody else may not ask at it. I have not seen one opened that way.
+      INN_SECRETARY: Oh, that is hard of you. That one is ours. Granted, then. All of it. I have no choice.
+      INN_SECRETARY: Only, a thing granted at night is not written down. It is handed over, to the applicant, on the spot. Is he taking it?
+      NARRATOR: They both looked at the Surveyor. He slept on, with the face of a man who is being refused something in a dream. {K}. offered to carry it to him. It could no more be carried, the secretary said, than a handshake.
+      > set inn_asked_for_surveyor
+      > add regard 2
+    * CHECK twenty_hands 3 [Wake him.]
+      PASS
+        TWENTY_HANDS: You have taken him by the shoulder. You have shaken him twice. He has lifted his head and said that the assistants are to put it back.
+        INN_SECRETARY: Ah. Now he has been woken for me, so he is announced, and an applicant who is announced I can deal with. He is to apply in the morning, in writing. Good night.
+        NARRATOR: The Surveyor looked from one to the other, found nothing in it that concerned him, and laid his head down on the other cheek.
+      FAIL
+        TWENTY_HANDS: You have reached across the table. You have knocked over his glass. It was full. It has been full since you first saw it.
+        NARRATOR: The beer ran down the board towards the secretary, who snatched up his briefcase and both elbows and was, for the first time, wide awake. The Surveyor drew his sleeve out of the wet without opening his eyes.
+        INN_SECRETARY: There. I am awake, and a secretary who is awake is not surprised by anybody. It was a near thing. I thank you. Now one may sleep.
+      > set inn_tried_waking
+    * [Say nothing. Let him talk.]
+      NARRATOR: He explained how seldom it happened, and why, and what an applicant would feel who understood his chance, and that the official, underneath, would be glad of it. Each sentence took longer than the last to come to its end, and the last did not.
+  -> inn.night_end
+
+NODE inn.night_end
+  NARRATOR: Not long after, the secretary slept as well, upright, with both hands on his briefcase. {K}. sat on between two sleeping men, wide awake, at an hour when, by the secretary's account, anything asked had to be granted, and could think of nothing on that hill that {he} wanted.
+  BREAKFAST [2]: Two men asleep at one table and not a bed between them. You at least know where yours is. It is the usual hour for it.
+  > offer inn_night_hour
+  NARRATOR: {He} turned the lamp down, as one does on leaving an office where others are still at work, and let {himself} out on to the bridge.
+  IF inn_asked_for_surveyor and inn_asked_for_self
+    FILE: The accused made two applications at night to an authority that is not the Court: one for {himself}, which was refused, and one for another person, which was granted. Neither had any effect.
+  ELIF inn_asked_for_surveyor
+    FILE: The accused made an application at night on behalf of another person, to an authority that is not the Court. It was granted. No use was made of it.
+  ELIF inn_asked_for_self
+    FILE: The accused applied to have the proceedings stopped. The application was made to an authority that is not the Court, which was glad to refuse it.
+  ELIF inn_tried_waking
+    FILE: The accused disturbed the sleep of two persons at an inn. Neither is known to the Court. Both have been entered.
+  ELSE
+    FILE: The accused remained awake at an inn while two other persons slept. Nothing was applied for.
+  -> town.late
+
+// ---------------------------------------------------------------- the way out
+
+NODE inn.door
+  IF inn_visits == 1
+    NARRATOR: Outside, the bridge was where {he} had left it. Across the river the hill had put on a few lights, and from here one could not see where its road went.
+    IF seen(inn.stranger)
+      FILE: The accused described {his} arrest to a person unconnected with the proceedings, and was congratulated. The person is a land surveyor. No land is at issue.
+    ELSE
+      FILE: The accused was at an inn by the bridge for part of an evening and spoke to nobody of consequence. The inn has been entered.
+  ELIF inn_visits == 2
+    NARRATOR: On the bridge {he} stopped and listened. There was the river, and a cart, and nothing that hummed. The messenger had come out behind {him} and was walking home, without hurry, the other way from the hill.
+    IF inn_gave_name
+      FILE: The accused gave {his} name and position by telephone to an authority that is not the Court. The authority declined to enter them.
+    ELIF inn_said_assistant
+      FILE: The accused described {himself} by telephone as assistant to a land surveyor. The Court has no knowledge of this employment. It has been entered.
+    ELIF inn_asked_when
+      FILE: The accused inquired by telephone when another person might be admitted. In {his} own matter no inquiry was made.
+    ELIF inn_lifted
+      FILE: The accused listened at a telephone for some minutes and did not give {his} name. It is not known who was at the other end.
+    ELSE
+      FILE: The accused was at the Bridge Inn a second time. A letter of commendation was read there. The commendation was not {hers}.
+  ELSE
+    NARRATOR: {K}. went out as quietly as one leaves a room where a meeting is in progress. Neither of them stirred.
+    FILE: The accused entered an inn at a late hour, found two persons there, and made no application to either.
+  -> town.late

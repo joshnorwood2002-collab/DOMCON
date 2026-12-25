@@ -368,7 +368,9 @@ as an unfavourable one: to defend yourself is to be entered.**
 
 ### Breath and Standing
 
-Two reserves of six points each.
+Two reserves. Standing is six points. Breath is four and the Attic's score:
+five for a mind with little of the Attic in it, eight for one that has a great
+deal, and six for Josef K.
 
 **Breath** is spent in Court air, on stairs, in shouting. At 2 or less K. is
 *short of breath*: in a decisive scene the decisive choice is replaced by

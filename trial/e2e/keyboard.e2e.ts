@@ -118,6 +118,11 @@ for (const [name, options] of [
     // ---- Begin.
     await tabTo(page, named('Begin'), 'Begin', 10, true);
     await page.keyboard.press('Enter');
+    // The form: whoever the office has entered is taken as they stand.
+    for (const last of ['Next', 'Next', 'Open the file']) {
+      await tabTo(page, named(last), last, 40);
+      await page.keyboard.press('Enter');
+    }
     await page.locator('.sheet .page .e').first().waitFor();
 
     // ---- lines: Space and Enter continue, wherever the focus is not on another control.
@@ -218,6 +223,10 @@ test('a portrait is opened large and put back from the keyboard, and the focus r
   const { page, context, errors } = await openGame(harness, { ...PHONE, hasTouch: false, isMobile: false }, 'e2e&seed=9', fastPace);
   await tabTo(page, named('Begin'), 'Begin');
   await page.keyboard.press('Enter');
+  for (const last of ['Next', 'Next', 'Open the file']) {
+    await tabTo(page, named(last), last, 40);
+    await page.keyboard.press('Enter');
+  }
   await page.locator('.sheet .page .e').first().waitFor();
   for (let i = 0; i < 300 && (await page.locator('.sheet .page button.card').count()) === 0; i++) {
     if ((await page.locator('.sheet .continue:visible').count()) > 0) await page.keyboard.press('Enter');

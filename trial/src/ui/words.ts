@@ -5,6 +5,34 @@
 
 import type { CheckResult, Id, Modifier, Notice, Story } from '../contracts.ts';
 
+/**
+ * Prints the protagonist's words into a text read straight from the story
+ * (a name, an ABOUT), where they still stand in braces: Engine.tell, as a
+ * rule. The functions below that read names from the story take one.
+ */
+export type Tell = (text: string) => string;
+
+/** Leaves a text as it is: for a story that is known to name nobody. */
+const asWritten: Tell = (text) => text;
+
+/**
+ * The interface's own words for the protagonist, as the script would write
+ * them: handed to Engine.tell, which prints "K.", "his", "M.", "her", "T.",
+ * "their". Nothing in the interface names the protagonist outright.
+ */
+export const OWN = {
+  /** The speaker's label on what the protagonist says, and their side of the dice. */
+  letter: '{K}.',
+  /** The name as the file has it. */
+  name: '{Josef} {K}.',
+  /** How strangers address them. */
+  addressed: '{Herr} {K}.',
+  /** The paragraphs at the foot of the page. */
+  mayDo: 'What {K}. may do',
+  habits: '{His} habits',
+  pockets: 'In {his} pockets',
+} as const;
+
 /** A real minus sign, so that "−1" does not read as a hyphen. */
 const MINUS = '−';
 
@@ -60,8 +88,8 @@ export function monthText(month: number): string {
 }
 
 /** A voice's name as it is set on the page: capitals. */
-export function voiceName(story: Story, id: Id): string {
-  return (story.voices[id]?.name ?? id).toUpperCase();
+export function voiceName(story: Story, id: Id, tell: Tell = asWritten): string {
+  return tell(story.voices[id]?.name ?? id).toUpperCase();
 }
 
 /**
@@ -69,46 +97,46 @@ export function voiceName(story: Story, id: Id): string {
  * accounts of conduct, the habit tallies (the option itself carried the
  * word) and the script's own bookkeeping.
  */
-export function noticeText(story: Story, notice: Notice): string | null {
+export function noticeText(story: Story, notice: Notice, tell: Tell = asWritten): string | null {
   switch (notice.kind) {
     case 'meter': {
       if (notice.delta === 0) return null;
-      return `${story.meters[notice.id]?.name ?? notice.id} ${signed(notice.delta)}`;
+      return `${tell(story.meters[notice.id]?.name ?? notice.id)} ${signed(notice.delta)}`;
     }
     case 'counter': {
       const counter = story.counters[notice.id];
       if (!counter || counter.kind !== 'purse' || notice.delta === 0) return null;
-      return `${counter.name} ${signed(notice.delta)}`;
+      return `${tell(counter.name)} ${signed(notice.delta)}`;
     }
     case 'item': {
-      const name = story.items[notice.id]?.name ?? notice.id;
+      const name = tell(story.items[notice.id]?.name ?? notice.id);
       return notice.gained ? `Pocketed: ${name}` : `Gone: ${name}`;
     }
     case 'point':
       return 'A point to place';
     case 'idea': {
-      const name = story.ideas[notice.id]?.name ?? notice.id;
+      const name = tell(story.ideas[notice.id]?.name ?? notice.id);
       return notice.what === 'offered' ? `For the Submission: ${name}` : `Fair-copied: ${name}`;
     }
     case 'task': {
-      const name = story.tasks[notice.id]?.name ?? notice.id;
+      const name = tell(story.tasks[notice.id]?.name ?? notice.id);
       return notice.what === 'opened' ? `To see to: ${name}` : `Seen to: ${name}`;
     }
     case 'voice': {
       if (notice.delta === 0) return null;
-      if (notice.habit) return `${voiceName(story, notice.id)} grows from habit`;
-      return `${voiceName(story, notice.id)} ${signed(notice.delta)}`;
+      if (notice.habit) return `${voiceName(story, notice.id, tell)} grows from habit`;
+      return `${voiceName(story, notice.id, tell)} ${signed(notice.delta)}`;
     }
   }
 }
 
 /** What a paragraph or a thing changes, in words: "The Ledger −1". Flags are the script's business and say nothing. */
-export function modifierText(story: Story, modifier: Modifier): string | null {
+export function modifierText(story: Story, modifier: Modifier, tell: Tell = asWritten): string | null {
   switch (modifier.m) {
     case 'voice':
-      return `${story.voices[modifier.id]?.name ?? modifier.id} ${signed(modifier.n)}`;
+      return `${tell(story.voices[modifier.id]?.name ?? modifier.id)} ${signed(modifier.n)}`;
     case 'meter':
-      return `${story.meters[modifier.id]?.name ?? modifier.id} at most ${signed(modifier.n)}`;
+      return `${tell(story.meters[modifier.id]?.name ?? modifier.id)} at most ${signed(modifier.n)}`;
     case 'flag':
       return null;
   }

@@ -1,13 +1,17 @@
-// The interface as a whole: the cover and the open notebook, and the passing
-// between them. It keeps the settings, saves the game after every move, keeps
-// the archive of endings reached, and hands key presses to whichever screen is
-// showing. It talks to the engine, the art and the sound only through the
+// The interface as a whole: the cover, the form on which the accused is
+// entered, and the open notebook, and the passing between them. It keeps the
+// settings, saves the game after every move, keeps the archive of endings
+// reached, remembers the protagonist last made, and hands key presses to
+// whichever screen is showing. It talks to the engine, the art and the sound only through the
 // contracts; src/main.ts hands in the two functions that turn a game into
 // text and back.
 
-import type { Art, AudioEngine, Disposition, Engine, GameState, Id, Protagonist, SaveStore, Settings } from '../contracts.ts';
+import type { Art, AudioEngine, Engine, GameState, Id, SaveStore, Settings } from '../contracts.ts';
+import { enterSomebody, firstBuild, recall, remember, whose } from './accused.ts';
+import type { Made } from './accused.ts';
 import { openArchive } from './archive.ts';
 import { buildCover } from './cover.ts';
+import { buildCreation } from './creation.ts';
 import { dialogOpen } from './dialog.ts';
 import { clear, el } from './dom.ts';
 import { createGameScreen } from './game.ts';
@@ -36,12 +40,7 @@ export interface InterfaceDeps {
   readSave(text: string): { state: GameState; revised: boolean } | null;
 }
 
-/** A protagonist as the form a new game begins with hands them over. */
-export interface Made {
-  readonly who: Protagonist;
-  /** Their starting character in the player's own proportions, or null for the story's ready-made one. */
-  readonly disposition: Disposition | null;
-}
+export type { Made } from './accused.ts';
 
 export interface Interface {
   /** Shows the cover. Call once, when the page is ready. */
@@ -118,7 +117,7 @@ export function createInterface(deps: InterfaceDeps): Interface {
         game?.settingsChanged();
         showCover();
       },
-      ...(inGame ? { onShutNotebook: showCover } : {}),
+      ...(inGame ? { onShutNotebook: () => showCover() } : {}),
     });
   }
 
@@ -149,8 +148,8 @@ export function createInterface(deps: InterfaceDeps): Interface {
   }
 
   function begin(made?: Made): void {
-    const build = Object.keys(story.builds)[0];
-    if (build === undefined) return;
+    const build = firstBuild(story);
+    if (build === null) return;
     const events = engine.start({
       build,
       seed: deps.seed(),
@@ -169,24 +168,63 @@ export function createInterface(deps: InterfaceDeps): Interface {
       return;
     }
     engine.load(saved.state);
-    openGame().resume(saved.revised ? 'Resumed. The script has been revised since this page was written: whatever was being said is over, and K. is where he was.' : 'Resumed.');
+    // Told after the load, so that it is said of whoever this file is about.
+    openGame().resume(saved.revised ? engine.tell('Resumed. The script has been revised since this page was written: whatever was being said is over, and {K}. is where {he} was.') : 'Resumed.');
+  }
+
+  /**
+   * The form a new game begins with. It arrives filled in: with the
+   * protagonist made on this device the last time, or with somebody the
+   * office has entered. Nothing is begun, and the game in progress is not
+   * touched, until the form is completed.
+   */
+  function showForm(): void {
+    const build = firstBuild(story);
+    if (build === null) return;
+    const seed = deps.seed();
+    const office = enterSomebody(engine, deps.art.wardrobe(), seed);
+    const form = buildCreation({
+      engine,
+      art: deps.art,
+      build,
+      entered: recall(store, engine, office) ?? office,
+      seed,
+      onBack: () => showCover(true),
+      onDone(made) {
+        try {
+          begin(made);
+        } catch {
+          // The engine refuses a character its rules do not allow: the form stays, and says so.
+          return 'The file could not be opened as it stands.';
+        }
+        remember(store, made);
+        return null;
+      },
+    });
+    game = null;
+    clear(stage);
+    stage.appendChild(form.root);
+    form.focus();
   }
 
   /** The file of a finished game is closed: it goes into the archive and the notebook is shut. */
   function closeFile(ending: Id): void {
-    addToArchive(store, { id: ending, date: new Date().toISOString().slice(0, 10), leaves: engine.state.file.length });
+    addToArchive(store, { id: ending, date: new Date().toISOString().slice(0, 10), leaves: engine.state.file.length, who: whose(engine, engine.state.who) });
     store.remove(SAVE_SLOT);
     showCover();
   }
 
   function resumeLine(state: GameState): string {
     const chapter = state.chapter === null ? undefined : story.chapters[state.chapter];
-    const parts = chapter ? [monthText(chapter.month), chapter.name] : [];
+    // Whose file it is, first.
+    const parts = [whose(engine, state.who)];
+    if (chapter) parts.push(monthText(chapter.month), engine.tell(chapter.name, state.who));
     parts.push(leavesText(state.file.length));
     return parts.join(' · ');
   }
 
-  function showCover(): void {
+  /** Shows the cover. Coming back from the form, the focus returns to Begin, where it was. */
+  function showCover(fromForm = false): void {
     game = null;
     sound.ambience(null);
     const saved = savedGame();
@@ -198,16 +236,16 @@ export function createInterface(deps: InterfaceDeps): Interface {
         version: deps.version,
         art: deps.art,
         resume: saved ? resumeLine(saved.state) : null,
-        onBegin: () => begin(),
+        onBegin: showForm,
         onResume: resume,
         onArchive: () => openArchive(deps.root, story, loadArchive(store)),
         onSettings: showSettings,
       }),
     );
     // Coming back to the cover, the focus has nowhere to be: it goes to the first thing on it.
-    if (shownBefore) stage.querySelector<HTMLElement>('.cover-button')?.focus({ preventScroll: true });
+    if (shownBefore) stage.querySelector<HTMLElement>(fromForm ? '.cover-begin' : '.cover-button')?.focus({ preventScroll: true });
     shownBefore = true;
   }
 
-  return { start: showCover, begin, settings };
+  return { start: () => showCover(), begin, settings };
 }

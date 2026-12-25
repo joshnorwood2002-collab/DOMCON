@@ -61,6 +61,8 @@ export function openArchive(host: HTMLElement, story: Story, entries: readonly A
         'reached',
         el('h3', { class: 'frame-name', text: ending.name }),
         el('p', { class: 'frame-about', text: ending.about }),
+        // Whose file it was. A file closed before the accused had a name of their own says nothing.
+        last.who ? el('p', { class: 'typed frame-whose', text: `In the matter of ${last.who}` }) : null,
         el('p', { class: 'typed frame-when', text: `${dateText(last.date)}. ${leavesText(last.leaves)}.` }),
         times.length > 1 ? el('p', { class: 'typed frame-when', text: `Reached ${countWord(times.length)} times.` }) : null,
       ),

@@ -4,7 +4,8 @@
 
 import type { OptionView, PlaceView, Story } from '../contracts.ts';
 import { el } from './dom.ts';
-import { checkKind, difficultyName, percent, voiceName } from './words.ts';
+import { OWN, checkKind, difficultyName, percent, voiceName } from './words.ts';
+import type { Tell } from './words.ts';
 
 export interface Numbered {
   readonly node: HTMLElement;
@@ -27,10 +28,10 @@ function paragraph(n: number, extra: string, body: HTMLElement, onPick: (() => v
   return el('li', {}, item);
 }
 
-function optionBody(story: Story, option: OptionView): HTMLElement {
+function optionBody(story: Story, tell: Tell, option: OptionView): HTMLElement {
   const body = el('span', 'choice-body');
   if (option.tag !== undefined) {
-    const habit = story.counters[option.tag]?.name ?? option.tag;
+    const habit = tell(story.counters[option.tag]?.name ?? option.tag);
     body.appendChild(el('span', { class: 'tag', text: habit }));
     body.appendChild(document.createTextNode(' '));
   }
@@ -41,22 +42,22 @@ function optionBody(story: Story, option: OptionView): HTMLElement {
   }
   if (option.check) {
     const check = option.check;
-    const line = `${checkKind(check)} · ${voiceName(story, check.voice)} · ${difficultyName(check.difficulty)} · ${check.locked ? 'adjourned' : percent(check.chance)}`;
+    const line = `${checkKind(check)} · ${voiceName(story, check.voice, tell)} · ${difficultyName(check.difficulty)} · ${check.locked ? 'adjourned' : percent(check.chance)}`;
     body.appendChild(el('span', { class: 'check-line', text: line }));
   }
   return body;
 }
 
-/** The options of a choice, in the order the engine gives them. */
-export function optionList(story: Story, options: readonly OptionView[], choose: (key: string) => void): Numbered {
+/** The options of a choice, in the order the engine gives them. `tell` prints the protagonist's words (Engine.tell). */
+export function optionList(story: Story, tell: Tell, options: readonly OptionView[], choose: (key: string) => void): Numbered {
   const picks: ((() => void) | null)[] = [];
-  const list = el('ol', { class: 'choices', aria: { label: 'What K. may do' } });
+  const list = el('ol', { class: 'choices', aria: { label: tell(OWN.mayDo) } });
   options.forEach((option, index) => {
     const locked = option.check?.locked === true;
     const onPick = locked ? null : () => choose(option.key);
     picks.push(onPick);
     const extra = `${option.door ? ' door' : ''}${locked ? ' locked' : ''}${option.chosenBefore ? ' before' : ''}`;
-    list.appendChild(paragraph(index + 1, extra, optionBody(story, option), onPick));
+    list.appendChild(paragraph(index + 1, extra, optionBody(story, tell, option), onPick));
   });
   return { node: list, pick: (n) => picks[n - 1]?.() };
 }

@@ -1,5 +1,352 @@
-// STAND-IN, being written: the variety on the meadow.
+// The town: the variety on the meadow (docs/WORLD.md, section 3). A ring with
+// a gallery over it, a cage in the passage to the animals, a table under a
+// placard. After "Up in the Gallery", "A Report to an Academy" and "A Hunger
+// Artist"; the table is the Theatre's (96-town.docket, theatre.begin).
+//
+// Three visits and an "as it was". What is in the cage goes by the year as
+// well as by the visits: a man in the straw until the ninth month or the
+// third visit, whichever comes first, and after that a panther.
+//
+// One door (the stair down to the ring, on the first visit). Reads: month,
+// seen(interim.eight), seen(theatre.begin): on the last evening of the year
+// the way out (fair.leave) goes past the Theatre's table, after the visit's FILE line. Sets (all its own, all read here):
+// fair_saw_man, fair_stood_at_cage, fair_left_early, fair_called_halt,
+// fair_turned_back, fair_wept, fair_met_peter, fair_heard_artist,
+// fair_reckoned, fair_saw_panther, fair_asked_overseer, fair_board_painted,
+// fair_read_placard, fair_board_asked, fair_tried_count. Gives: fair_board. Offers: fair_way_out.
+
+COUNTER fair_visits
+  ABOUT: Evenings at the variety.
+
+CHARACTER fair_rider "The rider"
+  ROLE: On a dapple-grey
+  LOOK: build=slight age=young hair=bun dress=dress pose=arms_out medium=colour
+
+CHARACTER fair_director "The director"
+  ROLE: Of the variety
+  LOOK: build=stout age=old hair=bald head=top_hat face=whiskers dress=frock_coat prop=rod
+
+CHARACTER fair_red_peter "Red Peter"
+  ROLE: Variety artist. The name was not his choice.
+  LOOK: build=small age=middle hair=tousled face=full_beard dress=suit pose=sitting
+
+CHARACTER fair_hunger_artist "The man in the straw"
+  ROLE: Fasting
+  LOOK: build=slight age=old hair=short face=stubble dress=jumper pose=sitting eyes=hollow medium=pencil
+
+CHARACTER fair_overseer "An overseer"
+  ROLE: Of the variety's hands
+  LOOK: build=stout age=middle hair=cropped head=cap face=moustache dress=overcoat prop=notebook
+
+ITEM fair_board "A small board from a cage"
+  ABOUT: For the number of days. The painted figure is the forty-first. It was out of date for a long time, and nobody can say by how much.
+
+IDEA fair_way_out "Not Freedom. A Way Out"
+  PROMPT: What I have wanted of these proceedings is to be free of them. A performer at the variety, on whose evidence I do not otherwise rely, distinguishes between freedom and a way out, and tells me that he asked only for the second. I note the distinction. I have not yet made out on whose side it is.
+  WHILE: plea -1
+  RESULT: I withdraw nothing. I add that I should be content with less than freedom: with being shown one direction, no matter which, in which the matter is open. I am informed that such a direction is found by ceasing to be what one was. I leave the sentence in, and have not yet asked what I should be instead.
+  AFTER: stair +1
+  ENTRY: The accused submitted that {he} would accept a way out. None was specified.
+
+LOCATION fair.tent "The variety on the meadow"
+  ART fair
+  ABOUT: A ring under canvas, with a gallery over it. The passage to the animals goes past a cage. By the hatch, a table under a placard.
+  SPOT gallery "The stair to the gallery" -> fair.gallery IF fair_visits == 1
+  SPOT in_ring "The rider" AS fair_rider -> fair.gallery IF fair_visits == 1
+  SPOT in_ring "Red Peter, receiving" AS fair_red_peter -> fair.peter IF fair_visits == 2
+  SPOT in_ring "An overseer" AS fair_overseer -> fair.overseer IF fair_visits == 3
+  SPOT in_cage "The man in the straw" AS fair_hunger_artist -> fair.straw_passed IF month < 9 and fair_visits == 1
+  SPOT in_cage "The man in the straw" AS fair_hunger_artist -> fair.straw IF month < 9 and fair_visits == 2
+  SPOT cage "The crowd at the cage" -> fair.panther IF month >= 9 or fair_visits >= 3
+  SPOT at_table "A gentleman at the table, with a pen" AS theatre_clerk -> fair.placard IF seen(interim.eight)
+  SPOT placard "The table under the placard. Tonight somebody is sitting at it." -> fair.placard IF seen(interim.eight)
+  SPOT placard "The table under the placard" -> fair.placard
+  SPOT middle "The way out, across the meadow" -> fair.out
 
 NODE fair.begin
-  NARRATOR: {He} walked as far as the lights on the meadow, stood a while at the edge of them, and walked back.
-  -> interim.evenings
+  > add fair_visits 1
+  > move fair.tent
+  > sound fair_organ
+  IF seen(interim.eight)
+    NARRATOR: Two trumpets could be heard across the meadow that evening, and they were not playing the same thing. They were being blown at the table by the hatch.
+  IF fair_visits == 1
+    -> fair.first
+  IF fair_visits == 2
+    -> fair.second
+  IF fair_visits == 3
+    -> fair.third
+  -> fair.as_it_was
+
+// ---------------------------------------------------------------- the first visit: the gallery
+
+NODE fair.first
+  NARRATOR: The variety had put up its canvas on the meadow, beyond the last street lamps. {K}. paid at a hatch for a seat in the gallery: the cheapest there was, and the one in which nobody from the bank would look for {him}.
+  NARRATOR: Inside, a steam organ was playing a march faster than anybody could have marched to it. A passage went on past the ring to the animals, and at its narrowest stood a cage, so that everybody had to pass it and nobody had to stop.
+  IF month >= 9
+    NARRATOR: A young panther was walking up and down in it. Here people did stop, and had to be asked to let others by.
+  ELSE
+    > set fair_saw_man
+    NARRATOR: In it were straw, a clock and a man in black tights, sitting very still. People went past him at the pace of people who have paid to see something else.
+  STAIR [2]: Four flights of plank, a landing at each tier, the air warmer on each. At the top, a bench with your number on it and nothing else. I recommend it.
+  EXIT
+
+NODE fair.straw_passed
+  IF fair_stood_at_cage
+    NARRATOR: {K}. went back to it. This time nobody came up behind. After a moment {he} had moved on all the same.
+    EXIT
+  > set fair_stood_at_cage
+  NARRATOR: A board on the bars gave the number of days, in figures carefully painted and since cracked. The man in the straw was looking at the clock, which was all the furniture the cage had, and did not look away from it for a visitor.
+  BREAKFAST [2]: No table, no plate, no usual hour for anything. He has arranged a situation without resources and sat down in it. You have not had supper either.
+  NARRATOR: A family came up behind on its way to the animals and carried {K}. on with it for some yards. Whether {he} had meant to stay was by then no longer a question.
+  EXIT
+
+NODE fair.gallery
+  NARRATOR: The stair came out under the canvas, where the heat of the lamps collected. {K}. found {his} number on a bench between a soldier and a woman with a bag of plums.
+  > sound applause
+  NARRATOR: Below, two men in livery drew back a curtain and the rider came in on a dapple-grey, in white and red, bowing before there was anything to bow for. The director went the whole way round beside her with his whip held behind his back, like something he was minding for a lady.
+  NARRATOR: He had lifted her on to the horse as one puts a grandchild into a train. Before the great leap he raised both hands to the band and begged it for silence.
+  LEDGER [2]: That is the thirty-first round. Nowhere is it entered how many are required of her, or who is to be told when she cannot do another.
+  DOORKEEPER: Not now. It is not forbidden to go down to the ring. It is only that nobody has, and that she is smiling.
+  CHOICE
+    * [Go down before the closing march, ahead of the crowd.] TAG haste
+      > set fair_left_early
+      IF month >= 9
+        NARRATOR: {K}. had the stair to {himself}, and then the passage. In the cage the panther turned at the bars and came back. It did not need anybody to stop.
+      ELSE
+        NARRATOR: {K}. had the stair to {himself}, and then the passage. In the cage the man in the straw lifted his head at the sound of one person walking slowly, and lowered it when the steps went by.
+    * CHECK twenty_hands 5 [Run down through all the tiers and shout for it to stop.] DOOR
+      MOD +2 IF haste >= 2 "{He} is practised at getting up before the end"
+      PASS
+        NARRATOR: {K}. was at the barrier before anything in {him} had been consulted, and had shouted. The band, which could follow anything, took the shout for the end of a bar and closed on it with a flourish.
+        FAIR_DIRECTOR: The {gentleman|lady|visitor} was afraid for her. Ladies and gentlemen, there is no finer tribute.
+        NARRATOR: The rider bowed from the saddle, and the house clapped for {K}. as for a number that had not been on the bill. Then the horse was started again.
+        TWENTY_HANDS [2]: You have stopped it. It has gone on. You have been thanked, and shown back up by a man in livery, and you have gone.
+        > set fair_called_halt
+      FAIL
+        NARRATOR: {K}. got down two tiers. On the third a man in livery stood across the gangway and asked, with great civility, whether the {gentleman|lady|visitor} was unwell: the way out for those who were unwell was on the other side.
+        NARRATOR: By the time {he} had given satisfactory answers about {his} health, the leap had been made. {He} found {himself} standing in a gangway, clapping with one hand against a rail.
+        > set fair_turned_back
+    * [Stay on the bench, with your arms on the rail.]
+      NARRATOR: The rider was not ill and nobody was driving her; the director kissed her on both cheeks as if no applause could be enough. {K}. put {his} forehead on {his} arms, to rest it.
+      > sound applause
+      NARRATOR: The closing march went by somewhere below. When the benches emptied, {his} sleeve was wet through, and {he} looked up into the canvas for the place where it let in the rain.
+      WINDOW: The woman with the plums has been watching you since the leap.
+      > set fair_wept
+  -> fair.out
+
+// ---------------------------------------------------------------- the second visit: Red Peter, and the man in the straw
+
+NODE fair.second
+  NARRATOR: {K}. came late, for the end of the bill. The last number was an ape in evening dress, who drank a glass of wine at a small table, lit a pipe, and wished the house good night in a clear voice.
+  > sound applause
+  NARRATOR: Afterwards the artist received. A rocking chair had been set in the ring for him, and a man from the management let callers through the barrier one at a time, on no principle that could be made out.
+  IF month >= 9
+    NARRATOR: In the passage they were standing four deep at the cage.
+  ELSE
+    > set fair_saw_man
+    NARRATOR: In the passage the cage had nobody in front of it. The board on its bars gave a number of days in cracked paint.
+  PROCURIST [3]: An artist of the first rank, with a manager on his door. You are a senior clerk standing in sawdust. Go in as if you had been announced.
+  EXIT
+
+NODE fair.peter
+  IF fair_met_peter
+    NARRATOR: The man from the management let {him} through again, without surprise. The ape rose again and shook hands again, exactly as before.
+  ELSE
+    > set fair_met_peter
+    NARRATOR: The ape sat with his hands in his trouser pockets and a bottle of wine at his elbow. He had a red scar on one cheek, and he got up for each caller, limping a little.
+    FAIR_RED_PETER: You will shake hands. It was the first thing I learned, and it shows that one has nothing to hide.
+    NARRATOR: The hand was long, dry and warm, and let go at exactly the right moment.
+  CHOICE
+    * "How did you get out of the cage?" ONCE
+      FAIR_RED_PETER: I did not get out of it. People will have it that I did. It was three sides of bars made fast to a crate. I could not stand up in it and I could not sit down, and it had no outside that I could reach. So I went the one way it was open, which was towards the sailors. I learned to spit. Then the pipe. The schnapps took longest.
+      LOOP
+    * "Then you are free now." ONCE
+      FAIR_RED_PETER: Be exact, please. Freedom I never asked for, then or since. I asked for a way out, and should have taken any that was going. People here use the large word for the small thing, and it is with the large word that they are cheated.
+      DOORKEEPER [2]: He did not ask whether it was permitted. Nobody had told him that it was not.
+      > offer fair_way_out
+      LOOP
+    * "Could a {man|woman|person} in a difficulty do what you did?" ONCE
+      FAIR_RED_PETER: I am asked that often, and never by anybody in a cage. I can only say what it cost. I wore out several teachers; the first began to behave like an ape and was taken to a sanatorium. And nobody promised me that the bars would be opened if I became like the sailors. It is not promised. One does it without. I do not recommend it, and I do not ask what you think of it. I am giving an account.
+      > add use 1
+      LOOP
+    * [Look at the scar on his cheek.] ONCE
+      FAIR_RED_PETER: That was the first shot, and it gave me my name, which I dislike. The second went in below the hip. Callers who ask are shown it; I have only to take down my trousers. A newspaper has objected. I should like the gentleman who wrote that to be shot in the same place and then asked to keep his trousers up.
+      LOOP
+    * [Thank him, and make room for the next caller.]
+      NARRATOR: The ape sat down, put his hands back in his pockets, and was at home again before {K}. had reached the barrier.
+      EXIT
+
+NODE fair.straw
+  IF fair_heard_artist
+    NARRATOR: The man in the straw had turned his face to the clock again. Somebody had stopped, for once, and he meant to make it last.
+    EXIT
+  > set fair_heard_artist
+  > add regard 1
+  NARRATOR: {K}. stopped at the bars. Nothing came up behind to move {him} on, and so {he} went on standing there. The man in the straw bore it as long as he could.
+  FAIR_HUNGER_ARTIST: You have stopped. Then look at the board, please, and not at me. It says the forty-first day. They changed it once after they gave up stopping me, and never again. I am far past it, I cannot tell how far, and nobody is keeping the count.
+  BREAKFAST [2]: He is asking for a figure, not a meal. Offer him nothing. Here even a roll would be taken for a remark.
+  CHOICE
+    * "Why did they stop you?" ONCE
+      FAIR_HUNGER_ARTIST: At forty days the impresario came with a band, and two ladies to help me down the steps, because after forty days a town stops buying tickets. I never once came out of my own accord. I could have gone on. Now I am going on, and it turns out that nobody was needed for it except somebody to count.
+      LOOP
+    * CHECK ledger 3 [Work out the days for him from what he can tell you.] IF !fair_tried_count
+      PASS
+        NARRATOR: The straw had been changed twice since the board; the organ had had a new cylinder; the elephants had come, and one of them had gone. {K}. took the dates from the bills in the passage and wrote the total on the board in pencil, small, under the paint: the two hundred and sixth day.
+        FAIR_HUNGER_ARTIST: Two hundred and six. Thank you. It is correct for this evening. Tomorrow it will be a day out, and then two, and then it is the old board again, with your handwriting on it.
+        > set fair_reckoned
+      FAIL
+        NARRATOR: Every date the man could give hung from another that had none: the straw was changed after the elephants came, and the elephants came the week the lamp man left. {K}. added it up three times and had three totals.
+        FAIR_HUNGER_ARTIST: Leave it. You have tried, which the management has not. I shall tell you something for it. It is no trouble to me. That is all there is to know about fasting. I have told every town, and every town took it for modesty or for a trick.
+      > set fair_tried_count
+      LOOP
+    * [Leave him the board as it is, and go on.]
+      NARRATOR: The man in the straw followed {him} with his eyes as far as the bars allowed, which was not far.
+  NARRATOR: Behind {K}. a family had halted, because somebody was standing there. They looked into the cage, found nothing in it that had not been there before, and went on to the animals.
+  EXIT
+
+// ---------------------------------------------------------------- the third visit: the panther
+
+NODE fair.third
+  > sound crowd
+  NARRATOR: The meadow between the hatch and the tent was trodden to mud by now. Inside, the passage to the animals could hardly be got through: people stood five deep at the cage, and those at the back did not push. They waited their turn.
+  NARRATOR: In the ring, between two numbers, an overseer was having the sawdust raked by four men, each of whom knew a better way of doing it.
+  EXIT
+
+NODE fair.panther
+  IF fair_saw_panther
+    NARRATOR: The panther was at the same turn of the same walk. The people in front of it were different people, standing in the same places.
+    EXIT
+  > set fair_saw_panther
+  NARRATOR: {K}. reached the bars by degrees. A young panther was walking the length of the cage and back, on fresh straw. A keeper pushed a dish of meat under the bars without looking at what he did, and it was eaten at once.
+  NARRATOR: Nothing about the animal suggested that it had been put there. It went to the bars as to the edge of its own property, and each time it turned the front row leaned back, and kept their places.
+  BREAKFAST [2]: A good appetite, regular hours, and the dish brought to the door. I can find nothing wrong with the arrangement. I have looked.
+  IF !has(fair_board) and !fair_board_painted
+    WINDOW [3]: Nobody is looking at the board. It is still on the bars. The figure has been whitewashed over and no other put in its place.
+  EXIT
+
+NODE fair.overseer
+  IF fair_asked_overseer
+    NARRATOR: The overseer was counting the rakes back in. He nodded to {K}. as to somebody whose business had been dealt with.
+    EXIT
+  > set fair_asked_overseer
+  NARRATOR: The overseer carried a notebook in which every cage was entered by its number. He was pleased to be asked about the one in the passage. It was, he said, the best thing they had done all season.
+  FAIR_OVERSEER: A sound cage, standing there with rotten straw in it and nothing to show. I asked why. Nobody could tell me. So I had it cleared and put the panther in, and you see for yourself.
+  CHOICE
+    * "What did you find in it?" ONCE
+      FAIR_OVERSEER: Old straw, and under it something that had not drawn for years. We went in with poles and there he was: a man, I should say, in tights. One of the fasting ones, from when that was paid for.
+      FAIR_OVERSEER: He said something at the end, close to my ear, as if it were worth not losing. That we were not to admire him: I said very well, then we would not. And something about food. That he had never found the kind he liked, or he would have eaten like you or me. I may have it wrong. I had the straw to see to.
+      LEDGER [3]: One cage, entered once. Its takings before: nothing. Its takings now: the passage full. The first tenant has not been carried forward.
+      LOOP
+    * "There was a man in it. He spoke to me." ONCE IF fair_heard_artist
+      FAIR_OVERSEER: Then you are the one. When we had him out of the straw he kept on that a {gentleman|lady|visitor} had stopped. We put it down to the fasting. I shall tell the men; there was a bet.
+      NIGHTSHIRT [2]: He asked you to look at the board and not at him. You looked at him. It was seen, by him.
+      LOOP
+    * "I saw a man in it, in black tights. I walked past." ONCE IF fair_saw_man and !fair_heard_artist
+      FAIR_OVERSEER: Everybody did. That was his number, by the end: being walked past. He had it to perfection.
+      LOOP
+    * CHECK procurist 3 "That board on the bars. I shall take it, since nobody is using it." IF !fair_board_asked
+      PASS
+        NARRATOR: The overseer unhooked it himself and wiped it on his sleeve before handing it over, as one does with a thing a {gentleman|lady|visitor} has asked for by name. The whitewash came away on the sleeve, and under it stood the old figure in cracked paint.
+        IF fair_reckoned
+          NARRATOR: Under that again, small, in pencil, stood another figure, in {K}.'s own hand.
+        FAIR_OVERSEER: The forty-first day. That will have been out for some time. Keep it. It is no use to the cat.
+        > give fair_board
+      FAIL
+        NARRATOR: It came out as a remark about the board, and the overseer took it for a suggestion.
+        FAIR_OVERSEER: You are right. It hangs there with nothing on it, and people like a figure. I shall have it painted up: so many days in the cage, changed every morning. I shall put a man on to it.
+        NARRATOR: He entered it in the notebook under the cage's number, and underlined it.
+        > set fair_board_painted
+      > set fair_board_asked
+      LOOP
+    * [Leave him to his rakes.]
+      NARRATOR: The overseer had turned back to the sawdust before {K}. had finished nodding.
+  EXIT
+
+// ---------------------------------------------------------------- after that
+
+NODE fair.as_it_was
+  IF seen(interim.eight)
+    NARRATOR: The rest was as it had been: the mud at the hatch, the organ's march, the lamps.
+  ELSE
+    NARRATOR: It was as it had been: the mud at the hatch, the organ's march, the lamps.
+  NARRATOR: The rider went round, the ape wished the house good night, and at the cage they stood five deep.
+  IF fair_board_painted
+    NARRATOR: The board on the bars had a figure again, in wet paint. It was a low one, and people read it out to each other with approval.
+  ELIF has(fair_board)
+    NARRATOR: On the bars, where the board had hung, there were two bare hooks. Nobody was looking at those.
+  IF fair_visits == 4
+    NARRATOR: Only the horse was different: a black one, which the director introduced to the house by name.
+  ELIF fair_visits == 5
+    NARRATOR: Only the band was different: it had a new cornet, who came in a bar early and was waited for.
+  ELSE
+    NARRATOR: Only the man at the hatch was different, and he sold {K}. the same seat.
+  EXIT
+
+// ---------------------------------------------------------------- the table under the placard
+
+NODE fair.placard
+  IF seen(interim.eight)
+    -> theatre.begin
+  IF fair_read_placard
+    NARRATOR: The table, the inkwell, the placard with its three empty lines. The ink in the well had dried to a crust.
+    EXIT
+  > set fair_read_placard
+  NARRATOR: A deal table stood by the hatch with an inkwell on it and no chair behind it. The placard over it was a printed form with a border: a line for the day, a line for the hour, a line for the place. Nobody had filled in any of them.
+  APPOINTMENT [2]: A notice with no day and no hour on it. Nobody can be late for that. Nobody can be in time for it either.
+  EXIT
+
+// ---------------------------------------------------------------- the way out
+
+NODE fair.out
+  IF !seen(interim.eight) or seen(theatre.begin)
+    NARRATOR: {He} went out by the hatch. On the meadow the organ could still be heard, a long way behind {him}, playing its march as fast as before.
+  IF fair_visits == 1
+    -> fair.out_first
+  IF fair_visits == 2
+    -> fair.out_second
+  IF fair_visits == 3
+    -> fair.out_third
+  FILE: The accused attended a variety. It was the same variety. This was entered.
+  -> fair.leave
+
+// On the last evening of the year the way home goes past the Theatre's table.
+NODE fair.leave
+  IF seen(interim.eight) and !seen(theatre.begin)
+    NARRATOR: The way out was by the hatch, and the way to the hatch was past the table.
+    -> theatre.begin
+  -> town.late
+
+NODE fair.out_first
+  IF fair_called_halt
+    FILE: The accused interrupted a public performance. The interruption was applauded. No connection with the proceedings could be established.
+  ELIF fair_turned_back
+    FILE: The accused left {his} seat during a performance and was conducted back to it. {He} gave {his} health as good. This was entered.
+  ELIF fair_wept
+    FILE: The accused attended a variety. The sleeve of {his} coat was afterwards found to be wet. No rain is recorded for the evening in question.
+  ELIF fair_left_early
+    FILE: The accused left a performance before its end. What was given after {his} departure is not known to the Court.
+  ELSE
+    FILE: The accused paid for a seat in a gallery and did not occupy it. No inference was drawn.
+  -> fair.leave
+
+NODE fair.out_second
+  IF fair_met_peter and fair_heard_artist
+    FILE: The accused was received by one performer and stood before the cage of another. Neither is known to the Court. This was entered.
+  ELIF fair_met_peter
+    FILE: The accused shook hands with a performer. The performer's particulars could not be entered under any existing head.
+  ELIF fair_heard_artist
+    FILE: The accused stood for some time before a cage. Its occupant is not a party to the proceedings.
+  ELSE
+    FILE: The accused attended a variety and addressed nobody. No connection with the proceedings could be established.
+  -> fair.leave
+
+NODE fair.out_third
+  IF has(fair_board)
+    FILE: The accused came into possession of a board giving a number of days. The number agrees with nothing in the file. This was entered.
+  ELIF fair_board_painted
+    FILE: At the suggestion of the accused a count of days was begun at a cage. The days are not those of the proceedings.
+  ELIF fair_asked_overseer
+    FILE: The accused spoke with an overseer concerning a cage. The cage is not one of the Court's. This was entered.
+  ELSE
+    FILE: The accused attended a variety for the third time. No connection with the proceedings could be established on this occasion either.
+  -> fair.leave

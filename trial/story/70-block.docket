@@ -318,7 +318,6 @@ NODE block.called
   LENI: Quietly, and he worked. I locked him in the maid's room, out of my way, and looked through the hatch now and then. He knelt on the bed and read the paper you lent him. The same page all day. He followed the lines with his finger.
   HULD: The judge said: Block is merely cunning. What would he say if he were told that his case has not even begun? That the bell which opens it has not yet been rung?
   NARRATOR: Block said nothing. He stroked the fur of the rug with the nap, slowly, as one keeps an animal quiet.
-  > hurt breath 1
   IF arithmetic_inked
     LEDGER [2]: Before you complain: a complaint made in this room is paid for by the man on the rug. Enter him as the cost.
   PROCURIST [3]: Twenty years' credit and a whole floor, on a bedside rug. Do not stand so near it.

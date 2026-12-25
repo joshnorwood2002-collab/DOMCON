@@ -61,6 +61,8 @@ CUTS = [
     ("2cd9cb07", 0, (135, 500, 700, 1253), "face_26"),
     ("a79e3cf6", 0, (125, 530, 755, 1370), "face_27"),
     ("8be6e1bf", 0, (290, 500, 960, 1393), "face_28"),
+    # The head that was cast as Josef K. while he was the one played: now a face like the others.
+    ("f0189bd9", 0, (330, 760, 900, 1520), "face_29"),
 ]
 
 PAPER = (233, 225, 207)  # the game's paper colour

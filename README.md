@@ -77,3 +77,11 @@ game rush, drag or stall.
 - Built with an AI assistant (Claude). No image or audio generation model was
   used: all art and sound are produced by the game's own code as it runs.
 - All rights reserved; see [LICENSE](LICENSE).
+
+## The other game in this repository
+
+`trial/` holds a second, separate game: **In the Matter of K.**, a
+role-playing game of inner voices, dice and proceedings after Franz Kafka's
+*The Trial*. The player makes their own accused and plays the year of their
+case. It shares no code with Glowfathom and is not part of the storefront
+builds above. See [trial/README.md](trial/README.md).

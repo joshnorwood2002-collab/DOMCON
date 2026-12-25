@@ -1,17 +1,61 @@
-// STAND-IN, being written: the town K. walks out into of an evening, where the
-// rest of Kafka's world goes on (the Castle on the hill, the inn by the
-// bridge, the fair on the meadow, the quay, a tenement in Charlottenstrasse).
-// The joints that must survive: town.begin is entered from the menu of
-// Evenings in 95-interims.docket; the streets lead to fair.begin
-// (97-fair.docket) and house.begin (98-house.docket); every evening spent in
-// the town ends by going back to interim.evenings.
+// The town: the streets from the head of the bridge, what is met there, the
+// way home, and the sixth ending (docs/WORLD.md, sections 2 to 5).
+//
+// Joints: town.begin is entered from the menu of Evenings and spends the
+// Evening; the streets lead to inn.begin, fair.begin, quay.begin and
+// house.begin; every evening in the town ends in town.late; fair.placard
+// leads, on the last evening of the year, to theatre.begin.
+//
+// Reads: inn_visits, fair_visits, quay_visits, house_visits (declared by the
+// four places); bicycle_licence; seen(interim.eight); month.
+// Sets and reads: town_footsore, town_read_placard, theatre_named_accused.
+// Counts: town_evenings, town_hoarding_looks.
 
+ENDING taken_on "Taken On"
+  ABOUT: A place had been kept for {him}.
+
+COUNTER town_evenings
+  ABOUT: Evenings on which {he} went out into the town.
+
+COUNTER town_hoarding_looks
+  ABOUT: Times {he} stopped at the hoarding.
+
+CHARACTER town_policeman "A policeman"
+  ROLE: At the corner by the bridge
+  LOOK: build=tall age=middle hair=cropped face=moustache head=peaked_cap dress=uniform
+
+CHARACTER town_messenger "A messenger"
+  ROLE: A sun in gold thread on his chest
+  LOOK: build=tall age=young hair=cropped face=clean dress=tunic pose=arms_out
+
+CHARACTER theatre_clerk "The clerk"
+  ROLE: Writes for the Theatre
+  LOOK: build=slight age=young hair=parted dress=suit prop=notebook extra=spectacles
+
+CHARACTER theatre_head "The head of the office"
+  ROLE: Asks for the Theatre
+  LOOK: build=stout age=middle hair=bald face=whiskers dress=frock_coat prop=papers
+
+// The plate has eight anchors and the bridge has nine things on it. The two
+// people stand in months that never meet (the policeman up to the third, the
+// messenger in the fifth to the eighth), and the way home is always there: it
+// is in the middle, and steps to the corner for as long as the messenger has
+// the middle.
 LOCATION town.streets "The town, towards evening"
   ART streets
   ABOUT: From the head of the bridge: roofs going down to the river, and over them the hill.
-  SPOT fair "The lights on the meadow" -> fair.begin
-  SPOT house_door "A house door in Charlottenstrasse" -> house.begin
-  SPOT middle "The way home" -> town.home
+  SPOT inn "The inn by the bridge, its lamp lit early" -> inn.begin
+  SPOT fair "Lights on the meadow, and a steam organ" -> fair.begin
+  SPOT quay "Masts at the quay" -> quay.begin
+  SPOT house_door "A house door in Charlottenstrasse, standing open" -> house.begin
+  SPOT hill_road "The road up the hill, a long evening's walk" -> town.hill
+  SPOT hoarding "The hoarding" -> town.hoarding
+  SPOT corner "A policeman at the corner" AS town_policeman -> town.policeman ONCE IF month <= 3
+  SPOT middle "A man making his way against the crowd" AS town_messenger -> town.messenger ONCE IF month >= 5 and month <= 8
+  SPOT middle "The way home" -> town.late
+  SPOT corner "The way home" -> town.late IF month >= 5 and month <= 8 and !seen(town.messenger)
+
+// ---------------------------------------------------------------- going out, and going home
 
 NODE town.begin
   > set interim_at_town
@@ -19,9 +63,276 @@ NODE town.begin
   > add the_life 1
   > heal breath 2
   > move town.streets
-  NARRATOR: {K}. went out into the town and walked until the air in {him} had been changed.
+  > add town_evenings 1
+  IF seen(interim.eight)
+    NARRATOR: The light was different that evening. It came low along the river and took every roof from the side, the way a clerk holds a paper to the window once more before it is filed.
+    NARRATOR: From the head of the bridge {K}. could see that something large and white had been pasted on the hoarding since the morning.
+  ELIF town_evenings == 1
+    NARRATOR: {K}. went out with no errand, for the first time in years, and walked until the streets stopped being the way to anything. At the head of the bridge {he} stood still.
+    NARRATOR: The town went down in roofs to the river. An inn had its lamp lit early; there were lights on a meadow, and masts; and over all of it a hill with a castle on it, half in mist. None of it was any business of {hers}.
+    WINDOW [2]: Nobody at any window here is looking at you. I have been over them twice.
+    APPOINTMENT [3]: I can find nothing that you are late for. I do not like it.
+  ELIF town_evenings == 2
+    NARRATOR: {K}. went out again with no errand, and noticed that it had already the makings of a habit. At the head of the bridge everything stood where {he} had left it: the lamp, the lights, the masts, the hill.
+  ELIF town_evenings == 3
+    NARRATOR: The head of the bridge again. {K}. had begun to stop at the same paving stone, as a {man|woman|person} hangs {his} hat on the same hook, and the town had begun to let {him}.
+  ELIF month == 8
+    NARRATOR: Snow lay on the parapet and on every roof down to the river. The lamp, the lights and the masts stood where they had stood, and so, at {his} paving stone, did {K}.
+  ELIF month >= 10
+    NARRATOR: The roofs were bare again and running with thaw. At the head of the bridge {K}. went over the lamp, the lights, the masts and the hill, and found the number unchanged.
+  ELSE
+    NARRATOR: The head of the bridge, and {his} paving stone. The town was all there. {K}. had caught {himself} making sure of it on the way.
   EXIT
 
-NODE town.home
-  NARRATOR: {He} went home by the long way.
+NODE town.late
+  IF town_footsore
+    > unset town_footsore
+    NARRATOR: {He} got home on legs that still belonged to the hill, and was asleep before {he} had decided to be.
+  ELIF seen(interim.eight)
+    NARRATOR: {He} went home the short way, at the pace of a {man|woman|person} who is expected somewhere and has not been told the hour.
+  ELIF town_evenings == 1
+    NARRATOR: {He} went home by the long way, and was on Frau Grubach's stairs before it struck {him} that {he} had not once that evening looked to see who was behind {him}.
+  ELIF month == 8 and town_evenings >= 4
+    NARRATOR: {He} went home by the long way, through the snow, in {his} own footprints.
+  ELSE
+    NARRATOR: {He} went home by the long way. Behind {him} the town kept its lamps lit, for reasons of its own.
   -> interim.evenings
+
+// ---------------------------------------------------------------- the road up the hill
+
+NODE town.hill
+  IF seen(town.hill_bend)
+    NARRATOR: The road up the hill lay as before: white, well kept, going straight at the Castle for as far as it could be seen from the bridge.
+    NARRATOR: {K}. knew now what it did after that, and so did {his} calves. {He} stayed where {he} was.
+    EXIT
+  NARRATOR: The road left the town between two garden walls and went straight at the hill: white, rolled, with a lamp every hundred paces. It was plainly the road to the Castle. There was nothing else up there for a road to go to.
+  NARRATOR: {K}. took it. For the better part of an hour the Castle grew, and grew plainer: a huddle of low buildings, more like a small town that had climbed up there than like a castle, and one round tower with crows about it.
+  -> town.hill_bend
+
+NODE town.hill_bend
+  NARRATOR: Then the road, lamps and all, bore off to the left along the slope, like a clerk who has come as far as the Director's door and remembers a file in another room. It did not go down, and it did not go away. It kept the Castle at the distance of the last lamp and went on being an excellent road.
+  STAIR [2]: It has stopped going up and has not begun to go down. I have no floor to give you for that. Go on, and it may recollect itself.
+  CHOICE
+    * CHECK stair 3 [Go on. A road so well kept must arrive.]
+      PASS
+        NARRATOR: {His} legs held. After a mile the road swung back and came at the Castle a second time, nearer than the first: near enough to see a shutter hanging by one hinge, and washing on a line. Then it bore off again, with the same lamps, to the right.
+        NARRATOR: {K}. stood at the second bend until {he} had the principle. Then {he} walked down. The road, which had needed two hours to bring {him} up, returned {him} to the garden walls in twenty-five minutes.
+        FILE: The accused walked for some hours towards a hill, twice came near it, and returned. The hill lies outside the jurisdiction.
+      FAIL
+        NARRATOR: The road went on, and {his} legs did not. At the next lamp {he} sat down on a heap of road metal, a senior clerk of a bank, and watched the road above {him} swing back towards the Castle and, a little short of it, think better of it again.
+        NARRATOR: A carter came down with empty milk cans. Asked how far it was to the Castle by this road, he said that he had driven it nineteen years and it had always been about this far. He took {K}. down among the cans, for nothing, facing backwards.
+        FILE: The accused was conveyed through the town on a milk cart. No charge arises from this.
+    * [Turn back, while the town can still be seen.] TAG haste
+      NARRATOR: On the way down the Castle was at {his} back, and twice {he} looked round to see whether it had come any nearer now that nobody was trying. It had not moved.
+      FILE: The accused set out towards a hill and turned back. The hill lies outside the jurisdiction. The reason for turning back is not known.
+  > set town_footsore
+  -> town.late
+
+// ---------------------------------------------------------------- the hoarding
+
+NODE town.hoarding
+  IF seen(interim.eight)
+    -> town.placard
+  > add town_hoarding_looks 1
+  IF town_hoarding_looks == 1
+    NARRATOR: The hoarding stood where the bridge let the crowd out. Bills for the variety had been pasted on it one over another until it was as thick as a ledger: a rider in spangles, half covered by a man in a cage who would fast for forty days, and over both, the newest, an ape in a dinner jacket raising a glass.
+    LEDGER [3]: Nine layers at the torn corner. Every one of them announces a last performance. Carry that forward.
+  ELIF town_hoarding_looks == 2
+    NARRATOR: A second look found a strip that the first had missed, pasted across the ape's shirt front: *By general request.* It did not say whose, and {K}., who had drafted such phrases for the bank, knew better than to wonder.
+  ELSE
+    NARRATOR: The same bills. The paste had run in the damp, and the ape, the rider and the man in the cage had all slipped a finger's width towards the pavement, in step.
+  EXIT
+
+NODE town.placard
+  IF town_read_placard
+    NARRATOR: The sheet had dried at the edges. It still said today. {K}. read the word once more, to see whether it would hold, as one tries a signature against the specimen.
+    EXIT
+  > set town_read_placard
+  NARRATOR: Over all the bills, over the ape and the rider and the man who fasted, a single white sheet had been pasted, still wet at the edges, in the heavy type a bank keeps for notices to creditors.
+  NARRATOR: A theatre was taking people on. It called itself the Theatre, as one says the bank, and gave no town. It was engaging today, at the table on the meadow, until midnight: today, and on no other day. Whoever came would be taken. There was a place for each, and it was being kept.
+  NARRATOR: Lower down, in small type, it was sorry in advance for anybody who did not believe it. It named no salary. {K}. looked for one twice, as {he} would have in any prospectus.
+  APPOINTMENT: Only today, and until twelve. It is the first paper in a year to give you an hour. It is not one of theirs.
+  DOORKEEPER: Only today. I have never said that of a door. I say not now, and then there is always a later. I do not know these people.
+  FILE: The accused read a public notice. It was addressed to everybody. No summons was contained in it.
+  EXIT
+
+// ---------------------------------------------------------------- a policeman at the corner
+
+NODE town.policeman
+  NARRATOR: The clock on the bridge tower stood at ten past seven. {K}.'s watch, which the bank trusted, said twenty to. Standing between the two, {he} could no longer have said which of the four streets had brought {him} there.
+  APPOINTMENT [2]: Half an hour, and two clocks to share it. Until you know which is wrong, you are late by one of them and early for nothing.
+  NARRATOR: At the corner stood a policeman with his thumbs in his belt, minding the evening as if it had been left in his charge.
+  K: Excuse me. Which of these streets is the way?
+  NARRATOR: The policeman smiled, first at the question and then at {K}., in that order.
+  TOWN_POLICEMAN: From me? It is from me that you want to learn the way?
+  CHOICE
+    * "Yes. I have looked, and I cannot find it."
+      NARRATOR: The policeman nodded, as if that completed the particulars.
+    * "From whom else? You are in uniform."
+      NARRATOR: The policeman looked down at the uniform, as if to check, and seemed to find it in order and not to the point.
+  TOWN_POLICEMAN: Then I should give it up, {sir}. I should give it up altogether.
+  NARRATOR: He turned away with his whole body, as a cashier turns to the wall to count, and {K}. saw by the shoulders that he was laughing and wished to be private with it.
+  PROCURIST [3]: A constable has laughed at a senior clerk of the bank. He wears a number on his collar. Take it.
+  FILE: The accused asked a constable the way and was advised to desist. The advice was not the Court's.
+  EXIT
+
+// ---------------------------------------------------------------- a messenger
+
+NODE town.messenger
+  NARRATOR: Against the people coming off the bridge one man was going the other way: tall, not tired, working his arms by turns, as a swimmer does. Where somebody would not give ground he laid a finger on his own chest, on a sun worked in gold thread, and ground was given, and closed again behind him.
+  NARRATOR: In the time {K}. watched he gained about a yard. He stopped beside {K}. to breathe, as beside a post.
+  -> town.messenger_asked
+
+NODE town.messenger_asked
+  CHOICE
+    * "Where have you come from?" ONCE
+      TOWN_MESSENGER: From the bedside. He had me kneel, and said it into my ear, and had me say it back into his. Then he nodded, and I went, and he died behind me. That only makes it more pressing. Nobody is left who could amend it.
+      LOOP
+    * "And how far have you got?" ONCE
+      TOWN_MESSENGER: These are still the inner courts, {sir}. One knows by the crowd: this is all household. After the courts come the stairs, after the stairs the yards, and round the yards the second palace.
+      NARRATOR: He said it on the bridge of {K}.'s own town, between a tram stop and a hoarding, and so reasonably that {K}. looked round at the hoarding to be sure of it.
+      LOOP
+    * "Whom is the message for?" ONCE
+      TOWN_MESSENGER: For one person. I did not ask which. He had breath left for the message or for the address, and he chose. I shall know the house: there will be somebody at the window, towards evening.
+      WINDOW [2]: Your own window is dark at this hour. Nobody is sitting at it.
+      LOOP
+    * [Hold the people back with both arms, and let him through.]
+      > add regard 1
+      NARRATOR: {K}. spread {his} arms like a bank porter at closing time, and for a moment the pavement was empty the width of three people. The man went through it at once, with a nod. It gained him five paces. Then the crowd, which had only gone round, was in front of him again.
+    * [Let him get on.]
+      NARRATOR: The man thanked {him} for having stood still, which few did, and went back to his arms.
+  NARRATOR: When {K}. looked for him from the far kerb he was still in sight, and still working. He had the look of a man who is making excellent time.
+  FILE: The accused was observed on the bridge with a courier. Nothing was delivered. Nothing was expected.
+  EXIT
+
+// ---------------------------------------------------------------- the sixth ending: the table under the placard
+// Entered from fair.placard on the last evening of the year, with the accused
+// standing at the variety. It ends on the train or in town.late.
+
+NODE theatre.begin
+  NARRATOR: The table under the placard was manned that evening. Two gentlemen sat behind it, one with a ledger open and one with nothing, and at either end a woman in a white robe and paper wings stood on a kitchen chair and blew a long trumpet, each a tune of her own.
+  IF town_read_placard
+    NARRATOR: The placard was the sheet from the hoarding again. Nobody stood before the table. People on their way to the animals read the first line, laughed, and went on to the animals.
+  ELSE
+    NARRATOR: The placard said that a theatre was taking people on: today, until midnight, and on no other day. Whoever came would be taken; a place was kept for each. People on their way to the animals read the first line, laughed, and went on to the animals.
+    APPOINTMENT: Only today, and until twelve. It is the first paper in a year to give you an hour. It is not one of theirs.
+  ACCUSED [2]: I have heard nothing of this theatre. Nobody on any bench has spoken of it. It is the one thing this year of which nothing is established.
+  THEATRE_CLERK: You have come to be taken on.
+  NARRATOR: It was not a question, and he had the pen in the ink already.
+  -> theatre.table
+
+NODE theatre.table
+  CHOICE
+    * "What is it, your theatre?" ONCE
+      THEATRE_HEAD: The largest there is. I have not seen it. I have seen a photograph of one of its boxes, and the box alone would not have gone into this tent.
+      LOOP
+    * "What does it pay?" ONCE
+      NARRATOR: The two gentlemen looked at one another. It had not been asked that day.
+      THEATRE_CLERK: You will have a place, {sir}. The pay belongs to the place. We do only the people.
+      LOOP
+    * "And whom do you turn away?" ONCE
+      THEATRE_HEAD: If it lay with me, a good many.
+      THEATRE_CLERK: Nobody, so far. At midnight we close, and after midnight nobody comes, so that it has never arisen.
+      LOOP
+    * [Step up to the table.]
+      -> theatre.papers
+    * [Turn away from the table.]
+      -> theatre.away
+
+NODE theatre.papers
+  THEATRE_HEAD: Your papers.
+  CHOICE
+    * [Hand him the bicycle licence.] IF has(bicycle_licence)
+      NARRATOR: It was the only stamped paper {he} had on {him}, and it had been in that pocket for a year. The head of the office read both sides and held it away from him.
+      THEATRE_HEAD: This permits the bearer to ride a bicycle. It says nothing whatever about the stage.
+      THEATRE_CLERK: It is a paper, and it is stamped. Papers: in order. There will be bicycles.
+      NARRATOR: The clerk stamped it on the back, where nothing had ever been filled in, and handed it across the table again. It now permitted two things.
+    * "I have none that would interest a theatre."
+      THEATRE_HEAD: None. A {man|woman|person} of your age, at a table of engagement, without a paper. It is a negligence I cannot account for.
+      THEATRE_CLERK: Papers: none. There is a column for it, {sir}, and it is the longest we have.
+  -> theatre.name
+
+NODE theatre.name
+  THEATRE_CLERK: Name.
+  CHOICE
+    * "{Josef} {K}."
+      NARRATOR: The clerk wrote it as he heard it, and did not look up to see whether it fitted.
+    * "The accused. It is what I have been called all year."
+      > set theatre_named_accused
+      THEATRE_HEAD: That is not a name. That is a circumstance.
+      THEATRE_CLERK: It is what the {gentleman|lady|visitor} answers to, which is all a name is for. The Accused. With the article, {sir}?
+      K: With the article.
+      NARRATOR: It went in with the article, in the same round hand as the rest of the page, between a carter and somebody's widow.
+  -> theatre.was
+
+NODE theatre.was
+  THEATRE_HEAD: And what were you, up to this evening?
+  CHOICE
+    * "The senior clerk of a large bank." TAG rank
+      THEATRE_HEAD: Of which bank?
+      THEATRE_CLERK: That is not asked. Senior clerk. You are a senior clerk, {sir}. We are short of them. Everybody who comes wants to act.
+    * "A house-painter. I have that from an official source."
+      THEATRE_CLERK: House-painter. You are a house-painter, {sir}, and we are glad of you. There is a great deal of scenery, and all of it wants a second coat.
+    * "For this last year I could not tell you."
+      THEATRE_CLERK: Could not say. You are that still, {sir}, and you will have company. It is our second largest department.
+      THEATRE_HEAD: After the trumpets.
+  NARRATOR: The head of the office seemed to regret each entry as it was made. The clerk blotted it.
+  NIGHTSHIRT [3]: Nobody at this table has looked at your coat, your collar or your hands. They look at the column. I do not know what to tell you to straighten.
+  -> theatre.town
+
+NODE theatre.town
+  THEATRE_HEAD: One thing more, which we ask of everybody. What have you seen of this town?
+  IF inn_visits > 0 or quay_visits > 0 or house_visits > 0
+    NARRATOR: {K}. found that {he} could answer.
+    IF inn_visits > 0
+      K: An inn by the bridge, where a land surveyor is waiting to be shown some land.
+    IF fair_visits > 0
+      K: This meadow. A ring under canvas, and a cage in the passage to the animals.
+    IF quay_visits > 0
+      K: The quay, and a boat with a bier on its deck.
+    IF house_visits > 0
+      K: A landing in Charlottenstrasse, and a door I did not go through.
+    NARRATOR: The clerk took it down in a column of its own, an item to the line, as stock is taken at the year's end.
+    THEATRE_HEAD: You will find all of it again where we are going. It is on the inventory. Ours is larger, and in better repair.
+  ELSE
+    K: This meadow. For the rest my room, the bank, and a number of attics.
+    THEATRE_CLERK: Seen: nothing to speak of. Then it will all be new to you, {sir}. We have people who would pay for that.
+  -> theatre.train
+
+NODE theatre.train
+  THEATRE_CLERK: You are taken on. The train goes at midnight, from the halt behind the meadow. You need bring nothing. Most do.
+  NARRATOR: Behind the tent an engine stood in steam with four carriages, their doors open on the meadow side. Nobody was posted at the doors. A woman with paper wings under her arm climbed in at one of them unasked.
+  LEDGER: Everything on this side of the train stays on this side. The room, the desk, the post, the name on the door, the year. Nothing is carried forward. They keep no column for it.
+  APPOINTMENT [3]: A quarter to twelve. Your diary has nothing before midnight. You have never turned the leaf to see what it has after.
+  CHOICE
+    * [Get on the train.] DOOR
+      DOORKEEPER: Not now. It is all I have ever said to you, and I say it here out of habit. I see nobody posted at that carriage. I do not know how they manage.
+      -> theatre.journey
+    * "Keep the place for me. I am expected here."
+      THEATRE_CLERK: It is kept, {sir}. It is kept there, not here, and we close at twelve.
+      -> theatre.away
+
+NODE theatre.away
+  IF seen(theatre.train)
+    NARRATOR: {He} had been entered, and {he} turned from the table. Behind {him} the clerk ruled a line under the entry, neither through it nor round it, and one of the trumpets tried a low note.
+    FILE: The accused was engaged by a theatre and did not take up the engagement. The entry stands in the theatre's books, which are not the Court's.
+  ELSE
+    NARRATOR: {K}. nodded to the table, as one does at a counter where one has only asked the rate. The clerk raised his pen. Nobody called after {him}, and the trumpets, which had not been playing for {him}, went on.
+    FILE: The accused approached a table of engagement and withdrew. No particulars were given, and none were taken.
+  > sound train
+  NARRATOR: At midnight, from the bridge, {he} heard an engine pull out behind the meadow, not fast. It was on time.
+  -> town.late
+
+NODE theatre.journey
+  NARRATOR: Nobody took a ticket from {him}, since nobody had given {him} one. On the wooden benches sat the others taken on that day: a man with a pram and no child in it, two brothers with one hat between them, a woman who had been entered as a trumpeter and was learning.
+  IF theatre_named_accused
+    NARRATOR: A man in the Theatre's cap came through with a list and called the names over. At "The Accused" {K}. said "Here." The man made his tick and went on to the next, who was somebody's widow.
+  ELSE
+    NARRATOR: A man in the Theatre's cap came through with a list and called the names over. When {his} own came {K}. said "Here", as {he} had not been asked to since school. The man made his tick and went on to the next.
+  > sound train
+  NARRATOR: At midnight the train left, without a whistle. Nobody on the meadow looked up.
+  NARRATOR: They travelled two days and a night. {K}. had known the country as a list of branch offices, and had not thought there was so much of it between them.
+  NARRATOR: On the second day the mountains came up close on both sides. Narrow valleys opened and were gone before the eye had reached the end of one. Streams came down to the line, broad and in a hurry, and went under each bridge as the train went over it. The cold off the water came in at the window and lay on {his} face.
+  NARRATOR: {K}. did not shut the window.
+  FILE: The accused was taken on, under the name {he} gave. The file was forwarded.
+  END taken_on

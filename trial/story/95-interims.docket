@@ -218,6 +218,7 @@ NODE interim.debt
   > unset interim_at_town
   > add evenings -9
   > add evenings 2
+  > heal breath 2
   IF debts > 0
     IF seen(interim.five)
       NARRATOR: One evening went to a favour owed: Leni had a letter to be carried across the town by somebody who would not be asked {his} business.

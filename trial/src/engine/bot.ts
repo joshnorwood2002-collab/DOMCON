@@ -43,6 +43,13 @@ export interface BotGuide {
   readonly prefer?: readonly RegExp[];
   /** Left alone while anything else is on offer. `prefer` wins over `avoid`. */
   readonly avoid?: readonly RegExp[];
+  /**
+   * More to prefer, as the game stands at this moment: tried before `prefer`,
+   * in the same way. For what a route wants only once something else has
+   * happened (an evening at the desk, once the paragraph it is after is in
+   * pencil).
+   */
+  readonly now?: (state: GameState) => readonly RegExp[];
   /** The only paragraphs this run takes up, as they are offered. Without this the policy takes up whatever comes. */
   readonly ideas?: readonly Id[];
   /** Voices on which this run places its points, in this order and round again. Without this the policy scatters them. */
@@ -206,7 +213,7 @@ export function playThrough(story: Story, options: BotOptions): BotRun {
   const choose = <T>(offered: readonly T[], fresh: (item: T) => boolean, text?: (item: T) => string): T => {
     let list = offered;
     if (guide && text) {
-      for (const pattern of guide.prefer ?? []) {
+      for (const pattern of [...(guide.now?.(engine.state) ?? []), ...(guide.prefer ?? [])]) {
         const wanted = list.filter((item) => pattern.test(text(item)) && (preferred.get(text(item)) ?? 0) < PREFER_AT_MOST);
         if (wanted.length === 0) continue;
         const pick = any(wanted);
@@ -486,14 +493,31 @@ export interface RunRef {
   readonly where: BotRun['where'];
   readonly lastAction: string | null;
   readonly error: string | null;
+  /** The ending this run was guided towards, when it was the run of a route, or the name of its tour; left out of a wandering run. */
+  readonly route?: Id;
 }
+
+/** How often a route is tried, with one seed after another, before its ending is called unreachable. */
+export const ROUTE_TRIES = 60;
+
+/** How many games a sweep plays on each tour it is given, unless told otherwise. */
+export const TOUR_RUNS = 6;
 
 export interface SweepReport {
   readonly runs: number;
   /** Runs that reached an ending. */
   readonly finished: number;
-  /** Every ending of the story with the number of runs that reached it (0 when none did). */
+  /** Every ending of the story with the number of wandering runs that reached it (0 when none did). */
   readonly endings: Readonly<Record<Id, number>>;
+  /**
+   * For every ending the sweep was given a route to: the first guided run
+   * that reached it and how many were tried, or null and the number tried
+   * when none did. Empty for a sweep without routes.
+   */
+  readonly routes: Readonly<Record<Id, { readonly run: RunRef | null; readonly tries: number }>>;
+  /** For every tour the sweep was given: how many guided games were played on it. Empty for a sweep without tours. */
+  readonly tours: Readonly<Record<string, number>>;
+  /** Endings that neither a wandering run nor a route reached. */
   readonly endingsNeverReached: readonly Id[];
   /** Runs that went round in circles, threw, or were still going at the step limit. */
   readonly stuck: readonly RunRef[];
@@ -512,7 +536,7 @@ export interface SweepReport {
   readonly lines: { readonly average: number; readonly min: number; readonly max: number; readonly spread: number };
 }
 
-function ref(run: BotRun, cast: BotCast): RunRef {
+function ref(run: BotRun, cast: BotCast, route?: Id): RunRef {
   return {
     seed: run.seed,
     policy: run.policy,
@@ -523,6 +547,7 @@ function ref(run: BotRun, cast: BotCast): RunRef {
     where: run.where,
     lastAction: run.lastAction,
     error: run.error,
+    ...(route === undefined ? {} : { route }),
   };
 }
 
@@ -535,8 +560,28 @@ function ref(run: BotRun, cast: BotCast): RunRef {
  * rounds are also played by the three casts in turn: the first by the
  * story's own protagonist, the second by a "she" and the third by a "they"
  * (see BotCast), so that every text is printed for all three.
+ *
+ * With `routes` (a guide for an ending, by the ending's id), each route is
+ * played first, with one seed after another until its ending is reached or
+ * `routeTries` (ROUTE_TRIES when not given) have been spent: wandering proves that nothing is broken, and
+ * a route proves that an ending which takes a year of deliberate play can
+ * be had at all. What the routes' runs entered, picked and visited counts
+ * as reached; an ending they reached counts as reached before, for the
+ * later games of the sweep; and a route's run that errors, gets stuck or
+ * shows a brace is reported like any other.
+ *
+ * With `tours` (a guide under a name of its own), each tour is played
+ * `tourRuns` times (TOUR_RUNS when not given) after the routes. A tour is
+ * after no ending: it is for the parts of a story that a wanderer seldom
+ * sees, such as the fourth evening spent in one place. What its games
+ * entered, picked and visited counts as reached, and a game of a tour that
+ * errors, gets stuck or shows a brace is reported with the tour's name where
+ * a route's has the ending's.
  */
-export function sweep(story: Story, options: { runs: number; maxSteps?: number }): SweepReport {
+export function sweep(
+  story: Story,
+  options: { runs: number; maxSteps?: number; routes?: Readonly<Record<Id, BotGuide>>; routeTries?: number; tours?: Readonly<Record<string, BotGuide>>; tourRuns?: number },
+): SweepReport {
   const builds = Object.keys(story.builds);
   const policies: readonly BotPolicy[] = ['explorer', 'random'];
   const endingIds = Object.keys(story.endings);
@@ -551,6 +596,59 @@ export function sweep(story: Story, options: { runs: number; maxSteps?: number }
   const braces: RunRef[] = [];
   const lineCounts: number[] = [];
 
+  const routes: Record<Id, { run: RunRef | null; tries: number }> = {};
+  for (const ending of Object.keys(options.routes ?? {})) {
+    const guide = options.routes?.[ending];
+    if (guide === undefined || !endingIds.includes(ending)) continue;
+    let reached: RunRef | null = null;
+    let tries = 0;
+    while (reached === null && tries < (options.routeTries ?? ROUTE_TRIES)) {
+      const seed = ++tries;
+      const cast = CASTS[seed % CASTS.length] ?? 'own';
+      const run = playThrough(story, {
+        seed,
+        ...castFor(story, cast, seed),
+        policy: policies[seed % policies.length] ?? 'random',
+        guide,
+        ...(builds[0] === undefined ? {} : { build: builds[0] }),
+        ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
+      });
+      for (const id of run.nodes) nodes.add(id);
+      for (const key of run.options) picked.add(key);
+      for (const id of run.locations) visited.add(id);
+      if (run.stopped === 'stuck') stuck.push(ref(run, cast, ending));
+      else if (run.stopped === 'error') errored.push(ref(run, cast, ending));
+      if (run.braces !== null) braces.push({ ...ref(run, cast, ending), error: run.braces });
+      if (run.stopped === 'ended' && run.ending === ending) reached = ref(run, cast, ending);
+    }
+    routes[ending] = { run: reached, tries };
+  }
+  const reachedSoFar = (id: Id): boolean => (endings[id] ?? 0) > 0 || (routes[id]?.run ?? null) !== null;
+
+  const tours: Record<string, number> = {};
+  for (const [name, guide] of Object.entries(options.tours ?? {})) {
+    const games = Math.max(0, options.tourRuns ?? TOUR_RUNS);
+    for (let seed = 1; seed <= games; seed++) {
+      const cast = CASTS[seed % CASTS.length] ?? 'own';
+      const run = playThrough(story, {
+        seed,
+        ...castFor(story, cast, seed),
+        policy: policies[seed % policies.length] ?? 'random',
+        guide,
+        ...(builds[0] === undefined ? {} : { build: builds[0] }),
+        ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
+      });
+      for (const id of run.nodes) nodes.add(id);
+      for (const key of run.options) picked.add(key);
+      for (const id of run.locations) visited.add(id);
+      if (run.stopped === 'stuck') stuck.push(ref(run, cast, name));
+      else if (run.stopped === 'error') errored.push(ref(run, cast, name));
+      else if (run.stopped === 'step-limit') stepLimit.push(ref(run, cast, name));
+      if (run.braces !== null) braces.push({ ...ref(run, cast, name), error: run.braces });
+    }
+    tours[name] = games;
+  }
+
   for (let i = 0; i < options.runs; i++) {
     const round = Math.floor(i / (policies.length * Math.max(1, builds.length)));
     const build = builds[Math.floor(i / policies.length) % Math.max(1, builds.length)];
@@ -561,7 +659,7 @@ export function sweep(story: Story, options: { runs: number; maxSteps?: number }
       policy: policies[i % policies.length] ?? 'random',
       ...(build === undefined ? {} : { build }),
       ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
-      before: round % 2 === 1 ? endingIds.filter((id) => (endings[id] ?? 0) > 0) : [],
+      before: round % 2 === 1 ? endingIds.filter(reachedSoFar) : [],
     });
     for (const id of run.nodes) nodes.add(id);
     for (const key of run.options) picked.add(key);
@@ -590,7 +688,9 @@ export function sweep(story: Story, options: { runs: number; maxSteps?: number }
     runs: options.runs,
     finished: n,
     endings,
-    endingsNeverReached: endingIds.filter((id) => endings[id] === 0),
+    routes,
+    tours,
+    endingsNeverReached: endingIds.filter((id) => !reachedSoFar(id)),
     stuck,
     errored,
     stepLimit,

@@ -137,7 +137,7 @@ export function fitsSideways(page: Page): Promise<boolean> {
   return page.evaluate(() => {
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth || document.body.scrollWidth > root.clientWidth) return false;
-    for (const scroller of document.querySelectorAll<HTMLElement>('.sheet, .view-panel, .cover, .sheet-dialog, .side')) {
+    for (const scroller of document.querySelectorAll<HTMLElement>('.sheet, .view-panel, .cover, .sheet-dialog, .side, .creation-page, .creation-side')) {
       if (scroller.scrollWidth > scroller.clientWidth + 1) return false;
     }
     return true;
@@ -189,6 +189,110 @@ export async function beginAs(page: Page, accused: Accused): Promise<void> {
     });
   }, accused);
   await page.locator('.sheet .page .e').first().waitFor();
+}
+
+// ---------------------------------------------------------------- through the form, as a player does
+
+/** The heading of a leaf of the form a new game begins with ("Particulars of the accused"). */
+export function leafHeading(page: Page, title: string | RegExp) {
+  return page.getByRole('heading', { name: title });
+}
+
+/**
+ * Presses Begin on the cover and waits for the form's first leaf. With a game
+ * in progress Begin has to be pressed twice: the second press is made here.
+ */
+export async function openForm(page: Page): Promise<void> {
+  await page.getByRole('heading', { name: 'In the Matter of K.' }).waitFor();
+  await page.getByRole('button', { name: /^Begin/ }).click();
+  const again = page.getByRole('button', { name: /^Begin again/ });
+  if ((await again.count()) > 0) await again.click();
+  await leafHeading(page, /Particulars of the accused/).waitFor();
+}
+
+/** Fills in the form's first leaf: the forename, the letter, the form of address and how the file is to refer to them. */
+export async function fillParticulars(page: Page, accused: Pick<Accused, 'forename' | 'letter' | 'address' | 'pronouns'>): Promise<void> {
+  await page.getByRole('textbox', { name: 'Forename' }).fill(accused.forename);
+  await page.getByRole('textbox', { name: 'Surname' }).fill(accused.letter);
+  const address = await game<string>(page, `g.story.addresses[${JSON.stringify(accused.address)}].name`);
+  await page.getByRole('radiogroup', { name: 'Form of address' }).getByRole('radio', { name: address, exact: true }).check();
+  await page.getByRole('radiogroup', { name: 'The file is to say' }).getByRole('radio', { name: accused.pronouns, exact: true }).check();
+}
+
+/** Turns to the form's next leaf and waits for its heading to have the focus. */
+export async function nextLeaf(page: Page): Promise<void> {
+  const before = await page.locator('.creation').getAttribute('data-leaf');
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.waitForFunction((was) => document.querySelector('.creation')?.getAttribute('data-leaf') !== was && document.activeElement?.classList.contains('creation-title') === true, before);
+}
+
+/** On the second leaf: waits until every head on the sheet has been drawn. */
+export async function headsDrawn(page: Page): Promise<void> {
+  await page.waitForFunction(() => document.querySelectorAll('.head-card').length > 0 && document.querySelector('.head-card[data-stale]') === null);
+}
+
+/** On the second leaf: chooses the nth head drawn by the office, counting from 1. */
+export async function pickHead(page: Page, n: number): Promise<void> {
+  await page.getByRole('radio', { name: `Head ${n}`, exact: true }).check();
+}
+
+/** On the second leaf: opens a question of the wardrobe and gives it an answer, both in the art's own words ("hair", "bun"). */
+export async function dress(page: Page, key: string, value: string): Promise<void> {
+  const group = page.locator(`.wardrobe-group[data-key="${key}"]`);
+  const toggle = group.locator('.wardrobe-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await group.locator(`input[type="radio"][value="${value}"]`).check();
+}
+
+/** A disposition for the third leaf: a ready-made one by its name, or scores for the groups of voices and a voice singled out, by their ids. */
+export type Placing = { readonly readyMade: string } | { readonly scores: Readonly<Record<string, number>>; readonly signature: string | null };
+
+/** On the third leaf: chooses a ready-made disposition, or places the points with the plus and minus buttons and singles a voice out. */
+export async function setDisposition(page: Page, placing: Placing): Promise<void> {
+  if ('readyMade' in placing) {
+    await page.getByRole('radiogroup', { name: /^Ready-made/ }).locator('label', { has: page.locator('.disposition-name', { hasText: placing.readyMade }) }).getByRole('radio').check();
+    return;
+  }
+  for (const [group, wanted] of Object.entries(placing.scores)) {
+    const row = page.locator(`.creation-group[data-group="${group}"]`);
+    for (let presses = 0; presses < 40; presses++) {
+      const now = Number(await row.locator('.creation-score-n').innerText());
+      if (now === wanted) break;
+      await row.getByRole('button', { name: now < wanted ? /one point more$/ : /one point fewer$/ }).click();
+    }
+  }
+  if (placing.signature !== null) await page.locator(`.voice-pick[data-voice="${placing.signature}"]`).getByRole('radio').check();
+}
+
+/** Presses the form's last button and waits for the first line of the game. */
+export async function openTheFile(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Open the file', exact: true }).click();
+  await page.locator('.sheet .page .e').first().waitFor();
+}
+
+/**
+ * Begins a new game from the cover as a player does: through the form. With
+ * nobody given, whoever the office has entered is taken as they stand (Next
+ * on every leaf, then Open the file); otherwise the form is filled in.
+ */
+export async function beginThroughForm(page: Page, accused?: Accused): Promise<void> {
+  await openForm(page);
+  if (accused) await fillParticulars(page, accused);
+  await nextLeaf(page);
+  if (accused?.face !== undefined && /^[1-9][0-9]*$/.test(accused.face)) await pickHead(page, Number(accused.face));
+  for (const [key, value] of Object.entries(accused?.look ?? {})) await dress(page, key, value);
+  // A story without rules for making a character has no third leaf.
+  if ((await page.getByRole('button', { name: 'Next', exact: true }).count()) > 0) {
+    await nextLeaf(page);
+    if (accused?.disposition) await setDisposition(page, accused.disposition);
+  }
+  await openTheFile(page);
+}
+
+/** The first line of the game, read on the sheet: Continue is pressed until the sheet has got as far as saying something. */
+export async function firstLine(page: Page): Promise<string> {
+  for (let taps = 0; taps < 5 && (await page.locator('.sheet .page .e-narr').count()) === 0; taps++) await page.locator('.sheet .continue:visible').first().click();
+  return page.locator('.sheet .page .e-narr').first().innerText();
 }
 
 /** Reloads the page and takes the game up again from the cover. */

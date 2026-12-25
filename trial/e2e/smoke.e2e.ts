@@ -9,7 +9,7 @@ import type { Page } from 'playwright';
 import type { Story } from '../src/contracts.ts';
 import { createEngine } from '../src/engine/engine.ts';
 import { serializeState } from '../src/engine/save.ts';
-import { DESKTOP, PHONE, fitsSideways, game, openGame, playStep, ready, seenCount, sheetText, startHarness, type Harness } from './helpers.ts';
+import { DESKTOP, PHONE, beginThroughForm, fitsSideways, game, openGame, playStep, ready, seenCount, sheetText, startHarness, type Harness } from './helpers.ts';
 
 let harness: Harness;
 before(async () => {
@@ -19,10 +19,9 @@ after(async () => {
   await harness.close();
 });
 
+/** From the cover as a player in a hurry: Begin, and the form taken as the office filled it in. */
 async function begin(page: Page): Promise<void> {
-  await page.getByRole('heading', { name: 'In the Matter of K.' }).waitFor();
-  await page.getByRole('button', { name: 'Begin' }).click();
-  await page.locator('.sheet .page .e').first().waitFor();
+  await beginThroughForm(page);
 }
 
 /** Plays `steps` steps by clicking and says what kinds of step were taken. */
@@ -242,8 +241,7 @@ test('the last move of a game brings the ending, the Reading and Close the file'
   const archive = await page.evaluate(() => JSON.parse(window.localStorage.getItem('matter-of-k.archive') ?? '[]') as { id: string; leaves: number }[]);
   assert.deepEqual(archive.map((entry) => [entry.id, entry.leaves]), [[last.ending, last.leaves]], 'the ending is in the archive');
 
-  await page.getByRole('button', { name: 'Begin' }).click();
-  await page.locator('.sheet .page .e').first().waitFor();
+  await beginThroughForm(page);
   assert.deepEqual(await game<string[]>(page, 'g.state().before'), [last.ending], 'a new game knows which endings came before');
 
   assert.deepEqual(errors, [], 'no console errors');

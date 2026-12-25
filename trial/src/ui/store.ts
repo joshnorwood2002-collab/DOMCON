@@ -1,5 +1,6 @@
 // Where the game keeps things between visits: the game in progress, the
-// settings, and the archive of endings reached. Storage may be missing or may
+// settings, the archive of endings reached, and the protagonist last made
+// (src/ui/accused.ts reads and writes that one). Storage may be missing or may
 // throw (a private window, an embedded preview): every call here then falls
 // back to memory, and the game carries on for as long as the page is open.
 
@@ -8,6 +9,8 @@ import type { Id, SaveStore, Settings } from '../contracts.ts';
 export const SAVE_SLOT = 'matter-of-k.save';
 export const SETTINGS_SLOT = 'matter-of-k.settings';
 export const ARCHIVE_SLOT = 'matter-of-k.archive';
+/** The protagonist last made on this device, with whom the form of a new game arrives filled in. */
+export const ACCUSED_SLOT = 'matter-of-k.accused';
 
 /** localStorage when it works, memory when it does not. */
 export function createSaveStore(): SaveStore {
@@ -103,9 +106,9 @@ export function saveSettings(store: SaveStore, settings: UiSettings): void {
   store.write(SETTINGS_SLOT, JSON.stringify(settings));
 }
 
-/** Actual acquittal: the game in progress, the settings and the archive are all destroyed. */
+/** Actual acquittal: the game in progress, the settings, the archive and the protagonist remembered are all destroyed. */
 export function destroyEverything(store: SaveStore): void {
-  for (const slot of [SAVE_SLOT, SETTINGS_SLOT, ARCHIVE_SLOT]) store.remove(slot);
+  for (const slot of [SAVE_SLOT, SETTINGS_SLOT, ARCHIVE_SLOT, ACCUSED_SLOT]) store.remove(slot);
 }
 
 // ---------------------------------------------------------------- the archive
@@ -117,6 +120,21 @@ export interface ArchiveEntry {
   readonly date: string;
   /** How many leaves the file had. */
   readonly leaves: number;
+  /** Whose file it was, as the file had it: "Marta M." Files closed before the accused had a name of their own have none. */
+  readonly who?: string;
+}
+
+/** The longest name of an accused the archive keeps. */
+const WHO_MAX = 40;
+
+/** A name read from the archive: one line of plain text, or nothing. */
+function whoseText(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  const plain = v
+    .replace(/[{}\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  return Array.from(plain).slice(0, WHO_MAX).join('').trim();
 }
 
 export function loadArchive(store: SaveStore): ArchiveEntry[] {
@@ -131,10 +149,12 @@ export function loadArchive(store: SaveStore): ArchiveEntry[] {
       const date = bag['date'];
       const leaves = bag['leaves'];
       if (typeof id !== 'string' || !/^[a-z][a-z0-9_]*$/.test(id)) continue;
+      const who = whoseText(bag['who']);
       entries.push({
         id,
         date: typeof date === 'string' ? date.slice(0, 40) : '',
         leaves: typeof leaves === 'number' && Number.isFinite(leaves) ? Math.max(0, Math.trunc(leaves)) : 0,
+        ...(who === '' ? {} : { who }),
       });
     }
   } catch {

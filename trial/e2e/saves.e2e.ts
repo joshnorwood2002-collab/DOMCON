@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { BrowserContext } from 'playwright';
-import { PHONE, begin, botPlay, clickPlay, fitsSideways, game, openGame, readOn, ready, reloadAndResume, startHarness, type Harness } from './helpers.ts';
+import { PHONE, begin, beginThroughForm, botPlay, clickPlay, fitsSideways, game, openGame, readOn, ready, reloadAndResume, startHarness, type Harness } from './helpers.ts';
 
 let harness: Harness;
 before(async () => {
@@ -213,8 +213,8 @@ for (const [name, breakIt] of [
     assert.equal(await page.locator('.archive .frame.reached').count(), 1);
     assert.equal(await page.locator('.archive .legend').count(), 1);
     await page.getByRole('button', { name: 'Back' }).click();
-    await page.getByRole('button', { name: 'Begin', exact: true }).click();
-    await page.locator('.sheet .page .e').first().waitFor();
+    // Through the form, which has no storage to remember anybody in either.
+    await beginThroughForm(page);
     assert.deepEqual(await game<string[]>(page, 'g.state().before'), [result.ending], 'the next game knows what came before');
 
     assert.deepEqual(errors, [], 'no console errors');

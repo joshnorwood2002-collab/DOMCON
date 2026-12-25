@@ -709,6 +709,15 @@ ol, ul { list-style: none; }
 
 /* ---------------------------------------------------------------- the file tab */
 
+/* The accused as the file has them: the card at the left, the name and the form of address beside it. */
+.accused-head { display: flex; align-items: flex-start; gap: 14px; min-width: 0; margin-bottom: var(--rule); }
+.accused-head .card { flex: none; width: calc(var(--rule) * 3); height: calc(var(--rule) * 4); }
+.accused-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.accused-label { color: var(--graphite); text-transform: uppercase; letter-spacing: 0.08em; }
+.accused-name { font-size: 1.3em; line-height: calc(var(--rule) * 2); }
+.group-name { flex: 1; min-width: 0; }
+.group-score { flex: none; font-family: var(--mono); letter-spacing: 0.04em; }
+.voice-signature { color: var(--deep-violet); text-transform: uppercase; letter-spacing: 0.06em; }
 .file-top { margin-bottom: var(--rule); }
 .file-count { display: flex; align-items: center; gap: 10px; }
 .spine-large { height: 17px; }

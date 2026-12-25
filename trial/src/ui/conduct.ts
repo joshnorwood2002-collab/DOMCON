@@ -1,4 +1,4 @@
-// The three accounts the Court keeps of how K. behaves, as the file shows
+// The three accounts the Court keeps of how the accused behaves, as the file shows
 // them: pairs of facing columns of small stamps, one stamp for every entry,
 // and never a number. Used on the File tab and again after the Reading.
 
@@ -6,6 +6,7 @@ import type { CounterDef, GameState, Story } from '../contracts.ts';
 import { el, svgBox } from './dom.ts';
 import { smallStampSvg } from './marks.ts';
 import { countWord } from './words.ts';
+import type { Tell } from './words.ts';
 
 /** The accounts of conduct in pairs, in the order the script declares them: Protest facing Deference, and so on. */
 export function conductPairs(story: Story): [CounterDef, CounterDef][] {
@@ -28,28 +29,28 @@ function stampsInWords(n: number): string {
   return `${countWord(n)} ${n === 1 ? 'stamp' : 'stamps'}`;
 }
 
-function column(counter: CounterDef, n: number, side: 'left' | 'right'): HTMLElement {
+function column(counter: CounterDef, n: number, side: 'left' | 'right', tell: Tell): HTMLElement {
   const stamps = el('span', { class: 'account-stamps', aria: { hidden: 'true' } });
   for (let i = 0; i < Math.min(n, MOST); i++) stamps.appendChild(svgBox(smallStampSvg(`${counter.id}:${i}`), 'small-stamp'));
   return el(
     'div',
     { class: `account-side account-${side}`, data: { counter: counter.id } },
-    el('span', { class: 'who account-name', text: counter.name }),
+    el('span', { class: 'who account-name', text: tell(counter.name) }),
     el('span', { class: 'sr', text: `: ${stampsInWords(n)}. ` }),
     stamps,
   );
 }
 
-/** The three accounts, each as two facing columns. */
-export function accountsBlock(story: Story, state: Readonly<GameState>): HTMLElement {
+/** The three accounts, each as two facing columns. `tell` prints the protagonist's words into their names (Engine.tell). */
+export function accountsBlock(story: Story, state: Readonly<GameState>, tell: Tell): HTMLElement {
   const block = el('div', 'accounts');
   for (const [left, right] of conductPairs(story)) {
     block.appendChild(
       el(
         'div',
-        { class: 'account', role: 'group', aria: { label: `${left.name} and ${right.name}` } },
-        column(left, state.counters[left.id] ?? 0, 'left'),
-        column(right, state.counters[right.id] ?? 0, 'right'),
+        { class: 'account', role: 'group', aria: { label: `${tell(left.name)} and ${tell(right.name)}` } },
+        column(left, state.counters[left.id] ?? 0, 'left', tell),
+        column(right, state.counters[right.id] ?? 0, 'right', tell),
       ),
     );
   }

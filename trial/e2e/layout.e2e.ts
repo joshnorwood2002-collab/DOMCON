@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import type { BrowserContextOptions, Page } from 'playwright';
-import { DESKTOP, DOOR_KEYS, PHONE, PHONE_390, begin, botPlay, clippedText, controlProblems, doctorAndResume, fastPace, fitsSideways, game, openGame, readOn, startHarness, type Harness } from './helpers.ts';
+import { DESKTOP, DOOR_KEYS, PHONE, PHONE_390, begin, beginThroughForm, botPlay, clippedText, controlProblems, doctorAndResume, fastPace, fitsSideways, game, openGame, readOn, startHarness, type Harness } from './helpers.ts';
 
 let harness: Harness;
 before(async () => {
@@ -211,8 +211,7 @@ for (const textSize of [0, 2] as const) {
       assert.equal(await page.locator('.archive .legend').count(), 6);
       await check('archive, full, with six legends', '.archive');
       await page.getByRole('button', { name: 'Back' }).click();
-      await page.getByRole('button', { name: 'Begin', exact: true }).click();
-      await page.locator('.sheet .page .e').first().waitFor();
+      await beginThroughForm(page);
       await page.reload();
       await page.locator('html.game-ready').waitFor();
       await check('cover with a file to resume');

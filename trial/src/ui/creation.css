@@ -1,0 +1,406 @@
+/* The form a new game begins with (src/ui/creation.ts): three leaves of the
+   same ruled notebook. It uses the colours, the type and the ruling of
+   styles.css through their custom properties, and a few of its small classes
+   (panel-head, panel-title, set-legend, small-button, typed, who, card).
+   Designed at 360 pixels wide first; from 900 pixels the accused's card stands
+   in a column of its own at the left. Nothing here moves: there is no
+   animation to switch off. Also here: the one line the Archive gained. */
+
+/* ---------------------------------------------------------------- the screen */
+
+.creation { color: var(--ink); }
+
+/* The head of the form: the accused's card under the elastic, and whose form it is. */
+.creation-side {
+  --card-h: 80px;
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 18px;
+  align-items: start;
+  padding: 10px var(--gutter) 12px 22px;
+  padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  border-bottom: 1px solid var(--ink);
+  background-color: var(--paper);
+  background-image: linear-gradient(to bottom, transparent calc(var(--rule) - 1px), var(--ruling) calc(var(--rule) - 1px));
+  background-size: 100% var(--rule);
+  overflow: hidden;
+}
+/* On the leaf where the person is described the card is the thing looked at. */
+.creation[data-leaf="2"] .creation-side { --card-h: 132px; }
+.creation-card {
+  width: calc(var(--card-h) * 0.75);
+  height: var(--card-h);
+  transform: rotate(-2.2deg);
+  cursor: default;
+}
+/* The elastic: a black woven band right across, over the card. */
+.creation-band {
+  position: absolute; left: 0; right: 0;
+  top: calc(10px + env(safe-area-inset-top, 0px) + var(--card-h) * 0.8);
+  height: 11px;
+  background: repeating-linear-gradient(to bottom, var(--blue-black) 0 2px, var(--ink) 2px 3px);
+  box-shadow: 0 2px 0 rgba(22, 19, 15, 0.28);
+  pointer-events: none;
+}
+.creation-caption { min-width: 0; line-height: 20px; }
+.creation-count {
+  font-family: var(--sans);
+  font-size: clamp(10.5px, calc(var(--text) * 0.68), 13px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--stamp-red);
+  font-weight: bold;
+}
+.creation-name { font-size: clamp(12px, calc(var(--text) * 0.86), 16px); white-space: normal; overflow-wrap: anywhere; }
+.creation-line { color: var(--graphite); font-style: italic; font-size: clamp(13px, calc(var(--text) * 0.9), 17px); }
+
+/* The leaf: ruled paper that scrolls with what is written on it. */
+.creation-page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  /* How far the writing stands in from the edge of the leaf. */
+  --pad: var(--gutter);
+  padding: 0 var(--pad) calc(var(--rule) * 2);
+  background-color: var(--paper);
+  background-image: linear-gradient(to bottom, transparent calc(var(--rule) - 1px), var(--ruling) calc(var(--rule) - 1px));
+  background-size: 100% var(--rule);
+  background-position: 0 var(--rule-shift);
+  background-attachment: local;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ruling) transparent;
+  overscroll-behavior: contain;
+}
+.creation-leaf { padding-top: var(--rule); overflow-wrap: break-word; }
+.creation-title { margin-bottom: 0; }
+.creation-title:focus { outline: none; }
+.creation-title:focus-visible { outline: 2px solid var(--deep-violet); outline-offset: 2px; }
+/* The office's own sentences: typed. */
+.creation-office { margin-bottom: var(--rule); }
+.creation-act { margin-bottom: var(--rule); min-height: calc(var(--rule) * 2); }
+.creation-leaf .panel-title { margin-top: 0; }
+
+/* The foot: the way back, and the way on. */
+.creation-foot {
+  flex: none;
+  padding: 6px var(--gutter);
+  padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--ink);
+  background: var(--paper);
+}
+.creation-buttons { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.creation-back { margin-top: 0; margin-bottom: 0; }
+.creation-next {
+  min-height: 44px;
+  min-width: 128px;
+  padding: 0 20px;
+  background: var(--ink);
+  color: var(--paper);
+  border: 0;
+  border-radius: 4px 6px 3px 7px;
+  font-family: var(--sans);
+  font-size: 0.8em;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.creation-next:hover { background: var(--blue-black); }
+.creation-refused { margin-bottom: 4px; color: var(--stamp-red); font-family: var(--mono); font-size: 0.86em; }
+
+/* ---------------------------------------------------------------- questions and answers
+
+   An answer is a box to be crossed and its words. The radio button itself
+   lies over the whole of it, unseen, so that a thumb anywhere on the answer
+   crosses the box, and the keyboard finds a real radio button there. */
+
+.question { min-width: 0; margin: 0 0 var(--rule); }
+.answers { display: flex; flex-wrap: wrap; column-gap: 22px; }
+.answer {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 44px;
+  min-height: calc(var(--rule) * 2);
+  cursor: pointer;
+}
+.answer-input {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  width: 100%; height: 100%;
+  margin: 0;
+  opacity: 0;
+  /* Over everything else in the answer: wherever it is pressed, it is the button that is pressed. */
+  z-index: 2;
+  cursor: pointer;
+}
+.answer-box {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 20px; height: 20px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px 3px 2px 4px;
+  background: var(--paper);
+}
+/* Crossed in ink, by hand: the strokes run past the box. */
+.answer-input:checked + .answer-box::before,
+.answer-input:checked + .answer-box::after {
+  content: "";
+  position: absolute; left: 50%; top: 50%;
+  width: 27px; height: 2.4px;
+  margin: -1.2px 0 0 -13.5px;
+  border-radius: 1px;
+  background: var(--ink);
+  transform: rotate(47deg);
+}
+.answer-input:checked + .answer-box::after { width: 25px; margin-left: -12.5px; transform: rotate(-41deg); }
+.answer-input:checked ~ .answer-text { font-weight: bold; }
+.answer-input:focus-visible + .answer-box { outline: 2px solid var(--deep-violet); outline-offset: 3px; }
+.answer-text { min-width: 0; }
+
+/* ---------------------------------------------------------------- leaf 1: particulars */
+
+/* The two fields side by side on one line of the form, and under them, right across, what the form says about each. */
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) 5.6em; column-gap: 22px; margin-bottom: var(--rule); }
+.field { display: contents; }
+.field-label { grid-row: 1; border-bottom: 0; line-height: var(--rule); }
+.field-input { grid-row: 2; }
+.field-note, .field-error { grid-column: 1 / -1; }
+.field-forename .field-note { grid-row: 3; }
+.field-forename .field-error { grid-row: 4; }
+.field-surname .field-note { grid-row: 5; text-align: right; }
+.field-surname .field-error { grid-row: 6; text-align: right; }
+/* Written on the line: no box, only the rule under it, in ink. */
+.field-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(var(--rule) * 2);
+  padding: 0 2px;
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  border-radius: 0;
+  font-family: var(--mono);
+  font-size: 1.15em;
+}
+.field-letter { text-align: center; }
+.field-input[aria-invalid="true"] { border-bottom-color: var(--stamp-red); border-bottom-style: double; border-bottom-width: 4px; }
+.field-note { color: var(--graphite); font-size: 0.86em; font-style: italic; }
+.field-error { color: var(--stamp-red); font-family: var(--sans); font-size: 0.78em; font-weight: bold; letter-spacing: 0.1em; text-transform: uppercase; }
+.they-note { margin-top: 0; }
+
+/* As it will be entered: a slip of typed paper laid on the leaf. */
+.creation-entry {
+  margin: 0 0 var(--rule);
+  padding: calc(var(--rule) / 2) 12px;
+  background: var(--paper);
+  border: 1px solid var(--graphite);
+  border-radius: 2px 6px 3px 7px;
+  box-shadow: 2px 3px 0 rgba(22, 19, 15, 0.18);
+  transform: rotate(-0.4deg);
+}
+.entry-head { color: var(--stamp-red); font-weight: bold; letter-spacing: 0.06em; }
+.entry-address { color: var(--graphite); }
+
+/* ---------------------------------------------------------------- leaf 2: the description of the person */
+
+.heads-sheet { min-width: 0; }
+.heads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; margin-bottom: var(--rule); }
+.head-card { display: block; min-width: 0; min-height: 0; aspect-ratio: 3 / 4; }
+.head-face {
+  display: block;
+  box-sizing: border-box;
+  width: 100%; height: 100%;
+  border: 1px solid var(--graphite);
+  border-radius: 4px;
+  background: var(--paper);
+  overflow: hidden;
+  box-shadow: 1px 2px 0 rgba(22, 19, 15, 0.22);
+}
+.head-face svg { display: block; width: 100%; height: 100%; }
+/* The head that is chosen: a heavy frame, the card lifted a little, and the crossed box at its corner. */
+.head-card .answer-box { position: absolute; left: -5px; top: -6px; z-index: 1; display: none; box-shadow: 1px 1px 0 rgba(22, 19, 15, 0.3); }
+.head-card .answer-input:checked + .answer-box { display: block; }
+.head-card .answer-input:checked ~ .head-face { border: 3px solid var(--ink); box-shadow: 3px 4px 0 rgba(22, 19, 15, 0.34); transform: rotate(-1.6deg); }
+.head-card .answer-input:focus-visible ~ .head-face { outline: 3px solid var(--deep-violet); outline-offset: 2px; }
+.heads-rest-row[hidden] { display: none; }
+@media (max-width: 899px) {
+  /* A narrow leaf shows three rows of the sketchbook until it is asked for the rest. */
+  .heads-drawn.folded > .head-card:nth-child(n+13) { display: none; }
+}
+
+.wardrobe { margin-bottom: var(--rule); }
+.wardrobe-group { border-bottom: 1px solid var(--graphite); margin-bottom: -1px; }
+.wardrobe-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(var(--rule) * 2);
+  padding: 0 4px 0 0;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.wardrobe-toggle:hover { background: rgba(207, 199, 180, 0.55); }
+.wardrobe-name { flex: none; font-family: var(--sans); font-size: 0.74em; letter-spacing: 0.14em; text-transform: uppercase; }
+.wardrobe-value { flex: 1; min-width: 0; text-align: right; font-style: italic; }
+/* A small pen-drawn chevron: down when shut, up when open. */
+.wardrobe-arrow {
+  flex: none;
+  width: 8px; height: 8px;
+  margin: -4px 4px 0;
+  border: solid var(--ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.wardrobe-toggle[aria-expanded="true"] .wardrobe-arrow { margin-top: 5px; transform: rotate(-135deg); }
+.wardrobe-toggle[aria-expanded="true"] { border-bottom: 1px dashed var(--graphite); }
+.wardrobe-body { padding: 0 0 0 2px; }
+.wardrobe-aside { margin-bottom: var(--rule); }
+
+/* ---------------------------------------------------------------- leaf 3: the disposition */
+
+.q-disposition .answers { display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--rule) / 2); padding-top: calc(var(--rule) / 2); }
+/* A ready-made disposition: a slip of paper with a box to cross. */
+.disposition-card {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  box-sizing: border-box;
+  padding: calc(var(--rule) / 2) 12px;
+  background: var(--paper);
+  border: 1px solid var(--graphite);
+  border-radius: 2px 6px 3px 7px;
+  box-shadow: 2px 3px 0 rgba(22, 19, 15, 0.18);
+}
+.disposition-card .answer-box { margin-top: 2px; }
+.disposition-words { display: block; min-width: 0; }
+.disposition-name { white-space: normal; font-size: 0.78em; }
+.disposition-about { display: block; color: var(--graphite); font-size: 0.9em; }
+.answer-input:checked ~ .disposition-words .disposition-name { font-weight: bold; }
+.answer-input:checked ~ .disposition-words .disposition-about { color: var(--ink); }
+
+/* What is left to place stays in sight while the points are placed further down the leaf. */
+.creation-left {
+  position: sticky; top: 0; z-index: 5;
+  margin: 0 calc(var(--pad) * -1) var(--rule);
+  padding: 0 var(--pad);
+  background: var(--paper);
+  border-bottom: 1px solid var(--ink);
+  line-height: calc(var(--rule) * 2 - 1px);
+  font-weight: bold;
+}
+.creation-problems {
+  margin: 0 0 var(--rule);
+  padding: calc(var(--rule) / 2 - 2px) 12px;
+  background: var(--paper);
+  border: 2px solid var(--stamp-red);
+  border-radius: 3px;
+  color: var(--stamp-red);
+  font-family: var(--mono);
+  font-size: 0.86em;
+}
+.creation-problems:focus { outline: none; }
+.creation-problems:focus-visible { outline: 2px solid var(--deep-violet); outline-offset: 2px; }
+.creation-problems-head { font-weight: bold; }
+.creation-problem-list li { position: relative; padding-left: 1.2em; }
+.creation-problem-list li::before { content: "\2013"; position: absolute; left: 0; }
+.signature-note { margin-bottom: var(--rule); }
+
+/* A group scrolled to clears the line that says what is left, which stays at the head of the leaf. */
+.creation-group { min-width: 0; margin-bottom: var(--rule); scroll-margin-top: calc(var(--rule) * 2.5); }
+.creation-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: calc(var(--rule) * 2);
+  border-bottom: 1px solid var(--ink);
+  box-sizing: border-box;
+}
+.creation-leaf .creation-group-name { flex: 1; min-width: 0; margin: 0; border-bottom: 0; line-height: var(--rule); letter-spacing: 0.1em; }
+.stepper { flex: none; display: flex; align-items: center; gap: 2px; }
+.stepper-button { width: 44px; padding: 0; font-size: 1.1em; letter-spacing: 0; }
+.creation-score { min-width: 1.3em; text-align: center; font-size: 1.5em; font-weight: bold; }
+.creation-group-about { color: var(--graphite); font-size: 0.9em; font-style: italic; }
+.creation-voices { margin: 0; }
+.voice-item { display: block; }
+.voice-pick {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  padding: calc(var(--rule) / 2) 0;
+  border-bottom: 1px solid var(--ruling);
+}
+.voice-pick .answer-box { margin-top: 2px; }
+.voice-words { display: block; min-width: 0; }
+.voice-pick .voice-name { white-space: normal; }
+.voice-numbers { display: block; }
+.voice-pick .voice-about { display: block; }
+.answer-input:checked ~ .voice-words .voice-name,
+.answer-input:checked ~ .voice-words .voice-numbers { font-weight: bold; }
+/* A voice nobody sets: no box to cross, and its words in graphite. */
+.voice-locked { grid-template-columns: minmax(0, 1fr); padding-left: 32px; color: var(--graphite); }
+
+.creation-meters { display: flex; flex-wrap: wrap; column-gap: 28px; margin: 0 0 var(--rule); }
+.creation-meter { display: flex; gap: 10px; }
+.creation-meter-name { font-weight: bold; }
+.creation-meter-value { margin: 0; }
+
+/* ---------------------------------------------------------------- the archive: whose file it was */
+
+.frame-whose { font-size: 0.74em; }
+
+/* ---------------------------------------------------------------- a wider page */
+
+@media (min-width: 620px) {
+  .heads { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .q-disposition .answers { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+}
+
+/* ---------------------------------------------------------------- wide screens: the card in a column of its own */
+
+@media (min-width: 900px) {
+  .screen.creation {
+    max-width: 1180px;
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "side page" "side foot";
+  }
+  .creation-side,
+  .creation[data-leaf="2"] .creation-side {
+    --card-h: 304px;
+    grid-area: side;
+    display: block;
+    padding: 30px 28px 20px;
+    border-bottom: 0;
+    border-right: 1px solid var(--ink);
+  }
+  .creation-card { margin: 0 auto; }
+  .creation-band { top: calc(30px + var(--card-h) * 0.8); height: 17px; }
+  .creation-caption { margin-top: 30px; line-height: var(--rule); }
+  .creation-page { grid-area: page; --pad: 36px; }
+  .creation-foot { grid-area: foot; padding: 8px 36px; }
+  .leaf-particulars { max-width: 40em; }
+  .leaf-disposition > .creation-office, .leaf-disposition > .field-note, .leaf-description > .creation-office { max-width: 46em; }
+  .heads { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px 12px; }
+  .heads-rest-row { display: none; }
+  .wardrobe { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; border-top: 0; }
+  .wardrobe-group { border-top: 1px solid var(--graphite); }
+  .q-disposition .answers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .creation-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 26px; align-items: start; }
+}

@@ -1,0 +1,282 @@
+// The quay (docs/WORLD.md, section 3). Three visits and an "as it was": the
+// hunter whose death went astray, the stoker with nobody to state his
+// grievance, the traveller back from the island. A figure, once spoken to,
+// is the evening: each ends in town.late on one line of the file. The steps
+// are the way out for whoever speaks to nobody.
+//
+// Reads: quay_visits, month, standing. Sets and reads: quay_heard_mishap,
+// quay_heard_grievance, quay_spoke_for_stoker. Offers: quay_sentence.
+
+COUNTER quay_visits
+  ABOUT: Evenings at the quay.
+
+CHARACTER quay_hunter "Gracchus"
+  ROLE: A hunter, on a bier
+  LOOK: build=medium age=middle hair=tousled face=full_beard dress=shirt pose=lying skin=graphite medium=pencil
+
+CHARACTER quay_boatman "The boatman"
+  ROLE: Of the bark
+  LOOK: build=tall age=middle hair=short face=stubble head=cap dress=smock
+
+CHARACTER quay_stoker "The stoker"
+  ROLE: Eleven ships
+  LOOK: build=tall age=middle hair=cropped face=stubble dress=jumper pose=sitting
+
+CHARACTER quay_captain "The captain"
+  ROLE: Of the steamer
+  LOOK: build=medium age=middle hair=short face=full_beard head=peaked_cap dress=uniform
+
+CHARACTER quay_traveller "The traveller"
+  ROLE: Back from an island
+  LOOK: build=slight age=middle hair=parted face=moustache head=panama dress=travelling_suit prop=notebook extra=spectacles
+
+IDEA quay_sentence "To Be Told the Sentence Beforehand"
+  PROMPT: I have heard of a place where the sentence is not told to the man it is passed on, who comes to know it in another way. I ask to be told mine in the ordinary way: beforehand, in writing, and in a hand I can read.
+  WHILE: plea -1
+  RESULT: I asked to be told my sentence beforehand and in writing. I am aware that the request supposes one. I let it stand: a {man|woman|person} who asks when the train goes has not undertaken to be on it.
+  AFTER: ledger +1
+  ENTRY: The accused applied to be informed of {his} sentence in advance. The application was premature and was placed in the file.
+
+LOCATION quay.stage "The quay"
+  ART quay
+  ABOUT: The landing stage at dusk. A bark at its ring, a steamer with the gangway down, a crate, and across the water the hill.
+  SPOT on_bier "The man on the bier" AS quay_hunter -> quay.hunter IF quay_visits == 1
+  SPOT by_crate "The man on the crate" AS quay_stoker -> quay.stoker IF quay_visits == 2
+  SPOT middle "The gentleman with the list" AS quay_traveller -> quay.traveller IF quay_visits == 3
+  SPOT bark "The bark" -> quay.bark
+  SPOT steamer "The steamer" -> quay.steamer
+  SPOT crate "The crate" -> quay.crate IF quay_visits != 2
+  SPOT steps "The steps up into the town" -> quay.steps
+
+// ---------------------------------------------------------------- arriving
+
+NODE quay.begin
+  > add quay_visits 1
+  > move quay.stage
+  IF quay_visits == 1
+    > sound dice
+    NARRATOR: Nothing was expected of anybody on the quay at that hour. Two boys sat on the steps throwing dice, a man read a newspaper by what light there was, and a steamer lay with its gangway down and nobody on it.
+    NARRATOR: A bark came in low and without a sound, less sailed than carried. A man in a blue smock made it fast to a ring. On the deck behind him stood a bier, and the fringed cloth over the bier had somebody under it.
+    WINDOW [2]: Nobody on the quay has looked up. You have been watching the bark since it came round the mole, and you are the only one.
+    EXIT
+  IF quay_visits == 2
+    > sound ship_horn
+    NARRATOR: The steamer had landed its passengers in the afternoon and was finished with them. The gangway was still down, with a lamp lit at the head of it. The bark lay at its ring again, or still, and the cloth was drawn over the whole length of the bier.
+    NARRATOR: On the crate at the foot of the gangway sat a very large man in a stoker's jumper, with his fists on his knees, looking up at the ship as at a house he had been put out of.
+    EXIT
+  IF quay_visits == 3
+    NARRATOR: The steamer was unloading. Trunks came down the gangway on men's backs and were stood in a row along the quay, and a gentleman in a travelling suit cut for a hotter country walked the row with a list.
+    NARRATOR: None of them, so far, was his.
+    EXIT
+  -> quay.as_it_was
+
+NODE quay.as_it_was
+  NARRATOR: The quay was as it had been: the steamer, the gangway, the crate, the boys on the steps with their dice. The bark was at its ring, or at it again.
+  IF month == 8
+    NARRATOR: The boys wore gloves, and threw no worse for it. There was a skin of ice round the piles, which the bark had not broken coming in.
+  ELIF quay_visits == 4
+    NARRATOR: The boatman's wife had hung a shirt on the bark's one line. It was of a cut nobody had worn for a very long time, and it had been washed that morning.
+  ELIF quay_visits == 5
+    NARRATOR: A second crate had been set down beside the first. Nobody was sitting on either.
+  ELIF quay_visits == 6
+    NARRATOR: The man with the newspaper had come to the last page. He turned the paper over and began again at the first.
+  ELSE
+    NARRATOR: Somebody had chalked a number on the crate. It was a high one.
+  IF quay_spoke_for_stoker and quay_visits == 4
+    NARRATOR: From the steamer's rail somebody raised a cap to {K}. It was not the stoker.
+  > sound ship_horn
+  NARRATOR: {K}. stood there until the steamer sounded its horn, for nobody, and then went up the steps.
+  FILE: The accused was again at the quay. {He} holds no ticket, and nothing is consigned to {him}.
+  -> town.late
+
+// ---------------------------------------------------------------- what stands on the quay
+
+NODE quay.bark
+  IF quay_visits == 1
+    NARRATOR: An old river bark, unpainted. The man in the blue smock was coiling a rope he had only just paid out, and took care over it, like a man with one task and the whole evening for it.
+    QUAY_BOATMAN: Go aboard if you want. He receives. He has the time.
+  ELIF quay_visits == 2
+    NARRATOR: The boatman sat on the gunwale eating bread and an onion. Under the cloth nothing moved.
+    QUAY_BOATMAN: Not today. We have lain off three countries since you were here, and he has told it in all three. A man gets tired, even he.
+  ELSE
+    QUAY_BOATMAN: People ask me about the tiller. I say to them: look at it. Does that look like a thing a man could turn the wrong way?
+    NARRATOR: {K}. looked at it. It was a tiller. It could have been turned in any direction whatever.
+  EXIT
+
+NODE quay.steamer
+  IF quay_visits == 1
+    NARRATOR: A steamer of the overseas line, dark, with the gangway down as if somebody had forgotten to take it in. A board at the foot gave the sailings: the first of the month and the fifteenth.
+    APPOINTMENT [2]: It is neither the first nor the fifteenth. A second-class passage costs a quarter's salary, and you are due at your desk at nine. Come away from the board.
+  ELIF quay_visits == 2
+    NARRATOR: From the foot of the gangway one saw a lit doorway and a passage with brass in it. Nobody came down. It was not the kind of ship one went up into without an errand.
+  ELIF quay_spoke_for_stoker
+    NARRATOR: A boy in the purser's livery knew {K}. again and called down from the rail. The stoker had signed off at the last port, or had been signed off: the boy had heard it both ways. The chief engineer was well.
+  ELSE
+    NARRATOR: The men with the trunks came down the gangway in step and went up it again anyhow. Nobody was sitting at the foot of it now. {K}. had looked there for the large man before looking at the ship at all.
+  EXIT
+
+NODE quay.crate
+  IF quay_visits == 1
+    NARRATOR: A crate, corded twice and consigned to a port {K}. had never had occasion to write to. It stood exactly where it was most in the way, and had the look of freight that has been asked about.
+  ELSE
+    NARRATOR: The crate was where it had been. The gentleman with the list had been over to it twice already, and had satisfied himself each time that it was not his.
+  EXIT
+
+NODE quay.steps
+  CHOICE
+    * [Go up into the town.] TAG haste
+      IF quay_visits == 1
+        NARRATOR: The boys moved their dice an inch to let {him} by. Behind {him} nobody had gone aboard the bark, and nobody looked like doing so.
+        FILE: The accused was at the quay at dusk. A vessel came in. {He} did not meet it.
+      ELIF quay_visits == 2
+        NARRATOR: The man on the crate watched {him} go up the steps as one watches a tram that was not one's own.
+        FILE: The accused was at the quay for some minutes and spoke to nobody. Nobody is known to have been waiting for {him}.
+      ELSE
+        NARRATOR: The gentleman with the list raised his hat an inch as {K}. passed. He had a question ready, one could see it, and {K}. was on the steps before it could be put.
+        FILE: The accused left the quay without having been asked anything. This was entered.
+      -> town.late
+    * [Not yet.]
+      EXIT
+
+// ---------------------------------------------------------------- the first visit: the hunter
+
+NODE quay.hunter
+  NARRATOR: {K}. stepped over the gunwale, since nobody forbade it. The man under the cloth had hair and beard grown into one another, and a face browned by a long time out of doors. He lay still and looked at {K}. with great friendliness.
+  QUAY_HUNTER: Forgive me for not getting up. I am the hunter Gracchus. I am dead.
+  NARRATOR: He said it as one gives a profession at a counter.
+  CHOICE
+    * "Dead. Since when?" ONCE
+      QUAY_HUNTER: A great many years. I was after a chamois in the Black Forest and came off a rock. There were still wolves there then, if that helps you to a date.
+      QUAY_HUNTER: I had no complaint against my life and none against the end of it. I got into my shroud as a man gets into his Sunday coat, lay down, and waited to be fetched.
+      LEDGER [3]: Wolves in the Black Forest. He offers that as a date. Enter it as one. There is no other.
+      LOOP
+    * "And yet you are lying here and talking." ONCE
+      QUAY_HUNTER: The boat that was to take me over went wrong. A hand too much on the tiller, or the boatman had his eyes on the bank: I was below and cannot say. Since then it keeps to the waters of this world, and puts in where it puts in.
+      QUAY_HUNTER: As for me, I am on the great stair that goes up. Some days I am well up it and some days near the foot. I have not yet been at the top.
+      STAIR [2]: He says near the foot. I should not have put it so. A stair that goes up goes up. Count from where you are.
+      > set quay_heard_mishap
+      LOOP
+    * "Whose fault was it?" ONCE IF quay_heard_mishap
+      QUAY_HUNTER: The boatman's. I have been through it often enough. I was a hunter, and appointed to it. I waited for the animal, I did not miss it, and I brought the skin down: that was my work. I fell, which a rock allows. I died, and did it properly. What came after was not in my hands.
+      NARRATOR: He was not indignant. {K}. had heard clients go through their own books in that tone, and now and then they had been right.
+      LOOP
+    * "Will you stay, now that you have put in?" ONCE
+      NARRATOR: The hunter laughed, and laid a hand on {K}.'s sleeve.
+      QUAY_HUNTER: Stay? I do not give it a thought. I have put in, that is all, and tomorrow I shall have put in somewhere else. The thing is not steered. It takes what wind there is down where I am, and that is not a wind you get up here.
+      LOOP
+    * [Go ashore.]
+      -> quay.hunter_ashore
+
+NODE quay.hunter_ashore
+  NARRATOR: At the gunwale {K}. turned and asked whether there was anything the man needed.
+  QUAY_HUNTER: Nothing. The boatman's wife knocks each morning and brings me whatever is drunk at breakfast in the country we are lying off. This morning it was yours. It was coffee, and it was not good.
+  BREAKFAST [2]: He is dead, and something hot is brought to him at the usual hour. I have always said it: the situation is not without resources.
+  CHOICE
+    * [Draw the cloth up over his shoulder, where the wind has got under it.]
+      NARRATOR: The fringe was heavy and damp. The hunter thanked {him}, and said that it slipped every hundred years or so, and that somebody generally came by.
+      > add regard 1
+    * "A good journey, then."
+      QUAY_HUNTER: That is kindly meant. It is the one thing I have never gone short of.
+  NARRATOR: The man in the blue smock cast off without a word from anybody. From the steps {K}. watched the bark go out as it had come in. The boys were disputing a throw, and the man with the newspaper turned a page.
+  FILE: The accused went aboard a bark at the quay and conversed with a person who gave his condition as dead. The person is not known to the Court. It could not be established what the accused wanted of him.
+  -> town.late
+
+// ---------------------------------------------------------------- the second visit: the stoker
+
+NODE quay.stoker
+  NARRATOR: The man made room on the crate before {K}. had decided to sit.
+  QUAY_STOKER: You are a {gentleman|lady|person} with a position, one sees it by the hat. Then tell me if this is right. I am a stoker. I have fired on eleven ships and was thought well of on every one. On this one the chief engineer cannot bear the sight of me, and there is nobody I can say it to.
+  PLEA [2]: A man with a grievance and no one to state it, and beside him on a crate a voice that has addressed rooms, gentlemen, whole rooms. To walk on would be very nearly a neglect of duty.
+  CHOICE
+    * "What has he done, exactly?" ONCE
+      QUAY_STOKER: Everything. He has me scrub the closets, which is no stoker's work. He says in front of the trimmers that I am in the way. Then there was the soup. And the fourth of last month, and how he looked at me on the fifth.
+      NARRATOR: It went on for some time and came no nearer. Each item was true, one could hear that, and no two of them stood next to each other. It was like being handed a year's vouchers without the ledger.
+      > set quay_heard_grievance
+      LOOP
+    * [Go up the gangway with him, to the captain's office.]
+      -> quay.office
+    * "Put it in writing. A complaint in writing has to be answered."
+      QUAY_STOKER: I have, {sir}. Three times. A complaint from the engine room goes to the chief engineer. He answered all three himself, by word of mouth, in the bunkers.
+      NARRATOR: {K}. was sorry to hear it, and said so. The stoker said that he could see that, and went back to looking at the ship.
+      FILE: The accused advised a stoker to proceed in writing. The advice was correct.
+      -> town.late
+
+NODE quay.office
+  > add regard 1
+  STAIR [2]: A gangway. Thirty cleats, a rope for a rail, a door at the top. It goes up. I ask no more of anything.
+  NARRATOR: The stoker took his cap in his hand and went ahead, knocked at a door with brass on it, and was inside on the knock. At a round table sat the captain over the ship's papers. A purser at a desk was casting up a column, and two gentlemen of the harbour board had their hats on a chair. All four looked at the stoker, and then for longer at {K}.
+  QUAY_CAPTAIN: What does the man want? And who is the {gentleman|lady|visitor}?
+  CHOICE
+    * CHECK plea 5 "Captain, gentlemen. I speak for this man, since he has asked nobody else." FINAL
+      MOD +2 IF standing >= 4 "{He} is the senior clerk of a bank, and it can be seen"
+      MOD -1 IF quay_heard_grievance "{He} has heard the whole of the grievance, and it has no first item"
+      PASS
+        NARRATOR: It went well. {He} brought it under three heads: eleven ships without a complaint, work that was no stoker's, and what had been said of the man before the trimmers. The soup was left out. The purser stopped adding in order to listen.
+        QUAY_CAPTAIN: That was clearly put. One does not often hear it on a ship. You are in the law, {sir}?
+        K: In a bank. I am the senior clerk.
+        NARRATOR: It came out which bank. The line kept its account there, and the purser had signed letters to {K}.'s own department. A chair was fetched, and a glass, and one of the gentlemen of the harbour board had a question about a bill of exchange. When {K}. next looked round, the stoker was standing by the door with his cap in both hands, and had been for a quarter of an hour.
+        QUAY_CAPTAIN: The man? It will be gone into, naturally. The chief engineer will be heard. He is always heard.
+        NARRATOR: On the quay the stoker thanked {him} at some length: the {gentleman|lady|visitor} had spoken like a book, and he would never have known it was about him.
+        FILE: The accused appeared on board a steamer on behalf of a third party and was heard with approval. The third party's matter was adjourned. The accused was given a glass of wine.
+      FAIL
+        NARRATOR: {K}. began with the eleven ships, and then wanted the name of this one, and the stoker's, and some notion of what a chief engineer is set over. For the stoker "my client" had to serve, twice. The second time the purser looked up.
+        QUAY_STOKER: No, {sir}, not like that. The closets come first. Let me.
+        NARRATOR: Then the stoker stated it himself, all of it at once and with both fists, and the soup came in early and stayed. Feet were heard in the passage, a good many: the chief engineer had been told, and had brought his witnesses.
+        QUAY_CAPTAIN: I think we have heard it. The gentlemen have the tide to consider. {Sir}, the way ashore for passengers is aft.
+        NARRATOR: At the foot of the gangway the stoker put his cap on again. Of the two of them he was the less cast down.
+        QUAY_STOKER: Never mind, {sir}. Nobody ever got as far as the captain for me before. Now they know I have somebody behind me.
+        NARRATOR: {K}. turned round. Behind them a steward was taking in the lamp.
+        FILE: The accused appeared on board a steamer on behalf of a third party, whose name {he} was unable to give. The way ashore was pointed out and was taken.
+      > set quay_spoke_for_stoker
+      -> town.late
+    * [Stand beside him, and let him state it himself.]
+      NARRATOR: The stoker stated it, all at once and with both fists. The captain heard a minute of it with his eyes on {K}., as one looks at the guarantor while the debtor is talking.
+      QUAY_CAPTAIN: And the {gentleman|lady|visitor} can confirm this?
+      NARRATOR: {K}. could confirm having met the man on a crate, and said so. Nobody took it down.
+      NIGHTSHIRT [2]: A captain, a purser and two gentlemen of the harbour board have seen you stand behind a stoker with your hat in your hand and nothing to say. They will not ask what you are to him. They have decided.
+      FILE: The accused was present in the captain's office of a steamer while a complaint was made. {He} is not a member of the crew.
+      -> town.late
+
+// ---------------------------------------------------------------- the third visit: the traveller
+
+NODE quay.traveller
+  NARRATOR: He stopped at the end of the row with his pencil over the list, and seemed glad to find somebody there who was not luggage.
+  QUAY_TRAVELLER: You are not from the shipping office. No. Forgive me: three weeks at sea, and nobody on board cared to be told. I was on an island, at a penal settlement, and was shown by an officer how a sentence is carried out there.
+  QUAY_TRAVELLER: By an apparatus. There is a bed on which the man is laid, a case of wheels above, and between them a part of glass, which writes. It writes on him the rule he has broken, and takes twelve hours. He is not told beforehand what it will say. The officer thought that a waste: he has it from the thing itself.
+  LEDGER [3]: Twelve hours for one sentence. No copy is kept but the one.
+  CHOICE
+    * "And he understands it?" ONCE
+      QUAY_TRAVELLER: About the sixth hour, I was assured. He goes quiet and begins to make it out, as one reads a bad hand. The officer spoke of the sixth hour as another man speaks of his years in the regiment. I can only repeat it. On the day I was there a wheel in the case squeaked, and he was put out about that.
+      ACCUSED [1]: At the sixth hour it is understood. The traveller has it from the officer, and the officer from the old commandant, who drew the plans and is dead. It is therefore established.
+      LOOP
+    * "And the man's guilt? How was it proved?" ONCE
+      QUAY_TRAVELLER: It was not gone into. The officer was the judge as well. He told me he had never yet found a reason to doubt a man's guilt, and that other courts only doubted because they had several members, and further courts above them. He had the advantage of sitting alone.
+      LOOP
+    * "What did you say to it?" ONCE
+      QUAY_TRAVELLER: Nothing that could be minuted. I was a visitor, with a letter of introduction. The officer hoped I would speak for the apparatus, and the new commandant, I believe, hoped I would speak against it. I told the officer, when he pressed me, that I could not help him. I told nobody else, and I left by the first boat.
+      NARRATOR: He reported it as a man reports that he has kept within his travelling allowance.
+      LOOP
+    * [Ask which of the trunks is his.]
+      -> quay.question
+
+NODE quay.question
+  QUAY_TRAVELLER: None of them, so far. The one I am waiting for has my notes in it.
+  NARRATOR: He ticked off a hatbox that belonged to somebody else, for the sake of ticking, and turned back to {K}.
+  QUAY_TRAVELLER: I have come away with a bad habit, and you must excuse it. I ask people. On the boat I asked the purser and two missionaries. Do you know your sentence?
+  NARRATOR: He asked it with the pencil raised, as if the answer were wanted for the list.
+  CHOICE
+    * "I have not been sentenced."
+      QUAY_TRAVELLER: No. The purser said so too, and was quite short with me. I ought to add that the man on the bed would have said the same, had anybody there spoken his language.
+    * "No. Nobody has told me."
+      QUAY_TRAVELLER: The missionaries' answer, almost to the word. They seemed to think they would be told in good time. I did not like to ask by whom.
+    * "Did the officer know his?"
+      QUAY_TRAVELLER: He carried the sentences in a leather case, in the old commandant's hand, and could read every one. He was the only person there who knew them all. It had not occurred to him to ask which was his.
+    * "I am accused, and I have not been told of what." DOOR
+      DOORKEEPER: Not now. He is a stranger with a list. Nobody has said that he may not be told. Nobody has said that he will know what to do with it.
+      NARRATOR: {K}. said it, on a quay, to a man waiting for a trunk. The traveller considered it with his head on one side and wrote nothing down.
+      QUAY_TRAVELLER: That is well put. I should have liked to have it on the boat. The purser would have had no answer to it at all.
+  > offer quay_sentence
+  NARRATOR: The last trunk did not come. It had gone on to another port, a man from the line said, and would follow by the next ship or the one after. The traveller thanked him and folded the list.
+  QUAY_TRAVELLER: Then I have nothing in writing.
+  FILE: The accused was asked at the quay whether {he} knew {his} sentence. The question did not come from the Court. The Court gives no opinion on it.
+  -> town.late

@@ -1,11 +1,13 @@
 // The portrait cards. Each character's drawing is put into the page once, out
 // of sight, and every card on the sheet points at that one copy, so a long
 // game does not carry the same drawing a hundred times. Tapping a card shows
-// the portrait large.
+// the portrait large. The protagonist's own card is drawn from how the
+// player described them, and is kept the same way.
 
-import type { Art, Id, Story } from '../contracts.ts';
+import type { Art, Engine, Id, Story } from '../contracts.ts';
 import { openDialog } from './dialog.ts';
 import { button, el } from './dom.ts';
+import { OWN } from './words.ts';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -18,7 +20,20 @@ export interface Portraits {
   card(character: Id): HTMLButtonElement | null;
   /** The name and the role of a character, as the cards give them. */
   caption(character: Id): { readonly name: string; readonly role: string };
+  /**
+   * The game the cards are for. Names and roles are printed for its
+   * protagonist from then on (Engine.tell), and the protagonist's own card is
+   * drawn from its state. The open notebook calls this when it is made.
+   */
+  follow(engine: Engine): void;
+  /** The protagonist's own card, as `card` gives a character's; null when no game is followed or nothing can be drawn. */
+  selfCard(): HTMLButtonElement | null;
+  /** The protagonist's name as the file has it, and what they are to the Court. */
+  selfCaption(): { readonly name: string; readonly role: string };
 }
+
+/** The kept drawing of the protagonist. No character's can have this id: theirs all begin "portrait-". */
+const SELF_ID = 'self-portrait';
 
 export function createPortraits(story: Story, art: Art, host: HTMLElement): Portraits {
   const keep = document.createElementNS(SVG, 'svg');
@@ -27,6 +42,12 @@ export function createPortraits(story: Story, art: Art, host: HTMLElement): Port
   keep.setAttribute('width', '0');
   keep.setAttribute('height', '0');
   const known = new Map<Id, string | null>();
+  let engine: Engine | null = null;
+  /** The appearance the kept drawing of the protagonist was made from, as text; null when none is kept. */
+  let selfDrawn: string | null = null;
+
+  /** A text of the story, printed for the protagonist of the game followed. */
+  const tell = (text: string): string => (engine ? engine.tell(text) : text);
 
   /** The id of the kept drawing for a character, drawing it on first use; null when there is none. */
   function drawingId(character: Id): string | null {
@@ -68,12 +89,46 @@ export function createPortraits(story: Story, art: Art, host: HTMLElement): Port
 
   function caption(character: Id): { name: string; role: string } {
     const def = story.characters[character];
-    return { name: def?.name ?? character, role: def?.role ?? '' };
+    return { name: tell(def?.name ?? character), role: tell(def?.role ?? '') };
   }
 
-  function showLarge(character: Id, id: string): void {
-    const { name, role } = caption(character);
-    const dialog = openDialog(host, { label: `Portrait: ${name}`, className: 'lightbox', shutOnSurround: true });
+  function selfCaption(): { name: string; role: string } {
+    return { name: tell(OWN.name), role: 'The accused' };
+  }
+
+  /**
+   * The id of the kept drawing of the protagonist, drawn afresh whenever
+   * they are not who was drawn last (another game has been begun or
+   * resumed); null when there is nothing to show.
+   */
+  function selfDrawingId(): string | null {
+    if (!engine) return null;
+    let wanted: string;
+    let markup = '';
+    try {
+      const appearance = engine.state.who.appearance;
+      wanted = JSON.stringify(appearance);
+      if (wanted === selfDrawn) return SELF_ID;
+      markup = art.self(appearance);
+    } catch {
+      // A game from before there was a protagonist, or a head that cannot be drawn: no card.
+      return null;
+    }
+    keep.querySelector(`#${SELF_ID}`)?.remove();
+    selfDrawn = null;
+    const holder = document.createElementNS(SVG, 'g');
+    holder.innerHTML = markup;
+    const drawing = holder.firstElementChild;
+    if (!drawing) return null;
+    drawing.setAttribute('id', SELF_ID);
+    keep.appendChild(drawing);
+    selfDrawn = wanted;
+    return SELF_ID;
+  }
+
+  /** `said` is how the portrait is announced: a character's name, or the protagonist's with what they are. */
+  function showLarge(id: string, name: string, role: string, said: string): void {
+    const dialog = openDialog(host, { label: `Portrait: ${said}`, className: 'lightbox', shutOnSurround: true });
     const shut = button('lightbox-close', 'Put it back', () => dialog.shut());
     shut.dataset['autofocus'] = 'yes';
     const card = el('div', 'card card-large');
@@ -86,21 +141,37 @@ export function createPortraits(story: Story, art: Art, host: HTMLElement): Port
     dialog.focus();
   }
 
+  function cardOf(id: string, name: string, role: string, said: string): HTMLButtonElement {
+    const card = el('button', { class: 'card', type: 'button', aria: { label: `${said}: show the portrait` } });
+    card.appendChild(picture(id));
+    card.addEventListener('click', (event) => {
+      event.stopPropagation();
+      showLarge(id, name, role, said);
+    });
+    return card;
+  }
+
   return {
     keep,
     has: (character) => drawingId(character) !== null,
     card(character) {
       const id = drawingId(character);
       if (id === null) return null;
-      const name = story.characters[character]?.name ?? character;
-      const card = el('button', { class: 'card', type: 'button', aria: { label: `${name}: show the portrait` } });
-      card.appendChild(picture(id));
-      card.addEventListener('click', (event) => {
-        event.stopPropagation();
-        showLarge(character, id);
-      });
-      return card;
+      const { name, role } = caption(character);
+      return cardOf(id, name, role, name);
     },
     caption,
+    follow(next) {
+      engine = next;
+    },
+    selfCard() {
+      const id = selfDrawingId();
+      if (id === null) return null;
+      const { name, role } = selfCaption();
+      const card = cardOf(id, name, role, `${name}, the accused`);
+      card.classList.add('card-self');
+      return card;
+    },
+    selfCaption,
   };
 }

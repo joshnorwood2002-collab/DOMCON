@@ -66,7 +66,11 @@ const BREATH = 'breath';
 export function createGameScreen(deps: GameDeps): GameScreen {
   const { engine, art, sound } = deps;
   const story = engine.story;
-  const ctx: EntryContext = { story, art, portraits: deps.portraits };
+  /** Prints the protagonist's words into a text read straight from the story. */
+  const tell = (text: string): string => engine.tell(text);
+  // The cards are this game's from here on: its protagonist's words, and its protagonist's own portrait.
+  deps.portraits.follow(engine);
+  const ctx: EntryContext = { story, art, portraits: deps.portraits, tell };
 
   const shown: Shown = { chapter: null, meters: {}, leaves: 0 };
   const topbar = createTopBar(engine, deps.onSettings);
@@ -159,13 +163,13 @@ export function createGameScreen(deps: GameDeps): GameScreen {
     return figures;
   }
 
-  /** The place the engine says K. is in now, when it says so. */
+  /** The place the engine says the accused is in now, when it says so. */
   function livePlace(): PlaceView | null {
     const view = engine.view();
     return view.mode === 'choice' || view.mode === 'explore' ? view.place : null;
   }
 
-  /** Shows a place by id. The one K. is in comes with the people standing in it; one he only passed through is shown empty. */
+  /** Shows a place by id. The one the accused is in comes with the people standing in it; one only passed through is shown empty. */
   function showPlace(id: Id): void {
     const live = livePlace();
     if (live && live.id === id) {
@@ -174,7 +178,7 @@ export function createGameScreen(deps: GameDeps): GameScreen {
     }
     const def = story.locations[id];
     const plate = def?.art.find((a) => a.cond === undefined) ?? def?.art[0];
-    if (def && plate) showPlate(id, plate.id, def.about, []);
+    if (def && plate) showPlate(id, plate.id, tell(def.about), []);
   }
 
   // ------------------------------------------------------------ following the page
@@ -183,6 +187,7 @@ export function createGameScreen(deps: GameDeps): GameScreen {
     switch (event.t) {
       case 'line':
         if (event.who.kind === 'character') strap.show(event.who.id);
+        else if (event.who.kind === 'k') strap.showSelf();
         if (event.who.kind === 'file') {
           shown.leaves++;
           topbar.update(shown);
@@ -190,6 +195,9 @@ export function createGameScreen(deps: GameDeps): GameScreen {
         } else if (event.who.kind === 'voice') {
           sound.cue('pencil');
         }
+        break;
+      case 'echo':
+        strap.showSelf();
         break;
       case 'check':
         sound.cue('dice');
@@ -274,7 +282,7 @@ export function createGameScreen(deps: GameDeps): GameScreen {
       case 'choice': {
         picture.setMarks([]);
         picture.pin(false);
-        numbered = optionList(story, view.options, (key) => run(() => engine.choose(key)));
+        numbered = optionList(story, tell, view.options, (key) => run(() => engine.choose(key)));
         sheet.setFoot(numbered.node);
         break;
       }
@@ -353,7 +361,7 @@ export function createGameScreen(deps: GameDeps): GameScreen {
         end = 'read';
         reading = null;
         // After the file, the three accounts, as the file keeps them.
-        sheet.append(el('div', 'e end-accounts', el('h3', { class: 'e-place', text: 'The accounts' }), accountsBlock(story, engine.state)));
+        sheet.append(el('div', 'e end-accounts', el('h3', { class: 'e-place', text: 'The accounts' }), accountsBlock(story, engine.state, tell)));
         const ending = engine.state.ending;
         sheet.setFoot(button('continue close-file', 'Close the file', () => ending !== null && deps.onClosed(ending)));
         keepFocus();
@@ -463,13 +471,22 @@ export function createGameScreen(deps: GameDeps): GameScreen {
     resume(note) {
       sheet.restore(engine.state.record);
       sheet.note(note);
-      // Whoever spoke last in the place K. is in has their card under the strap again.
+      // Whoever spoke last in the place the accused is in has their card under the strap again.
       let speaker: Id | null = null;
+      let self = false;
       for (const event of engine.state.record) {
-        if (event.t === 'place') speaker = null;
-        else if (event.t === 'line' && event.who.kind === 'character') speaker = event.who.id;
+        if (event.t === 'place') {
+          speaker = null;
+          self = false;
+        } else if (event.t === 'line' && event.who.kind === 'character') {
+          speaker = event.who.id;
+          self = false;
+        } else if (event.t === 'echo' || (event.t === 'line' && event.who.kind === 'k')) {
+          self = true;
+        }
       }
-      strap.show(speaker);
+      if (self) strap.showSelf();
+      else strap.show(speaker);
       sync();
       showWaiting();
       sheet.root.scrollTop = sheet.root.scrollHeight;

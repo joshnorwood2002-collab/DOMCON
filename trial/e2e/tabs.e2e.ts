@@ -16,6 +16,15 @@ after(async () => {
   await harness.close();
 });
 
+/**
+ * Definitions from the script as the interface shows them: their names and
+ * descriptions printed for the protagonist (the script writes "{he}" and
+ * "{his}"; the page says "he" and "his"). `list` is an expression over g.
+ */
+function printed(list: string): string {
+  return `(${list}).map((d) => ({ ...d, ...Object.fromEntries(['name', 'about', 'prompt', 'result', 'date'].filter((k) => typeof d[k] === 'string').map((k) => [k, g.engine.tell(d[k])])) }))`;
+}
+
 async function tab(page: Page, name: string): Promise<void> {
   await page.getByRole('tab', { name: new RegExp(`^${name}`) }).click();
 }
@@ -40,12 +49,16 @@ test('the File tab: the stage, the voices and a point to place, what a rating is
   assert.equal(await page.locator('.panel-file .panel-note').innerText(), 'TWO POINTS TO PLACE.');
 
   // Three groups, each with its mark, its name and what it is; twelve voices with pips and their `about`.
-  const groups = await game<{ id: string; name: string; about: string }[]>(page, 'Object.values(g.story.groups)');
-  const voices = await game<{ id: string; name: string; about: string; group: string; locked: boolean }[]>(page, 'Object.values(g.story.voices)');
+  const groups = await game<{ id: string; name: string; about: string }[]>(page, printed('Object.values(g.story.groups)'));
+  const voices = await game<{ id: string; name: string; about: string; group: string; locked: boolean }[]>(page, printed('Object.values(g.story.voices)'));
   assert.equal(await page.locator('.panel-file .voices').count(), groups.length);
   for (const [index, group] of groups.entries()) {
     const box = page.locator('.panel-file .voices').nth(index);
-    assert.equal((await box.locator('.panel-title').innerText()).toUpperCase(), group.name.toUpperCase());
+    assert.equal((await box.locator('.panel-title .group-name').innerText()).toUpperCase(), group.name.toUpperCase());
+    // The group's score, when the game has one for it.
+    const score = await game<number | null>(page, `g.state().scores[${JSON.stringify(group.id)}] ?? null`);
+    if (score === null) assert.equal(await box.locator('.panel-title .group-score').count(), 0);
+    else assert.equal((await box.locator('.panel-title .group-score').innerText()).toUpperCase(), `SCORE ${score}`);
     assert.equal(await box.locator('.panel-title .emblem svg').count(), 1, "the group's mark");
     assert.equal(await box.locator('.voice-row').count(), voices.filter((voice) => voice.group === group.id).length);
   }
@@ -66,7 +79,9 @@ test('the File tab: the stage, the voices and a point to place, what a rating is
   await toggle.click();
   assert.equal(await row.locator('.made-toggle').getAttribute('aria-expanded'), 'true');
   const parts = await game<{ reason: string; n: number }[]>(page, `g.engine.ratingParts(${JSON.stringify(ledger.id)})`);
-  assert.equal(await row.locator('.made li').count(), parts.length + 1, 'every part, and the sum');
+  assert.equal(await row.locator('.made li').count(), parts.length + 2, 'every part, the sum, and how far the voice can be taught');
+  const ceiling = await game<number>(page, `g.engine.ceiling(${JSON.stringify(ledger.id)})`);
+  assert.match(await row.locator('.made .made-ceiling').innerText(), new RegExp(`^${ceiling}\\s*As far as it can be taught$`), 'the last line says how far');
   assert.match(await row.locator('.made li').first().innerText(), new RegExp(`^${parts[0]?.n}\\s*By itself$`));
   assert.match(await row.locator('.made-sum').innerText(), /As it stands$/);
 
@@ -79,13 +94,20 @@ test('the File tab: the stage, the voices and a point to place, what a rating is
   assert.equal(await page.locator(`.voice-row[data-voice="${ledger.id}"] .pip.on`).count(), pips + 1, 'and one more pip');
   assert.equal(await page.locator('.panel-file .panel-note').innerText(), 'A POINT TO PLACE.');
   assert.equal(await page.locator(`.voice-row[data-voice="${ledger.id}"] .made`).count(), 1, 'what was open stays open');
-  await page.locator(`.voice-row[data-voice="${ledger.id}"] .place-point`).click();
+  // The second point: on the same voice while it can still be taught; at its ceiling the row says so, and the point goes elsewhere.
+  if (before + 1 < ceiling) {
+    await page.locator(`.voice-row[data-voice="${ledger.id}"] .place-point`).click();
+  } else {
+    assert.equal(await page.locator(`.voice-row[data-voice="${ledger.id}"] .place-point`).count(), 0, 'a voice at its ceiling offers no button');
+    assert.equal(await page.locator(`.voice-row[data-voice="${ledger.id}"] .voice-closed`).innerText(), 'As far as this voice can be taught.');
+    await page.locator('.panel-file .place-point').first().click();
+  }
   assert.equal(await game<number>(page, 'g.state().points'), 0);
   assert.equal(await page.locator('.panel-file .place-point').count(), 0, 'with no point left there is nothing to place');
   assert.equal(await page.locator('.panel-file .panel-note').count(), 0);
   assert.equal(await page.getByRole('tab', { name: /^File/ }).getAttribute('aria-label'), 'File');
   // It was saved.
-  assert.equal(await page.evaluate((id) => (JSON.parse(window.localStorage.getItem('matter-of-k.save') ?? '{}') as { state: { ratings: Record<string, number> } }).state.ratings[id], ledger.id), before + 2);
+  assert.equal(await page.evaluate((id) => (JSON.parse(window.localStorage.getItem('matter-of-k.save') ?? '{}') as { state: { ratings: Record<string, number> } }).state.ratings[id], ledger.id), Math.min(before + 2, ceiling));
 
   assert.ok(await fitsSideways(page));
   assert.deepEqual(errors, [], 'no console errors');
@@ -112,7 +134,7 @@ test('the File tab: the three accounts as facing columns of stamps and never num
   await tab(page, 'File');
 
   // The accounts are the story's counters of kind 'conduct', in pairs, in the order they are declared.
-  const conduct = await game<{ id: string; name: string }[]>(page, `Object.values(g.story.counters).filter((c) => c.kind === 'conduct')`);
+  const conduct = await game<{ id: string; name: string }[]>(page, printed(`Object.values(g.story.counters).filter((c) => c.kind === 'conduct')`));
   assert.equal(conduct.length, 6);
   const accounts = page.locator('.panel-file .account');
   assert.equal(await accounts.count(), 3);
@@ -135,7 +157,7 @@ test('the File tab: the three accounts as facing columns of stamps and never num
   assert.match(await accounts.first().locator('.account-left .sr').innerText(), /four stamps/, 'a screen reader is told how many, in words');
 
   // The habit tallies: five strokes to a bundle.
-  const habits = await game<{ id: string; name: string; about: string }[]>(page, `Object.values(g.story.counters).filter((c) => c.kind === 'habit')`);
+  const habits = await game<{ id: string; name: string; about: string }[]>(page, printed(`Object.values(g.story.counters).filter((c) => c.kind === 'habit')`));
   assert.equal(await page.locator('.panel-file .tally-row').count(), habits.length);
   for (const habit of habits) {
     const row = page.locator(`.tally-row[data-counter="${habit.id}"]`);
@@ -184,7 +206,7 @@ test('the Submission tab: the document, pencil and ink, slips to take up, and wh
     state.ideas[ideas[4]] = { status: 'offered' };
   `,
   );
-  const ideas = await game<{ id: string; name: string; prompt: string; result: string }[]>(page, 'Object.values(g.story.ideas)');
+  const ideas = await game<{ id: string; name: string; prompt: string; result: string }[]>(page, printed('Object.values(g.story.ideas)'));
   const [inked, pencilA, , offeredA, offeredB] = ideas as [(typeof ideas)[0], (typeof ideas)[0], (typeof ideas)[0], (typeof ideas)[0], (typeof ideas)[0]];
   assert.equal(await page.getByRole('tab', { name: /^Submission/ }).getAttribute('aria-label'), 'Submission: an idea to take up');
   await tab(page, 'Submission');
@@ -264,18 +286,18 @@ test('the Calendar tab: twelve leaves with those gone torn off, what he has to s
   assert.equal(await page.locator('.cal-leaf.to-come').count(), 7);
   assert.equal(await page.locator('.cal-leaf.gone .sr').first().innerText(), 'Month one: torn off.');
   assert.equal(await page.locator('.cal-leaf.present .sr').innerText(), 'Month five: the present month.');
-  const chapter = await game<{ name: string; date: string }>(page, 'g.story.chapters[g.state().chapter]');
+  const chapter = await game<{ name: string; date: string }>(page, `${printed('[g.story.chapters[g.state().chapter]]')}[0]`);
   assert.equal(await page.locator('.cal-line').innerText(), `Month 5 of twelve. ${chapter.name}: ${chapter.date}.`);
 
   // Open and done.
-  const tasks = await game<{ name: string; about: string }[]>(page, 'Object.values(g.story.tasks)');
+  const tasks = await game<{ name: string; about: string }[]>(page, printed('Object.values(g.story.tasks)'));
   assert.equal(await page.locator('.task-list:not(.done) .task-name').innerText(), tasks[1]?.name);
   assert.equal(await page.locator('.task-list:not(.done) .task-about').innerText(), tasks[1]?.about);
   assert.equal(await page.locator('.task-list.done .task-name').innerText(), tasks[0]?.name);
   assert.match(await page.locator('.task-list.done .task-name').evaluate((node) => getComputedStyle(node).textDecorationLine), /line-through/);
 
   // Pockets: the thing with a use has Use; the other has not.
-  const usable = await game<{ id: string; name: string; meter: string }>(page, `(() => { const item = Object.values(g.story.items).find((i) => i.use && i.use.some((fx) => fx.fx === 'heal')); return { id: item.id, name: item.name, meter: item.use.find((fx) => fx.fx === 'heal').meter }; })()`);
+  const usable = await game<{ id: string; name: string; meter: string }>(page, `(() => { const item = Object.values(g.story.items).find((i) => i.use && i.use.some((fx) => fx.fx === 'heal')); return { id: item.id, name: g.engine.tell(item.name), meter: item.use.find((fx) => fx.fx === 'heal').meter }; })()`);
   assert.equal(await page.locator('.pocket-list li').count(), 2);
   assert.equal(await page.locator(`.pocket-list li[data-item="${usable.id}"] .task-name`).innerText(), `${usable.name} (two)`);
   assert.equal(await page.locator('.pocket-list .use-item').count(), 1);

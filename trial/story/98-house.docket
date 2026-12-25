@@ -1,5 +1,345 @@
-// STAND-IN, being written: a tenement in Charlottenstrasse.
+// A landing in Charlottenstrasse (docs/WORLD.md, section 3): the Samsas' flat,
+// the door they keep shut, the thing on the stair, the bachelor on the floor
+// above. After The Metamorphosis, The Cares of a Family Man and Blumfeld.
+// Nobody sees what is behind the door, and no line says what it is.
+//
+// house_visits counts the accused's evenings here (the Theatre's clerk reads
+// it). house_stage is how far the household's year has gone, and the calendar
+// moves it as well as the visits: 1 the door shut, 2 the lodgers give notice,
+// 3 the room aired (always, from the tenth month on), 4 and over the flat to
+// let. The spots read house_stage, never house_visits.
+//
+// Sets and reads: house_asked_name, house_listened_at_door,
+// house_caught_at_door, house_gave_rank, house_asked_of_door, house_asked_abode,
+// house_asked_purpose, house_stood_at_door. Gives: house_stick. Offers: house_no_fixed_abode.
+// The one FILE line of a visit is in house.leave (or house.as_it_was).
+
+COUNTER house_visits
+  ABOUT: Evenings on the landing in Charlottenstrasse.
+
+COUNTER house_stage
+  ABOUT: How far the year of the household in Charlottenstrasse has gone.
+
+ITEM house_stick "A senior clerk's stick"
+  ABOUT: Left in a flat in Charlottenstrasse by the senior clerk of a cloth firm, who went down the stairs without it. The family kept it polished.
+
+IDEA house_no_fixed_abode "Of No Fixed Abode"
+  PROMPT: On a staircase in Charlottenstrasse there is a thing that gave me its name at once and could give no address. It does nothing, and so nothing in it is used up. I have been asked to account for everything, and I cannot account for it.
+  WHILE: ledger -1
+  RESULT: I have set down its name, which is Odradek, and that it is of no fixed abode. It harms nobody. It will be on those stairs when this submission has been dealt with. I submit that I mind this, and that I cannot give my reasons.
+  AFTER: stair +1
+  ENTRY: The accused submitted the particulars of a third party. The party could not be served.
+
+CHARACTER house_charwoman "The charwoman"
+  ROLE: Not particular
+  LOOK: build=tall age=old hair=scribble dress=apron medium=pencil
+
+CHARACTER house_father "Herr Samsa"
+  ROLE: Messenger of a bank
+  LOOK: build=stout age=old hair=parted face=clean dress=uniform prop=hat
+
+CHARACTER house_grete "Grete"
+  ROLE: The daughter. She plays the violin.
+  LOOK: build=slight age=young hair=plait dress=blouse turn=three_quarter
+
+CHARACTER house_lodger "The middle lodger"
+  ROLE: One of three
+  LOOK: build=medium age=middle hair=parted face=full_beard dress=frock_coat
+
+LOCATION house.landing "A landing in Charlottenstrasse"
+  ART landing
+  ABOUT: The second floor. A flat's door with a brass plate, a second door beside it, gas on the wall, and the stair going on up.
+  SPOT in_doorway "The charwoman" AS house_charwoman -> house.charwoman IF house_stage == 1
+  SPOT in_doorway "The girl with the violin" AS house_grete -> house.grete ONCE IF house_stage == 2
+  SPOT in_doorway "The charwoman, in a hat" AS house_charwoman -> house.seen_to ONCE IF house_stage == 3
+  SPOT middle "The three lodgers" AS house_lodger -> house.lodgers ONCE IF house_stage == 2
+  SPOT flat_door "The door with the brass plate" -> house.family ONCE IF house_stage == 1
+  SPOT flat_door "The hall of the flat" -> house.hall IF house_stage == 3
+  SPOT shut_door "The door that is kept shut" -> house.shut IF house_stage == 1
+  SPOT shut_door "The door that is kept shut" -> house.door IF house_stage == 2
+  SPOT shut_door "The room that is being aired" -> house.room IF house_stage == 3
+  SPOT step "Something small on a step" -> house.step ONCE IF house_stage == 1
+  SPOT step "Odradek" -> house.odradek IF house_stage == 2 and house_asked_name
+  SPOT step "The thing on the step" -> house.odradek IF house_stage == 2
+  SPOT step "The step" -> house.thread IF house_stage == 3
+  SPOT stair "The stairs, up and down" -> house.stairs
+
+// ---------------------------------------------------------------- the house door
 
 NODE house.begin
-  NARRATOR: {He} stood a while before a house door in Charlottenstrasse without knowing what had brought {him} to it, and went home.
-  -> interim.evenings
+  > add house_visits 1
+  IF house_stage >= 3
+    > add house_stage 1
+    -> house.as_it_was
+  IF month >= 10 and house_stage == 0
+    > add house_stage 3
+    -> house.aired
+  IF month >= 10 and house_stage == 1
+    > add house_stage 2
+    -> house.aired
+  > add house_stage 1
+  IF house_stage == 1
+    -> house.first
+  IF house_stage == 2
+    -> house.second
+  -> house.aired
+
+// The stairs are the way out on every visit, and once in a game the way up.
+
+NODE house.stairs
+  STAIR [3]: There is a flight above this one, at the least. I do not concern myself with the other direction.
+  CHOICE
+    * [Go up another flight.] IF !seen(house.bachelor)
+      -> house.bachelor
+    * [Go down to the street, and home.]
+      -> house.leave
+    * [Stay on the landing a little longer.]
+      EXIT
+
+NODE house.bachelor
+  > sound bounce
+  NARRATOR: On the next floor one door stood a hand's width open. An elderly gentleman in a dressing gown was walking the length of his room, and behind him, a pace back, two celluloid balls, white with a blue stripe, were bouncing on the boards, the one rising as the other came down.
+  NARRATOR: When he turned, they got behind him again. He saw {K}. at the gap and came to it, and the balls came too and kept their time behind his heels, as two juniors wait behind a head of department.
+  NARRATOR: He asked whether the {gentleman|lady|visitor} knew of a child who would take two balls. They were quite clean. He had wanted company of an evening, he said, and had been thinking of a dog, and this was what had come. Then he shut the door, and {K}. went down again with the sound going up and down the room over {his} head.
+  EXIT
+
+NODE house.leave
+  IF house_stage == 1
+    NARRATOR: Going down, {K}. heard the violin as far as the first landing and the scrubbing brush as far as the house door, and still could not have said whom {he} had gone up to see.
+    IF has(house_stick)
+      FILE: The accused left a house in Charlottenstrasse carrying a walking stick, the property of the senior clerk of a cloth firm. The firm has made no inquiry.
+    ELIF seen(house.family)
+      FILE: The accused called on the household of a bank's messenger. {He} had not been sent. The household was not persuaded of it.
+    ELSE
+      FILE: The accused climbed two flights of a house in Charlottenstrasse and came down them. No connection with the proceedings could be established.
+  ELIF house_stage == 2
+    NARRATOR: On the first landing {he} had to stand against the wall for a butcher's boy who was coming up with a tray on his head, as upright as somebody who is expected.
+    IF house_caught_at_door
+      FILE: The accused was found with {his} ear to a door in a private dwelling. The key was withdrawn. It is not known what {he} expected to hear.
+    ELIF house_listened_at_door
+      FILE: The accused listened at a door in a private dwelling. It appears that {he} was listened to in return. Neither party made a statement.
+    ELIF house_asked_name
+      FILE: The accused took the name of a party met on a staircase. It was given as Odradek. The party is of no fixed abode and could not be summoned.
+    ELSE
+      FILE: The accused was present in Charlottenstrasse when three lodgers gave notice. It was not given to {him}. This was entered.
+  ELSE
+    > sound tram
+    NARRATOR: In the street a tram was coming in from the country end of the line, lit, and nearly empty: three people in the first car, two old and one young.
+    WINDOW [2]: The two old ones have been looking at the young one since the last stop. She has stood up before them, and is stretching.
+    FILE: The accused called at a flat in Charlottenstrasse from which something had been removed. It could not be established what. The window was open.
+  -> town.late
+
+// ---------------------------------------------------------------- the first visit: the door shut
+
+NODE house.first
+  > move house.landing
+  > sound violin
+  NARRATOR: The house door stood open, as house doors do towards evening, and {K}. went up without being able to say to whom. On the second landing an old woman, tall and bony, with white hair standing off her head, was washing the threshold of a flat whose door stood ajar.
+  NARRATOR: Inside, somebody was playing the violin, carefully, like a clerk adding a column for the second time. Beside the flat's door was another, shut, with its key on the landing side.
+  STAIR [3]: Second landing. Two doors, and one of them is locked from out here. The flight goes on up. Somebody on the floor above is walking and does not sit down.
+  EXIT
+
+NODE house.charwoman
+  IF house_gave_rank and house_asked_of_door
+    NARRATOR: She had got as far as the second doorpost with her cloth, and did not look up from it again.
+    EXIT
+  NARRATOR: She did not get up from the pail. She looked {K}. over from the hat down, without hurry, and seemed to find nothing on {him} that would need scrubbing.
+  CHOICE
+    * "I am a senior clerk of a bank. I was passing." ONCE TAG rank
+      IF seen(house.family)
+        HOUSE_CHARWOMAN: Of a bank. Then you have had the old one already. He has not been late once, whatever anybody has told you, and he sleeps in the buttons to be sure of it.
+      ELSE
+        HOUSE_CHARWOMAN: Of a bank. Then it is the old one you want. He carries for a bank. He has not been late once, whatever anybody has told you, and he sleeps in the buttons to be sure of it.
+      > set house_gave_rank
+      PROCURIST [3]: A messenger: the lowest grade that wears a bank's cloth. You have given your rank on his landing. It has been received as an errand.
+      LOOP
+    * "What is kept behind the other door?" ONCE
+      HOUSE_CHARWOMAN: The son's room. I do it of a morning. The family will not go in, only the girl with the dish, and she holds her breath. I am not particular. I have buried two husbands.
+      NARRATOR: She rapped on the shut door with the back of the scrubbing brush and called through it, as to the hard of hearing, that there was a {gentleman|lady|visitor} here asking after him. She listened, nodded as if satisfied, and went back to the threshold.
+      > set house_asked_of_door
+      LOOP
+    * [Leave her to the threshold.]
+      EXIT
+
+NODE house.shut
+  NARRATOR: A door like the other, the same brown, without plate or bell. The key stood in the lock on this side, and on the floor before it somebody had set down an empty dish, as one puts boots out.
+  NARRATOR: The violin went on. {K}. had the impression, and could not have justified it, of not being the only one on that landing who was listening.
+  WINDOW [2]: The charwoman has stopped wringing her cloth. She is watching you look at the door. She has been watching since you turned your head.
+  EXIT
+
+NODE house.family
+  NARRATOR: The plate said SAMSA, in brass that somebody still polished. {K}. had no more than read it when the violin broke off in the middle of a bar and the door was pulled wide over the charwoman's pail.
+  NARRATOR: An old man stood there in a blue uniform with gilt buttons, such as the messengers of a bank wear, creased like a thing slept in, his cap already under his arm. Behind him a woman held the linen she was sewing, and a girl a violin, by the neck.
+  HOUSE_FATHER: {Sir}. I know that step. It is how they come along the corridor on the first floor of the bank. If it is about Tuesday, the letter was at the counter by nine. I have the time written down.
+  CHOICE
+    * "I am a senior clerk, certainly. Is everything in order in this household?" TAG rank
+      HOUSE_FATHER: In perfect order, {sir}. I am on the bank's steps at seven. The uniform is never off me. What we have in the next room is a family matter, and it has never once come to the bank with me.
+      PROCURIST [3]: He is standing at attention. Nobody stands so for a private caller. You asked as a superior asks, and you have been answered as one.
+    * "Nobody has sent me. I have nothing to do with your bank."
+      NARRATOR: The old man nodded several times, slowly, as at a form of words he had been told to expect.
+      HOUSE_FATHER: Quite so, {sir}. Not officially. It is how I should do it myself, if I were the bank.
+    * [Ask the girl what she was playing.]
+      HOUSE_GRETE: Only an exercise, {sir}. It is for the lodgers. They asked for music, and now they read the newspaper through it.
+      NARRATOR: Her mother said that Grete was to have gone to the Conservatoire. Her brother had meant to pay for it. She said it towards the other door, and lowered her voice for the word "had".
+      > add regard 1
+  NARRATOR: The mother had gone into the hall, and came back with a gentleman's overcoat over her arm, a hat, and a stick with a horn handle.
+  HOUSE_FATHER: A gentleman left these, {sir}: the senior clerk of our son's firm, who called the first morning. He went down quicker than he came up. We have kept them brushed. You will know where they belong.
+  CHOICE
+    * [Take the stick. It is the least of the three.]
+      NARRATOR: It was a good stick, and it had been polished. The family watched it go into {his} hand as people watch a receipt being signed.
+      > give house_stick
+    * "They are not mine to take. He will send for them."
+      HOUSE_FATHER: He has had some months, {sir}.
+  NARRATOR: The old man said that his son was not well, that he kept to his room and disturbed nobody, and that he begged the bank to take note of it. Then he shut the door, with a bow, and behind it the violin began again at the bar where it had stopped.
+  EXIT
+
+NODE house.step
+  NARRATOR: On the fourth step of the next flight stood something {K}. took for a reel out of somebody's sewing basket: flat, in the shape of a star, wound with ends of thread, no two alike, knotted one to the next. A small rod came out of its middle, and a second was set across the end of that.
+  NARRATOR: {He} bent to pick it up. It was no longer on that step. It was four steps higher, upright on one rod and one point of the star, like a thing with feet, and nothing about it suggested that it had moved.
+  TWENTY_HANDS [3]: You have taken hold of the edge of a stair. I report it so that you know what is in your hand. Nothing is.
+  EXIT
+
+// ---------------------------------------------------------------- the second visit: notice is given
+
+NODE house.second
+  > move house.landing
+  NARRATOR: The landing was occupied that evening. Three gentlemen with full beards stood on it in a row, and facing them in the doorway of the flat stood an old man in a bank messenger's uniform, with his wife on one arm and on the other his daughter, who still held her violin. The middle gentleman had one hand raised and had reached his conclusion.
+  HOUSE_LODGER: In view of the conditions in this household, which I do not propose to name, I give up my room as of this moment. For the days I have had it nothing is owed. If anything a sum is owed to me, and I could show how much.
+  NARRATOR: The two others said, one after the other, that they gave notice likewise. Then all three saw {K}. at the head of the stairs and were glad of {him}, as people are glad of a notary.
+  EXIT
+
+NODE house.lodgers
+  HOUSE_LODGER: You come at the right moment, {sir}, and you are nothing to either party. Be so good as to bear witness that notice was given in proper form by three tenants, at this hour, and that nothing is owed.
+  CHOICE
+    * "It was given, at ten minutes to eight. I can say that much." TAG as_required IF !innocence_inked
+      NARRATOR: The middle gentleman took out a notebook, wrote down the hour and "a {gentleman|lady|visitor} from a bank", and showed the entry to the other two, who approved it.
+    * "What conditions do you mean?"
+      NARRATOR: The middle gentleman looked at the shut door. The other two looked where he looked, and then at their boots.
+      HOUSE_LODGER: We are orderly people, {sir}. We do not describe. We give notice.
+    * "You have had the days. Any bank would tell you that you owe for them."
+      HOUSE_LODGER: Then let a bank go into that room and present the bill.
+      NARRATOR: He seemed pleased with this, and looked to left and right to see it appreciated. It was.
+  NARRATOR: They bowed, all three from the same hinge, and went in to pack, the middle one first and the other two close behind.
+  EXIT
+
+NODE house.grete
+  NARRATOR: The old man had sat down on the chair in the hall, in his uniform, with his cap on his knee, and looked at nobody. It was the girl who came to the door.
+  HOUSE_GRETE: You heard them, {sir}. That was the rent. I have carried its food in and carried it out again, morning and evening, and nobody can say that we have not done what people can.
+  NARRATOR: From the hall her mother said: He, Grete. He.
+  HOUSE_GRETE: No, Mother. That has been our mistake. If it were he, he would have gone long ago, without being asked. He was always considerate.
+  NIGHTSHIRT [3]: The girl has said it in front of a stranger, so that it has been said. The mother looked at you, not at her. You are a witness to this as well.
+  EXIT
+
+NODE house.odradek
+  IF house_asked_name and house_asked_abode and house_asked_purpose
+    NARRATOR: It had answered what it meant to answer. It stood on its step and let itself be looked at.
+    EXIT
+  NARRATOR: On its step stood the thing like a star-shaped reel of thread ends, leaning a little against the banister, as one leans who has time. It was so small that {K}. found {himself} speaking to it as to a child.
+  CHOICE
+    * "And what do they call you?" ONCE
+      NARRATOR: Odradek, it said, at once, like somebody who has been asked on every floor.
+      > set house_asked_name
+      LOOP
+    * "Have you an address?" ONCE
+      > sound leaves
+      NARRATOR: None that is fixed, it said, and laughed. The laugh had no breath in it. It was the noise a heap of dry leaves makes when something small goes through it.
+      > set house_asked_abode
+      LOOP
+    * "What are you for?" ONCE
+      NARRATOR: To that it said nothing. It could be silent for a long time, like the wood it seemed to be made of. Nothing on it was broken off or left unfinished. The whole thing was complete, and was for nothing.
+      LEDGER [3]: No occupation, so no wear. No wear, so no closing date. The lease of this house will run out first, and the lease after it. Carry that forward.
+      > offer house_no_fixed_abode
+      > set house_asked_purpose
+      LOOP
+    * [Leave it on its step.]
+      EXIT
+
+NODE house.door
+  IF house_listened_at_door
+    NARRATOR: The door was shut, as it had been. {K}. had had {his} turn at it, and kept to the middle of the landing.
+    EXIT
+  NARRATOR: The key stood in the lock on the landing side, as before. On the floor was a dish of bread soaked in milk, full, with a skin on it.
+  IF !house_stood_at_door
+    > set house_stood_at_door
+    DOORKEEPER: Not now. Nobody has forbidden you to listen at it. It is locked from your side, and I have not been told which side that is meant to keep.
+  CHOICE
+    * CHECK nightshirt 3 [Put your ear to the door.] FINAL DOOR
+      MOD -2 IF !seen(house.lodgers) "Three lodgers are on the landing with nothing to look at but {him}"
+      PASS
+        NARRATOR: For the moment nobody was looking {his} way. {He} laid {his} ear against the panel, as low as could be done with dignity. At first there was nothing. Then, close to the floor and close to the wood, something shifted its weight, with care, and was still again in the manner of a thing that listens.
+        NARRATOR: So they remained, with the thickness of a door between them, each waiting for the other to make the next sound. It was {K}. who breathed first.
+        NIGHTSHIRT [2]: Nobody saw you. In the flat they are counting the rent they have lost and have no eyes to spare. It did not need eyes. It knows how tall you are.
+      FAIL
+        NARRATOR: {He} had {his} ear on the panel and had heard nothing yet when an arm came past {his} face. The girl turned the key twice, to be sure of it, drew it out of the lock and put it in her apron pocket. Nobody seemed to have thought of that before.
+        HOUSE_GRETE: There is nothing to hear, {sir}. It keeps still when there are strangers. That is the one consideration it has left.
+        NIGHTSHIRT [2]: A senior clerk of a bank, bent double at a strange door, and found there by a girl of seventeen with a violin bow. She was not surprised. That is the part to remember.
+        > set house_caught_at_door
+      > set house_listened_at_door
+      EXIT
+    * [Leave it shut.]
+      EXIT
+
+// ---------------------------------------------------------------- the third visit: the room aired
+
+NODE house.aired
+  > move house.landing
+  NARRATOR: Both doors on the landing stood open, the flat's and the one beside it, and between them went a draught that smelled of soap and of the street. In the second room a window had been opened as wide as it would go.
+  NARRATOR: In the doorway of the flat stood the charwoman of the house, a tall old woman with a long broom, in a hat with a small ostrich feather that did not quite stand up straight. She had the look of somebody with good news and nobody at home to give it to.
+  EXIT
+
+NODE house.seen_to
+  IF seen(house.family)
+    HOUSE_CHARWOMAN: The {gentleman|lady|visitor} from the bank. You have come for nothing, {sir}. They are out, all three, on the tram, into the country. The old one wrote to his directors this morning that he would not be in. Three letters went, one from each.
+  ELSE
+    HOUSE_CHARWOMAN: If it is the family you want, {sir}, they are out, all three, on the tram, into the country. Three letters of excuse went this morning, one from each. The old one's was to a bank.
+  IF has(house_stick)
+    HOUSE_CHARWOMAN: You have the stick, I see. The hat and the overcoat I took down this morning with the rest. Nobody said to keep them.
+  HOUSE_CHARWOMAN: And as to what was in the next room, nobody need sit up over it any longer. It is in order. I put it in order.
+  NARRATOR: She stood with the broom upright, smiling, so full of what she had to tell that the feather shook.
+  CHOICE
+    * [Hold up a hand, as her employers would.] TAG rank
+      NARRATOR: She shut her mouth on it. The feather went on shaking for some time after the rest of her had stopped.
+      HOUSE_CHARWOMAN: Good evening to all, then.
+      NARRATOR: It was said to a landing with one {man|woman|person} on it. She went into the flat, and one door after another was banged in there with nobody at home to mind.
+    * "How was it put in order?"
+      HOUSE_CHARWOMAN: With this, {sir}. I came at six, as I do. I thought it lay so still on purpose, to be taken for offended. It had sense enough for that. I gave it a touch from the doorway, and then a push, and it went along the boards with nothing holding it back. It was quite flat by then, and dry. So I opened the window and called them.
+      NARRATOR: She told it exactly and with pleasure, as a thing is told that nobody else has wanted to hear. Then she said good evening and went in to do the kitchen.
+      > add regard 1
+  EXIT
+
+NODE house.hall
+  NARRATOR: The plate said SAMSA. In the hall behind the open door a blue uniform coat with gilt buttons hung on a hook, buttoned to the neck, with a cap over it. There was nobody in it.
+  NIGHTSHIRT [2]: The messenger has gone out in his own clothes. On a working day, where the whole street can see him.
+  EXIT
+
+NODE house.room
+  NARRATOR: {K}. went as far as the threshold. One window, wide open. Boards scrubbed and still dark with water. No bed and no table, and on the wallpaper one clean oblong where a picture had hung. Along the wall stood what a household puts where nobody goes: an ash bin, the box for the kitchen refuse, chairs that did not match.
+  IF house_listened_at_door
+    NARRATOR: It was the door at which {he} had listened. {His} feet had stopped on the landing side of it, exactly where they had stood then.
+  DOORKEEPER [2]: Nobody is keeping this one now. That is not the same as its being open to you, and I see that you know it.
+  EXIT
+
+NODE house.thread
+  NARRATOR: There was nothing on the step but an end of grey thread, which went up over the next step and the one after, as far as one cared to follow it with the eye.
+  STAIR [3]: It goes up. Things on stairs do. Give it some months and look on this step again.
+  EXIT
+
+// ---------------------------------------------------------------- after that: as it was
+
+NODE house.as_it_was
+  > move house.landing
+  NARRATOR: The landing was as it had been, less the plate: four screw holes in the door of the flat, and beside the bell a card to say that the rooms were to let and that the caretaker had the key. Both doors were shut.
+  IF house_stage == 4
+    NARRATOR: A child on the stairs said that the family had taken something smaller, nearer the tram, and that the charwoman had been given notice the same evening.
+  ELIF house_stage == 5
+    > sound bounce
+    NARRATOR: From the floor above came a small double knocking that went the length of a room and came back. It kept a pace behind something.
+  ELSE
+    > sound leaves
+    NARRATOR: Somewhere on the stairs, above {him} or below, something laughed that had no breath to laugh with. It was not laughing at {him}, as far as could be told.
+  IF house_asked_name
+    NARRATOR: Odradek was on the banister of the next flight, looking down as from a gallery. {K}. nodded to it, there being nobody else to nod to.
+  ELSE
+    NARRATOR: On the banister of the next flight stood a small thing like a reel of thread ends, looking down as from a gallery.
+  FILE: The accused stood again on a landing in Charlottenstrasse. The flat was to let. {He} did not ask the rent.
+  -> town.late

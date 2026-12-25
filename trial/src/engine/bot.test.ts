@@ -361,3 +361,150 @@ test('the bot takes up a paragraph only when there is room in pencil, and now an
   const plain = playThrough(story, { seed: 4, policy: 'last', maxSteps: 300 });
   assert.equal(plain.ending, null);
 });
+
+test('a route reaches an ending that wandering does not, and its ending then counts as reached', () => {
+  // Twelve doors in a row. Only somebody who stays at every one of them is kept: no wandering run does that.
+  const nodes: Record<string, ReturnType<typeof say>[]> = { 'a.begin': [fx('move a.hall'), go('a.door1')], 'a.kept': [say('Nobody came.'), end('kept')] };
+  for (let i = 1; i <= 12; i++) nodes[`a.door${i}`] = [choice(opt('Leave', [end('out')]), opt('Stay', [go(i === 12 ? 'a.kept' : `a.door${i + 1}`)]))];
+  const story = makeStory({ endings: ['out', 'kept'], locations: { 'a.hall': {} }, nodes });
+
+  const wandering = sweep(story, { runs: 6 });
+  assert.equal(wandering.endings['kept'], 0);
+  assert.deepEqual(wandering.endingsNeverReached, ['kept']);
+  assert.deepEqual(wandering.routes, {});
+  assert.equal(wandering.nodesNeverEntered.includes('a.kept'), true);
+
+  const guided = sweep(story, { runs: 6, routes: { kept: { prefer: [/Stay/] } } });
+  assert.equal(guided.routes['kept']?.tries, 1);
+  assert.equal(guided.routes['kept']?.run?.route, 'kept');
+  assert.equal(guided.endings['kept'], 0, 'the count is of wandering runs, and no wandering run was kept');
+  assert.deepEqual(guided.endingsNeverReached, []);
+  assert.deepEqual(guided.nodesNeverEntered, []);
+  assert.equal(guided.optionsNeverPicked.some((o) => o.label === 'Stay'), false, 'every Stay was picked by the route');
+  assert.equal(guided.runs, 6, 'the runs of a route are not counted among the runs asked for');
+
+  // The run a route reports can be played again from what it says.
+  const again = playThrough(story, { seed: guided.routes['kept']?.run?.seed ?? 0, policy: guided.routes['kept']?.run?.policy ?? 'random', guide: { prefer: [/Stay/] } });
+  assert.equal(again.ending, 'kept');
+
+  // A route that does not lead there is tried as often as it is allowed, and the ending stays unreached.
+  const wrong = sweep(story, { runs: 2, routes: { kept: { prefer: [/Leave/] } }, routeTries: 3 });
+  assert.deepEqual(wrong.routes['kept'], { run: null, tries: 3 });
+  assert.deepEqual(wrong.endingsNeverReached, ['kept']);
+
+  // A route to an ending the story does not have is nobody's route.
+  assert.deepEqual(sweep(story, { runs: 2, routes: { nowhere: { prefer: [/Stay/] } } }).routes, {});
+});
+
+test('an ending a route reached is remembered by the later games of the sweep', () => {
+  const nodes: Record<string, ReturnType<typeof say>[]> = {
+    'a.begin': [fx('move a.hall'), go('a.door1')],
+    'a.kept': [say('Nobody came.'), end('kept')],
+    'a.again': [say('You have been kept before.'), end('out')],
+  };
+  nodes['a.door1'] = [choice(opt('Leave', [end('out')]), opt('Stay', [go('a.door2')]), opt('You again', [go('a.again')], { if: 'before_kept' }))];
+  for (let i = 2; i <= 12; i++) nodes[`a.door${i}`] = [choice(opt('Leave', [end('out')]), opt('Stay', [go(i === 12 ? 'a.kept' : `a.door${i + 1}`)]))];
+  const story = makeStory({ endings: ['out', 'kept'], locations: { 'a.hall': {} }, nodes });
+  assert.equal(sweep(story, { runs: 24 }).nodesNeverEntered.includes('a.again'), true);
+  assert.deepEqual(sweep(story, { runs: 24, routes: { kept: { prefer: [/Stay/] } } }).nodesNeverEntered, []);
+});
+
+test('a tour sees what a wanderer seldom sees, is after no ending, and can be played again', () => {
+  // Five nights, four places to spend them. The back room of the inn opens only to somebody who has spent all five there.
+  const place = (id: string, inn: boolean) => [
+    fx('add nights 1'),
+    ...(inn ? [fx('add inn 1')] : []),
+    choice(...(inn ? [opt('The back room', [go('a.back')], { if: 'inn >= 5' })] : []), opt(`Home from ${id}`, [go('a.home')])),
+  ];
+  const story = makeStory({
+    endings: ['out'],
+    counters: ['nights', 'inn'],
+    locations: { 'a.hall': { spots: ['a.inn', 'a.fair', 'a.quay', 'a.house'] } },
+    nodes: {
+      'a.begin': [fx('move a.hall'), exit()],
+      'a.inn': place('the inn', true),
+      'a.fair': place('the fair', false),
+      'a.quay': place('the quay', false),
+      'a.house': place('the house', false),
+      'a.back': [say('Somebody was sitting in the back room.'), go('a.home')],
+      'a.home': [choice(opt('Sleep', [exit()], { if: 'nights < 5' }), opt('The year is over', [end('out')], { if: 'nights >= 5' }))],
+    },
+  });
+
+  const wandering = sweep(story, { runs: 24 });
+  assert.equal(wandering.finished, 24);
+  assert.deepEqual(wandering.tours, {});
+  assert.equal(wandering.nodesNeverEntered.includes('a.back'), true, 'no wanderer spends five nights of five at the inn');
+
+  const inn = { prefer: [/ a\.inn SPOT/] };
+  const toured = sweep(story, { runs: 24, tours: { inn }, tourRuns: 2 });
+  assert.deepEqual(toured.tours, { inn: 2 });
+  assert.deepEqual(toured.nodesNeverEntered, []);
+  assert.equal(toured.optionsNeverPicked.some((o) => o.label === 'The back room'), false);
+  assert.equal(toured.runs, 24, 'the games of a tour are not counted among the runs asked for');
+  assert.equal(toured.finished, 24);
+  assert.deepEqual(toured.endings, wandering.endings, 'and the endings they reach are not counted among the endings');
+  assert.deepEqual(toured.stuck, []);
+  assert.deepEqual(toured.errored, []);
+
+  // A tour is played with the seeds 1, 2, ... and the sweep's own alternation of policies, so any of its games can be had again.
+  const again = playThrough(story, { seed: 1, policy: 'random', guide: inn });
+  assert.equal(again.nodes.includes('a.back'), true);
+  assert.equal(again.ending, 'out');
+
+  // No games, no tour: but the report still says that it was asked for one.
+  const none = sweep(story, { runs: 24, tours: { inn }, tourRuns: 0 });
+  assert.deepEqual(none.tours, { inn: 0 });
+  assert.equal(none.nodesNeverEntered.includes('a.back'), true);
+});
+
+test('a tour that gets stuck is reported under its own name', () => {
+  const story = makeStory({
+    endings: ['out'],
+    locations: { 'a.hall': { spots: ['a.door', 'a.cellar'] }, 'a.pit': {} },
+    nodes: {
+      'a.begin': [fx('move a.hall'), exit()],
+      'a.door': [end('out')],
+      'a.cellar': [fx('move a.pit'), exit()],
+    },
+  });
+  const report = sweep(story, { runs: 0, tours: { cellar: { prefer: [/ a\.cellar SPOT/] } }, tourRuns: 1 });
+  assert.equal(report.stuck.length, 1);
+  assert.equal(report.stuck[0]?.route, 'cellar');
+  assert.equal(report.stuck[0]?.where.location, 'a.pit');
+});
+
+test('a guide can want something only once the game has come to it', () => {
+  // The desk is worth an evening only once a notion is in pencil; before that the guide leaves it alone.
+  const story = makeStory({
+    endings: ['copied', 'out'],
+    counters: ['turns'],
+    ideas: { notion: {} },
+    locations: { 'a.hall': { spots: ['a.walk', 'a.desk'] } },
+    nodes: {
+      'a.begin': [fx('move a.hall'), exit()],
+      'a.walk': [fx('add turns 1'), choice(opt('Think of something', [fx('offer notion'), exit()], { if: 'turns >= 3' }), opt('Walk on', [exit()]))],
+      'a.desk': [choice(opt('Copy it fair', [end('copied')], { if: 'mulling(notion)' }), opt('Nothing to copy', [end('out')]))],
+    },
+  });
+  const seen: string[] = [];
+  const guide = {
+    prefer: [/Think of something/],
+    avoid: [/ a\.desk SPOT/],
+    ideas: ['notion'],
+    now: (state: { ideas: Record<string, { status: string } | undefined> }) => {
+      const status = state.ideas['notion']?.status ?? 'none';
+      if (seen[seen.length - 1] !== status) seen.push(status);
+      return status === 'mulling' ? [/ a\.desk SPOT/, /Copy it fair/] : [];
+    },
+  };
+  for (const policy of ['random', 'explorer'] as const) {
+    seen.length = 0;
+    const run = playThrough(story, { seed: 3, policy, guide, maxSteps: 400 });
+    assert.equal(run.ending, 'copied', `${policy}: ${run.stopped} at ${run.where.node ?? run.where.location}`);
+    assert.deepEqual(seen.filter((s) => s === 'mulling' || s === 'none'), ['none', 'mulling'].filter((s) => seen.includes(s)), policy);
+  }
+  // Without it the same guide never sits down: the desk is avoided while there is anything else to do.
+  const without = playThrough(story, { seed: 3, policy: 'explorer', guide: { prefer: guide.prefer, avoid: guide.avoid, ideas: guide.ideas }, maxSteps: 400 });
+  assert.equal(without.ending, null);
+});

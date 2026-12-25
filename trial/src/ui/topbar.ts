@@ -34,7 +34,7 @@ export function createTopBar(engine: Engine, onSettings: () => void): TopBar {
     root,
     update(shown) {
       const chapter = shown.chapter === null ? undefined : story.chapters[shown.chapter];
-      when.textContent = chapter ? `${monthText(chapter.month)} · ${chapter.name}` : '';
+      when.textContent = chapter ? `${monthText(chapter.month)} · ${engine.tell(chapter.name)}` : '';
       fitText(when);
 
       const stage = stageName(engine.stage());
@@ -47,13 +47,14 @@ export function createTopBar(engine: Engine, onSettings: () => void): TopBar {
       for (const id of Object.keys(story.meters)) {
         const def = story.meters[id];
         if (!def) continue;
+        const name = engine.tell(def.name);
         const max = Math.max(1, engine.meterMax(id));
         const now = Math.min(max, Math.max(0, shown.meters[id] ?? 0));
-        // At two or less K. is short of breath (docs/DESIGN.md): the name is then set in red as well.
+        // At two or less the accused is short of breath (docs/DESIGN.md): the name is then set in red as well.
         const pips = el('span', { class: 'pips', aria: { hidden: 'true' } });
         for (let i = 0; i < max; i++) pips.appendChild(el('span', i < now ? 'pip on' : 'pip'));
         meters.appendChild(
-          el('span', { class: `meter${id === 'breath' && now <= 2 ? ' low' : ''}`, role: 'img', aria: { label: `${def.name}: ${now} of ${max}` } }, el('span', { class: 'meter-name', text: def.name, aria: { hidden: 'true' } }), pips),
+          el('span', { class: `meter${id === 'breath' && now <= 2 ? ' low' : ''}`, role: 'img', aria: { label: `${name}: ${now} of ${max}` } }, el('span', { class: 'meter-name', text: name, aria: { hidden: 'true' } }), pips),
         );
       }
     },

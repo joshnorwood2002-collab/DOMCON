@@ -3,7 +3,10 @@
 // and everything drawn is well-formed, filterless, within its size and stroke
 // limits, quick enough, and the same every time. The protagonist's portrait
 // is checked at the end: the wardrobe a player chooses from, the faces, and
-// the card that is made of an appearance, whatever the appearance holds.
+// the card that is made of an appearance, whatever the appearance holds. The
+// features a face word chooses are checked with it: that they keep within
+// their ranges, that a sheet of the office's heads is sixteen different
+// people, and that the most unlikely head still draws in any wardrobe.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -14,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 import type { Appearance, FigureOnStage, Look, SceneMood } from '../contracts.ts';
 import { CATALOGUE, LOOK_DEFAULTS, LOOK_VOCABULARY, WARDROBE, anchorNames } from './catalogue.ts';
 import { drawFigure } from './figure.ts';
+import { FEATURE_RANGE, SETTLED, drawHead, drawHeadWith, featuresOf } from './head.ts';
+import type { Features } from './head.ts';
 import { createArt } from './index.ts';
 import { PALETTE, Pen, makeRng } from './pen.ts';
 import { PLATES } from './plates/index.ts';
@@ -456,6 +461,128 @@ test('self: the face word is the face, and the protagonist has one', () => {
   const withFace = art.self(made('k', k));
   assert.notEqual(withFace, faceless);
   assert.ok(penDowns(withFace) > penDowns(faceless) + 100, `the protagonist "k" has ${penDowns(withFace)} strokes against K.'s ${penDowns(faceless)}`);
+});
+
+const MEASURES = Object.keys(FEATURE_RANGE) as (keyof typeof FEATURE_RANGE)[];
+
+test('self: what a face word chooses keeps within its ranges, and is the same twice', () => {
+  const words = [...Array.from({ length: 192 }, (_, i) => String(i + 1)), 'k', 'e2e', 'anna', 'Josef K.', '', ' ', '0', '007', '10000', 'ünïcödé', '<svg>', 'x'.repeat(200)];
+  for (const word of words) {
+    const ft = featuresOf(word);
+    for (const m of MEASURES) {
+      const [least, most] = FEATURE_RANGE[m];
+      assert.ok(Number.isFinite(ft[m]) && ft[m] >= least && ft[m] <= most, `face ${JSON.stringify(word)}: ${m} is ${ft[m]}, outside ${least} to ${most}`);
+    }
+    assert.equal(typeof ft.soft, 'boolean');
+    assert.equal(typeof ft.browMeet, 'boolean');
+    assert.deepEqual(featuresOf(word), ft, `face ${JSON.stringify(word)} is not the same twice`);
+  }
+  // The settled features, which are the cast's, are inside every range too: they are the middle the ranges were made round.
+  for (const m of MEASURES) assert.ok(SETTLED[m] >= FEATURE_RANGE[m][0] && SETTLED[m] <= FEATURE_RANGE[m][1], `the settled ${m}`);
+});
+
+test('self: a sheet of the office\'s heads is sixteen different people', () => {
+  // The measures dealt out evenly over a sheet: one head in each sixteenth of the range.
+  const dealt: (keyof typeof FEATURE_RANGE)[] = ['hairline', 'eye', 'eyeGap', 'eyeTilt', 'lid', 'bags', 'socket', 'brow', 'browTilt', 'nose', 'noseLen', 'noseBend', 'lip', 'mouth', 'corners', 'ear', 'earOut', 'neck', 'neckLen', 'shade', 'reach', 'hollow', 'cant', 'jut'];
+  for (let sheet = 0; sheet < 12; sheet++) {
+    const heads = Array.from({ length: 16 }, (_, i) => featuresOf(String(sheet * 16 + i + 1)));
+    for (const m of dealt) {
+      const [least, most] = FEATURE_RANGE[m];
+      const sixteenths = heads.map((ft) => Math.min(15, Math.floor(((ft[m] - least) / (most - least)) * 16))).sort((a, b) => a - b);
+      assert.deepEqual(sixteenths, Array.from({ length: 16 }, (_, i) => i), `sheet ${sheet + 1}: ${m} is not dealt evenly`);
+    }
+    // The shapes of head: broad jaws and narrow, long faces and short, on the one sheet.
+    for (const m of ['jaw', 'chin', 'long', 'forehead', 'wide'] as const) {
+      const values = heads.map((ft) => ft[m]);
+      const [least, most] = FEATURE_RANGE[m];
+      assert.ok(Math.max(...values) - Math.min(...values) > 0.6 * (most - least), `sheet ${sheet + 1}: every head has much the same ${m}`);
+    }
+    // The soft manner is one way of drawing among several and not half of a division: some of each on every sheet.
+    const soft = heads.filter((ft) => ft.soft).length;
+    assert.ok(soft >= 5 && soft <= 9, `sheet ${sheet + 1}: ${soft} of sixteen heads are drawn softly`);
+    // Any two heads of a sheet are far apart in a good many things at once.
+    for (let a = 0; a < 16; a++) {
+      for (let b = a + 1; b < 16; b++) {
+        const far = MEASURES.filter((m) => Math.abs((heads[a] as Features)[m] - (heads[b] as Features)[m]) > 0.25 * (FEATURE_RANGE[m][1] - FEATURE_RANGE[m][0])).length;
+        assert.ok(far >= 6, `sheet ${sheet + 1}: heads ${a + 1} and ${b + 1} differ widely in only ${far} measures`);
+      }
+    }
+  }
+  // Nothing leans on anything else: over all the office's heads, a broad jaw comes with full lips as often as with thin, and a heavy brow with a narrow face as often as with a broad.
+  const all = Array.from({ length: 192 }, (_, i) => featuresOf(String(i + 1)));
+  const middle = (m: keyof typeof FEATURE_RANGE): number => (FEATURE_RANGE[m][0] + FEATURE_RANGE[m][1]) / 2;
+  for (const [x, y] of [['jaw', 'lip'], ['brow', 'wide'], ['jaw', 'eye'], ['brow', 'lip'], ['nose', 'mouth'], ['chin', 'brow']] as const) {
+    const quarters = [0, 0, 0, 0];
+    for (const ft of all) (quarters[(ft[x] > middle(x) ? 2 : 0) + (ft[y] > middle(y) ? 1 : 0)] as number)++;
+    for (const n of quarters) assert.ok(n >= 22, `${x} with ${y}: the four kinds come up ${quarters.join(', ')} times in 192`);
+  }
+  for (const [m, name] of [['jaw', 'broad jaws'], ['brow', 'heavy brows'], ['lip', 'full lips']] as const) {
+    const with_ = all.filter((ft) => ft[m] > middle(m));
+    const soft = with_.filter((ft) => ft.soft).length;
+    assert.ok(soft > with_.length * 0.28 && soft < with_.length * 0.62, `${soft} of the ${with_.length} ${name} are drawn softly`);
+  }
+  // And the cards are as different as the features: every sheet, in three wardrobes and three turns.
+  for (const look of [{ age: 'young', hair: 'short', dress: 'shirt' }, { hair: 'bun', dress: 'blouse', turn: 'three_quarter' }, { hair: 'bald', face: 'full_beard', head: 'bowler', turn: 'profile' }] as Look[]) {
+    const cards = Array.from({ length: 192 }, (_, i) => art.self(made(String(i + 1), look)));
+    assert.equal(new Set(cards).size, cards.length, `two of the office's heads are the same card: ${JSON.stringify(look)}`);
+  }
+});
+
+test('self: the cast keep the settled features, and a face word never touches them', () => {
+  for (const { id, look } of CAST) {
+    assert.equal(drawHeadWith(id, look, id === 'k', SETTLED), art.portrait(id, look), `the portrait of ${id}`);
+    assert.equal(drawHead(id, look, false, false), drawHeadWith(id, look, false, SETTLED));
+    assert.equal(drawHead(id, look, false, true), drawHeadWith(id, look, false, featuresOf(id)));
+    assert.notEqual(drawHead(id, look, false, true), drawHead(id, look, false, false), `${id} as a protagonist's face word is the cast's ${id}`);
+  }
+});
+
+test('self: the unlikeliest head still draws in any wardrobe: well-formed, within limits, no number lost', () => {
+  const rnd = makeRng('test/extremes');
+  const keys = Object.keys(LOOK_VOCABULARY);
+  const check = (ft: Features, look: Look, what: string): void => {
+    const svg = drawHeadWith('extreme', look, false, ft);
+    assertWellFormed(svg, what);
+    assert.equal(viewBox(svg), '0 0 300 400', what);
+    assert.ok(!/NaN|Infinity|undefined/.test(svg), `${what}: a number went missing`);
+    assert.ok(svg.length < 220 * 1024, `${what}: ${Math.round(svg.length / 1024)} KB`);
+    assert.ok(penDowns(svg) <= 4500, `${what}: ${penDowns(svg)} strokes`);
+    assert.equal(drawHeadWith('extreme', look, false, { ...ft }), svg, `${what}: not the same twice`);
+  };
+  // Each measure alone at its least and its most, in each turn, and a different card from the middling one.
+  const middling: Features = { ...SETTLED, soft: false };
+  for (const turn of LOOK_VOCABULARY['turn'] as readonly string[]) {
+    const look: Look = { dress: 'shirt', turn };
+    const plain = drawHeadWith('extreme', look, false, middling);
+    // (The breadths of the full face are not to be seen from the side, nor the slope of the forehead from in front.)
+    const unseen = turn === 'profile' ? ['wide', 'crown', 'cheek', 'chin', 'eyeGap', 'eyeTilt', 'nose', 'earOut'] : turn === 'front' ? ['noseOut', 'slope', 'jut'] : ['slope', 'jut'];
+    for (const m of MEASURES) {
+      let seen = false;
+      for (const v of FEATURE_RANGE[m]) {
+        if (v === SETTLED[m]) continue;
+        const ft = { ...middling, [m]: v };
+        check(ft, look, `${m} ${v}, ${turn}`);
+        seen ||= drawHeadWith('extreme', look, false, ft) !== plain;
+      }
+      assert.ok(seen || unseen.includes(m), `${m} changes nothing, ${turn}`);
+    }
+  }
+  // Every measure at one end or the other at once, in every hair, hat, beard and turn, and whatever else is worn.
+  const wear: Look[] = [];
+  for (const turn of LOOK_VOCABULARY['turn'] as readonly string[]) {
+    for (const hair of LOOK_VOCABULARY['hair'] as readonly string[]) wear.push({ turn, hair });
+    for (const head of LOOK_VOCABULARY['head'] as readonly string[]) wear.push({ turn, head });
+    for (const face of LOOK_VOCABULARY['face'] as readonly string[]) wear.push({ turn, face });
+    for (const extra of LOOK_VOCABULARY['extra'] as readonly string[]) wear.push({ turn, extra });
+    for (const dress of LOOK_VOCABULARY['dress'] as readonly string[]) wear.push({ turn, dress });
+  }
+  for (const worn of wear) {
+    const ft: Features = { ...SETTLED, soft: rnd.chance(0.5), browMeet: rnd.chance(0.5) };
+    for (const m of MEASURES) ft[m] = rnd.chance(0.8) ? rnd.pick(FEATURE_RANGE[m]) : rnd.range(FEATURE_RANGE[m][0], FEATURE_RANGE[m][1]);
+    const look: Record<string, string> = {};
+    for (const key of keys) if (rnd.chance(0.35)) look[key] = rnd.pick(LOOK_VOCABULARY[key] as readonly string[]);
+    check(ft, { ...look, ...worn }, JSON.stringify(worn));
+  }
 });
 
 test('self takes under 25 ms', () => {

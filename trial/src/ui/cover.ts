@@ -1,5 +1,6 @@
-// The cover: the notebook shut. The title, the standing figure, and Begin,
-// Resume, Archive and Settings.
+// The cover: the notebook shut. The title, the standing figure, and Begin
+// (which opens the form on which the accused is entered), Resume, Archive
+// and Settings.
 
 import type { Art } from '../contracts.ts';
 import { button, el, svgBox } from './dom.ts';
@@ -9,7 +10,7 @@ export interface CoverOptions {
   readonly tagline: string;
   readonly version: string;
   readonly art: Art;
-  /** A line about the game in progress ("Month 2 · The Offices · 14 leaves"), or null when there is none to resume. */
+  /** A line about the game in progress, beginning with whose file it is ("Marta M. · Month 2 of twelve · The Offices · 14 leaves"), or null when there is none to resume. */
   readonly resume: string | null;
   onBegin(): void;
   onResume(): void;
@@ -25,8 +26,8 @@ export function buildCover(options: CoverOptions): HTMLElement {
     figure = '';
   }
 
-  const begin = button('cover-button', 'Begin', () => {
-    // Beginning again throws away the game in progress, so it is asked for twice.
+  const begin = button('cover-button cover-begin', 'Begin', () => {
+    // Beginning again throws away the game in progress, so it is asked for twice. (It is lost only when the form is completed.)
     if (options.resume !== null && begin.dataset['armed'] !== 'yes') {
       begin.dataset['armed'] = 'yes';
       begin.textContent = 'Begin again: the file in progress is lost';

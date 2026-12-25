@@ -1,5 +1,5 @@
 // What each thing on the record looks like on the sheet: narration, a
-// character's line, K.'s own words, a voice's pencil note, a typed file line,
+// character's line, the protagonist's own words, a voice's pencil note, a typed file line,
 // the strip of form for a check, a coincidence, a small notice, a place, a
 // chapter's calendar leaf, an ending. One function per kind; each returns a
 // node ready to be put on the page.
@@ -8,12 +8,19 @@ import type { Art, CheckResult, GameEvent, Id, Story } from '../contracts.ts';
 import { el, svgBox } from './dom.ts';
 import { blotSvg, dieSvg, tickSvg } from './marks.ts';
 import type { Portraits } from './portraits.ts';
-import { checkKind, difficultyName, monthText, noticeText, signed, stampWord, voiceName } from './words.ts';
+import { OWN, checkKind, difficultyName, monthText, noticeText, signed, stampWord, voiceName } from './words.ts';
+import type { Tell } from './words.ts';
 
 export interface EntryContext {
   readonly story: Story;
   readonly art: Art;
   readonly portraits: Portraits;
+  /**
+   * Prints the protagonist's words into a text read straight from the story
+   * (Engine.tell). What arrives in an event is printed already and is not
+   * put through it again.
+   */
+  readonly tell: Tell;
 }
 
 /**
@@ -50,7 +57,7 @@ function narration(text: string): HTMLElement {
 }
 
 function said(ctx: EntryContext, character: Id, text: string, cont: Continuity): HTMLElement {
-  const def = ctx.story.characters[character];
+  const name = ctx.tell(ctx.story.characters[character]?.name ?? character);
   const key = `character:${character}`;
   const again = cont.last === key;
   cont.last = key;
@@ -61,25 +68,26 @@ function said(ctx: EntryContext, character: Id, text: string, cont: Continuity):
     if (card) entry.appendChild(card);
   }
   const body = el('div', 'said-body');
-  if (!again) body.appendChild(el('span', { class: 'who fit', text: def?.name ?? character }));
-  else body.appendChild(el('span', { class: 'sr', text: `${def?.name ?? character}: ` }));
+  if (!again) body.appendChild(el('span', { class: 'who fit', text: name }));
+  else body.appendChild(el('span', { class: 'sr', text: `${name}: ` }));
   body.appendChild(el('p', { text }));
   entry.appendChild(body);
   return entry;
 }
 
-function ownWords(text: string, action: boolean, cont: Continuity): HTMLElement {
+function ownWords(ctx: EntryContext, text: string, action: boolean, cont: Continuity): HTMLElement {
   const again = cont.last === 'k';
   cont.last = 'k';
   const entry = el('div', `e e-k${action ? ' deed' : ''}${again ? ' again' : ''}`);
-  entry.appendChild(again ? el('span', { class: 'sr', text: 'K.: ' }) : el('span', { class: 'who', text: 'K.' }));
+  const letter = ctx.tell(OWN.letter);
+  entry.appendChild(again ? el('span', { class: 'sr', text: `${letter}: ` }) : el('span', { class: 'who', text: letter }));
   entry.appendChild(el('p', { text }));
   return entry;
 }
 
 function voice(ctx: EntryContext, id: Id, text: string): HTMLElement {
   const def = ctx.story.voices[id];
-  const head = el('span', 'voice-head', def ? emblemBox(ctx, def.group) : null, el('span', { class: 'who fit', text: voiceName(ctx.story, id) }));
+  const head = el('span', 'voice-head', def ? emblemBox(ctx, def.group) : null, el('span', { class: 'who fit', text: voiceName(ctx.story, id, ctx.tell) }));
   return el('div', 'e e-voice', head, el('p', { text }));
 }
 
@@ -90,7 +98,8 @@ function fileLine(text: string): HTMLElement {
 function check(ctx: EntryContext, result: CheckResult): HTMLElement {
   const kind = checkKind(result);
   const word = stampWord(result);
-  const name = voiceName(ctx.story, result.voice);
+  const name = voiceName(ctx.story, result.voice, ctx.tell);
+  const letter = ctx.tell(OWN.letter);
   const level = difficultyName(result.difficulty);
   const slips = result.mods.reduce((sum, mod) => sum + mod.n, 0);
   const [mine, theirs] = result.dice;
@@ -120,7 +129,7 @@ function check(ctx: EntryContext, result: CheckResult): HTMLElement {
     el(
       'div',
       'check-rows',
-      side('K.', dieSvg(mine, 'k', result.key), kParts.join(' · '), result.total),
+      side(letter, dieSvg(mine, 'k', result.key), kParts.join(' · '), result.total),
       side('THE COURT', dieSvg(theirs, 'court', result.key), `difficulty ${result.difficulty} · die ${theirs}`, result.against),
       el('span', { class: `stamp stamp-${word.toLowerCase()}`, text: word }),
     ),
@@ -132,9 +141,9 @@ function check(ctx: EntryContext, result: CheckResult): HTMLElement {
   }
 
   const spoken =
-    `${kind === 'HEARING' ? 'Hearing' : 'Application'}, ${ctx.story.voices[result.voice]?.name ?? result.voice}, ${level}. ` +
+    `${kind === 'HEARING' ? 'Hearing' : 'Application'}, ${ctx.tell(ctx.story.voices[result.voice]?.name ?? result.voice)}, ${level}. ` +
     (result.forced ? `${result.title} ` : '') +
-    `K. rolls ${mine} and has ${result.total}. The Court rolls ${theirs} and has ${result.against}. ` +
+    `${letter} rolls ${mine} and has ${result.total}. The Court rolls ${theirs} and has ${result.against}. ` +
     result.mods.map((mod) => `${signed(mod.n)}: ${mod.reason}. `).join('') +
     `${word.charAt(0)}${word.slice(1).toLowerCase()}.`;
   return el('div', `e e-check ${result.success ? 'passed' : 'failed'}`, el('span', { class: 'sr', text: spoken }), visual);
@@ -149,7 +158,7 @@ function notice(text: string): HTMLElement {
 }
 
 function place(ctx: EntryContext, id: Id): HTMLElement {
-  return el('h3', { class: 'e e-place', text: ctx.story.locations[id]?.name ?? id });
+  return el('h3', { class: 'e e-place', text: ctx.tell(ctx.story.locations[id]?.name ?? id) });
 }
 
 function chapter(ctx: EntryContext, id: Id): HTMLElement {
@@ -163,14 +172,14 @@ function chapter(ctx: EntryContext, id: Id): HTMLElement {
       'leaf',
       el('span', { class: 'leaf-month', text: monthText(def.month) }),
       el('span', { class: 'leaf-number', text: String(def.month), aria: { hidden: 'true' } }),
-      el('h2', { class: 'leaf-name', text: def.name }),
-      el('span', { class: 'leaf-date', text: def.date }),
+      el('h2', { class: 'leaf-name', text: ctx.tell(def.name) }),
+      el('span', { class: 'leaf-date', text: ctx.tell(def.date) }),
     ),
   );
 }
 
 function ending(ctx: EntryContext, id: Id): HTMLElement {
-  return el('div', 'e e-ending', el('span', { class: 'ending-rule', aria: { hidden: 'true' } }), el('h2', { class: 'ending-name', text: ctx.story.endings[id]?.name ?? id }));
+  return el('div', 'e e-ending', el('span', { class: 'ending-rule', aria: { hidden: 'true' } }), el('h2', { class: 'ending-name', text: ctx.tell(ctx.story.endings[id]?.name ?? id) }));
 }
 
 /** A graphite line of the interface's own: "Resumed.", and the like. */
@@ -190,7 +199,7 @@ export function entryFor(ctx: EntryContext, event: GameEvent, cont: Continuity):
           cont.last = null;
           return narration(event.text);
         case 'k':
-          return ownWords(event.text, false, cont);
+          return ownWords(ctx, event.text, false, cont);
         case 'character':
           return said(ctx, event.who.id, event.text, cont);
         case 'voice':
@@ -202,7 +211,7 @@ export function entryFor(ctx: EntryContext, event: GameEvent, cont: Continuity):
       }
       return null;
     case 'echo':
-      return ownWords(event.text, event.action, cont);
+      return ownWords(ctx, event.text, event.action, cont);
     case 'check':
       cont.last = null;
       return check(ctx, event.result);
@@ -210,7 +219,7 @@ export function entryFor(ctx: EntryContext, event: GameEvent, cont: Continuity):
       cont.last = null;
       return coincidence(event.text);
     case 'notice': {
-      const text = noticeText(ctx.story, event.notice);
+      const text = noticeText(ctx.story, event.notice, ctx.tell);
       return text === null ? null : notice(text);
     }
     case 'chapter':

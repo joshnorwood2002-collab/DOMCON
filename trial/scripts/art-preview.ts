@@ -4,7 +4,10 @@
 //   node scripts/art-preview.ts --only id,id     only these plates
 //   node scripts/art-preview.ts --heads          only the sheet of heads, the cover figure and the marks
 //   node scripts/art-preview.ts --self           only the sheets of protagonists: thirty made-up ones, one look on
-//                                                 twenty-four face words, and the newer hair and headgear at each turn
+//                                                 thirty-two face words, and the newer hair and headgear at each turn
+//   node scripts/art-preview.ts --faces          only the sheets that try the range of a protagonist's face: the office's
+//                                                 sheets of sixteen at the size of a thumb, every measure of a face at its
+//                                                 least and its most, and the extreme heads under every hair, hat and beard
 //
 // Each plate is drawn at 1000x600 and at 360x216 (a phone), in its own manner,
 // the other manner ("inverted"), and in the Court's manner at closeness 0 and
@@ -20,6 +23,8 @@ import { chromium } from 'playwright';
 import type { Appearance, FigureOnStage, Look } from '../src/contracts.ts';
 import { CATALOGUE, LOOK_VOCABULARY } from '../src/art/catalogue.ts';
 import { drawFigure } from '../src/art/figure.ts';
+import type { Features } from '../src/art/head.ts';
+import { FEATURE_RANGE, SETTLED, drawHeadWith, featuresOf } from '../src/art/head.ts';
 import { createArt } from '../src/art/index.ts';
 import { Pen, rect } from '../src/art/pen.ts';
 import { PLATES } from '../src/art/plates/index.ts';
@@ -131,12 +136,42 @@ function sheet(cells: readonly string[], columns: number, cellW: number, cellH: 
   return { svg: `<div style="position:relative;width:${width}px;height:${height}px;background:#8d8676">${body}</div>`, width, height };
 }
 
+/** A sheet of cards with a word under each. */
+function labelled(cells: readonly { svg: string; label: string }[], columns: number, cellW: number, cellH: number): { svg: string; width: number; height: number } {
+  const gap = 8;
+  const text = 14;
+  const rows = Math.ceil(cells.length / columns);
+  const width = columns * (cellW + gap) + gap;
+  const height = rows * (cellH + text + gap) + gap;
+  let body = '';
+  cells.forEach((cell, i) => {
+    const x = gap + (i % columns) * (cellW + gap);
+    const y = gap + Math.floor(i / columns) * (cellH + text + gap);
+    body += `<div style="position:absolute;left:${x}px;top:${y}px;width:${cellW}px;height:${cellH}px">${cell.svg.replace('<svg ', `<svg width="${cellW}" height="${cellH}" `)}</div>`;
+    body += `<div style="position:absolute;left:${x}px;top:${y + cellH}px;width:${cellW}px;height:${text}px;font:11px/14px sans-serif;color:#fff;overflow:hidden;white-space:nowrap">${cell.label}</div>`;
+  });
+  return { svg: `<div style="position:relative;width:${width}px;height:${height}px;background:#5d584e">${body}</div>`, width, height };
+}
+
+/** Heads at the ends of what a face word can choose, to try everything that is fitted to a head on. */
+const EXTREMES: readonly { name: string; ft: Partial<Features> }[] = [
+  { name: 'middling', ft: {} },
+  { name: 'long narrow', ft: { wide: 0.9, crown: 0.95, cheek: 0.94, jaw: 0.92, chin: 0.86, forehead: 1.16, long: 1.14, chinLen: 0.12, noseLen: 0.1, neck: 0.78, neckLen: 0.14, hairline: -0.1 } },
+  { name: 'round broad', ft: { wide: 1.1, crown: 1.03, cheek: 1.12, jaw: 1.18, chin: 1.27, forehead: 0.88, long: 0.88, chinLen: -0.1, noseLen: -0.1, neck: 1.12, neckLen: -0.12, hairline: 0.1, ear: 1.24, earOut: 1.45 } },
+  { name: 'square', ft: { wide: 1.07, crown: 1.05, cheek: 1.02, jaw: 1.26, chin: 1.36, jawDrop: 0.12, forehead: 0.93, long: 0.95, brow: 1.55, browMeet: true, nose: 1.32, mouth: 1.26, neck: 1.12, jut: 0.09 } },
+  { name: 'heart', ft: { wide: 1.05, crown: 1.08, cheek: 1.1, jaw: 0.78, chin: 0.64, jawDrop: -0.06, forehead: 1.12, long: 0.97, chinLen: 0.05, eye: 1.28, lid: -1, eyeGap: 0.06, lip: 1.75, neck: 0.8, jut: -0.09, soft: true } },
+  { name: 'heavy jaw', ft: { wide: 1.02, crown: 0.92, cheek: 1.0, jaw: 1.26, chin: 1.2, jawDrop: 0.1, forehead: 0.88, long: 1.08, hairline: 0.1, eye: 0.8, lid: 1, bags: 1.8, noseBend: 1, noseOut: 0.09, slope: 0.07 } },
+  { name: 'gaunt', ft: { wide: 0.93, crown: 0.94, cheek: 1.12, jaw: 0.8, chin: 0.78, forehead: 1.06, long: 1.1, hollow: 1, shade: 1.6, reach: 0.3, socket: 1.7, noseBend: -1, noseOut: -0.07, earOut: 1.45, ear: 1.2, cant: 0.045 } },
+  { name: 'lantern', ft: { wide: 0.94, crown: 0.98, cheek: 0.95, jaw: 1.08, chin: 1.2, jawDrop: 0.06, forehead: 0.92, long: 1.14, chinLen: 0.12, noseLen: 0.1, mouth: 0.8, lip: 0.6, corners: 0.05, browTilt: 0.07, cant: -0.045, jut: 0.09 } },
+];
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const onlyAt = args.indexOf('--only');
   const only = onlyAt >= 0 ? new Set((args[onlyAt + 1] ?? '').split(',')) : null;
   const headsOnly = args.includes('--heads');
-  const selfOnly = args.includes('--self');
+  const facesOnly = args.includes('--faces');
+  const selfOnly = args.includes('--self') || facesOnly;
   const art = createArt();
   const anchors = art.sceneAnchors();
   const drawn = new Set(PLATES.map((p) => p.id));
@@ -172,14 +207,81 @@ async function main(): Promise<void> {
   if (!only && (selfOnly || !headsOnly)) {
     // The protagonist: what a player can make of themselves.
     const made = (face: string, look: string): string => art.self({ face, drawing: null, look: parseLook(look) } satisfies Appearance);
+    // ---- the range of a protagonist's face.
+    // The office's sheets as a player first sees them: sixteen heads in one look, each the size of a thumb. One row is one sheet.
+    const SHEETS: readonly (readonly [string, string, number])[] = [
+      ['plain', 'age=young hair=short dress=shirt', 1],
+      ['plain, second sheet', 'age=young hair=short dress=shirt', 17],
+      ['bob', 'age=young hair=bob dress=blouse', 1],
+      ['bun and blouse', 'hair=bun dress=blouse', 1],
+      ['turned', 'hair=parted dress=suit turn=three_quarter', 1],
+      ['profile', 'age=young hair=tousled dress=jumper turn=profile', 1],
+      ['bowler and beard', 'head=bowler face=full_beard dress=overcoat', 1],
+      ['old, bald, spectacles', 'age=old hair=bald dress=frock_coat extra=spectacles', 33],
+      ['kerchief, violet', 'head=kerchief dress=apron skin=violet ground=hatch', 49],
+      ['curls, turned, stout', 'build=stout hair=curls dress=jumper turn=three_quarter', 65],
+    ];
+    const thumbs = SHEETS.flatMap(([, look, from]) => Array.from({ length: 16 }, (_, i) => made(String(from + i), look)));
+    const thumbSheet = sheet(thumbs, 16, 80, 107, 6);
+    shots.push({ name: 'self.thumbs', svg: thumbSheet.svg, width: thumbSheet.width, height: thumbSheet.height });
+    // The same sheets as the form lays them out on a phone: four across.
+    for (const [name, look, from] of [SHEETS[0], SHEETS[3], SHEETS[4], SHEETS[5]] as (readonly [string, string, number])[]) {
+      const four = sheet(Array.from({ length: 16 }, (_, i) => made(String(from + i), look)), 4, 80, 107, 8);
+      shots.push({ name: `self.sheet.${name.replace(/[^a-z]+/g, '-')}`, svg: four.svg, width: four.width, height: four.height });
+    }
+    // Every measure of a face at its least and at its most, everything else left in the middle, at each turn of the head.
+    const middle: Features = { ...SETTLED, soft: false };
+    for (const turn of LOOK_VOCABULARY['turn'] ?? []) {
+      const cells: { svg: string; label: string }[] = [];
+      for (const [measure, [lo, hi]] of Object.entries(FEATURE_RANGE) as [keyof Features, readonly [number, number]][]) {
+        for (const v of [lo, hi]) cells.push({ svg: drawHeadWith('range', { age: 'middle', hair: 'cropped', dress: 'shirt', turn }, false, { ...middle, [measure]: v }), label: `${measure} ${v}` });
+      }
+      for (const flag of ['browMeet', 'soft'] as const) cells.push({ svg: drawHeadWith('range', { hair: 'cropped', dress: 'shirt', turn }, false, { ...middle, brow: 1.3, [flag]: true }), label: flag });
+      const page = labelled(cells, 12, 150, 200);
+      shots.push({ name: `self.range.${turn}`, svg: page.svg, width: page.width, height: page.height });
+    }
+    // The extreme heads under everything that is fitted to a head, at each turn.
+    const fitted: readonly (readonly [string, readonly string[]])[] = [
+      ['hair', (LOOK_VOCABULARY['hair'] ?? []).map((v) => `hair=${v}`)],
+      ['head', [...(LOOK_VOCABULARY['head'] ?? []).filter((v) => v !== 'bare').map((v) => `head=${v}`), 'extra=spectacles', 'extra=earring hair=bun', 'extra=stripes hair=bald']],
+      ['beard', [...(LOOK_VOCABULARY['face'] ?? []).map((v) => `face=${v}`), 'age=old build=stout face=whiskers', 'age=old build=slight extra=spectacles', 'build=stout head=bowler face=moustache', 'build=small hair=long extra=earring', 'build=tall hair=plait head=coif']],
+    ];
+    for (const turn of LOOK_VOCABULARY['turn'] ?? []) {
+      for (const [name, looks] of fitted) {
+        const cells = EXTREMES.flatMap((e, row) => looks.map((look) => ({ svg: drawHeadWith('fit' + row, { ...parseLook(`dress=shirt ${look}`), turn }, false, { ...middle, ...e.ft }), label: `${e.name}: ${look}` })));
+        const page = labelled(cells, looks.length, 140, 187);
+        shots.push({ name: `self.fit.${name}.${turn}`, svg: page.svg, width: page.width, height: page.height });
+      }
+    }
+    // What each dress of the wardrobe puts at a protagonist's neck, and a clean-shaven chin on soft faces and hard.
+    const dresses = ['suit', 'frock_coat', 'overcoat', 'travelling_suit', 'shirt', 'jumper', 'tunic', 'blouse', 'dress', 'apron', 'smock', 'rags'];
+    const necks = labelled(
+      [...dresses.map((d) => ({ svg: made('e2e', `hair=bun dress=${d}`), label: `e2e ${d}` })), ...dresses.map((d, i) => ({ svg: made(String(i + 3), `age=young hair=bob dress=${d} turn=${i % 2 ? 'three_quarter' : 'front'}`), label: `${i + 3} ${d}` }))],
+      6,
+      225,
+      300,
+    );
+    shots.push({ name: 'self.necks', svg: necks.svg, width: necks.width, height: necks.height });
+    const chins = labelled(
+      Array.from({ length: 16 }, (_, i) => ({ svg: made(String(i + 1), 'hair=bun dress=blouse face=clean'), label: `${i + 1} clean ${featuresOf(String(i + 1)).soft ? 'soft' : 'hard'}` })).concat(
+        ['stubble', 'goatee'].flatMap((b) => [1, 2, 3, 4].map((i) => ({ svg: made(String(i), `hair=bun dress=blouse face=${b}`), label: `${i} ${b}` }))),
+      ),
+      8,
+      225,
+      300,
+    );
+    shots.push({ name: 'self.chins', svg: chins.svg, width: chins.width, height: chins.height });
+  }
+  if (!only && (selfOnly || !headsOnly) && !facesOnly) {
+    const made = (face: string, look: string): string => art.self({ face, drawing: null, look: parseLook(look) } satisfies Appearance);
     const selves = SELVES.map((s) => made(s.face, s.look));
     const page = sheet(selves, 6, 300, 400);
     shots.push({ name: 'self', svg: page.svg, width: page.width, height: page.height });
     const phone = sheet(selves, 10, 56, 75, 6);
     shots.push({ name: 'self.phone', svg: phone.svg, width: phone.width, height: phone.height });
-    // One look on twenty-four face words: the sheet a player chooses a face from.
-    const words = Array.from({ length: 24 }, (_, i) => String(i + 1));
-    for (const [name, look] of [['plain', 'age=young hair=short dress=shirt'], ['bob', 'age=young hair=bob dress=blouse'], ['turned', 'hair=parted dress=suit turn=three_quarter']] as const) {
+    // One look on thirty-two face words: two of the sheets a player chooses a face from.
+    const words = Array.from({ length: 32 }, (_, i) => String(i + 1));
+    for (const [name, look] of [['plain', 'age=young hair=short dress=shirt'], ['bob', 'age=young hair=bob dress=blouse'], ['turned', 'hair=parted dress=suit turn=three_quarter'], ['profile', 'age=young hair=cropped dress=shirt turn=profile'], ['old', 'age=old hair=bald face=moustache dress=suit']] as const) {
       const faces = sheet(words.map((w) => made(w, look)), 8, 225, 300);
       shots.push({ name: `self.faces.${name}`, svg: faces.svg, width: faces.width, height: faces.height });
     }

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CheckResult, Story } from '../contracts.ts';
-import { CountWord, checkKind, closeness, countWord, difficultyName, isInverted, noticeText, percent, remainingText, seededRandom, stageName, stampWord } from './words.ts';
+import { CountWord, OWN, checkKind, closeness, countWord, difficultyName, isInverted, modifierText, noticeText, percent, remainingText, seededRandom, stageName, stampWord, voiceName } from './words.ts';
 
 test('a difficulty takes the name of the odd number at or below it', () => {
   assert.equal(difficultyName(0), 'A Formality');
@@ -94,6 +94,56 @@ test('notices say what happened, and the accounts of conduct and the bookkeeping
   assert.equal(noticeText(story, { kind: 'counter', id: 'rank', delta: 1 }), null);
   assert.equal(noticeText(story, { kind: 'counter', id: 'debts', delta: 1 }), null);
   assert.equal(noticeText(story, { kind: 'counter', id: 'crowns', delta: 3 }), 'Crowns +3');
+});
+
+test('names read from the story are printed for the protagonist when a teller is given, and never twice', () => {
+  const braced = {
+    meters: { breath: { id: 'breath', name: '{His} breath', about: '', base: 6 } },
+    counters: { crowns: { id: 'crowns', name: 'Crowns in {his} purse', about: '', kind: 'purse' } },
+    items: { card: { id: 'card', name: "{K}.'s card", about: '', bonus: [] } },
+    ideas: { joke: { id: 'joke', name: '{He} Is Joking', prompt: '', endless: false, during: [], result: '', after: [] } },
+    tasks: { bank: { id: 'bank', name: 'See {his} uncle', about: '' } },
+    voices: { ledger: { id: 'ledger', name: '{His} Ledger', group: 'bank', about: '', locked: false, unrolled: false } },
+  } as unknown as Story;
+  let calls = 0;
+  const tell = (text: string): string => {
+    calls++;
+    return text.replace(/\{His\}/g, 'Her').replace(/\{his\}/g, 'her').replace(/\{He\}/g, 'She').replace(/\{K\}/g, 'M');
+  };
+  const said = [
+    noticeText(braced, { kind: 'meter', id: 'breath', delta: -1 }, tell),
+    noticeText(braced, { kind: 'counter', id: 'crowns', delta: 2 }, tell),
+    noticeText(braced, { kind: 'item', id: 'card', gained: true }, tell),
+    noticeText(braced, { kind: 'idea', id: 'joke', what: 'offered' }, tell),
+    noticeText(braced, { kind: 'task', id: 'bank', what: 'opened' }, tell),
+    noticeText(braced, { kind: 'voice', id: 'ledger', delta: 1, habit: true }, tell),
+    noticeText(braced, { kind: 'voice', id: 'ledger', delta: -1, habit: false }, tell),
+    modifierText(braced, { m: 'voice', id: 'ledger', n: -1 }, tell),
+    modifierText(braced, { m: 'meter', id: 'breath', n: -1 }, tell),
+    voiceName(braced, 'ledger', tell),
+  ];
+  assert.deepEqual(said, [
+    'Her breath −1',
+    'Crowns in her purse +2',
+    "Pocketed: M.'s card",
+    'For the Submission: She Is Joking',
+    'To see to: See her uncle',
+    'HER LEDGER grows from habit',
+    'HER LEDGER −1',
+    'Her Ledger −1',
+    'Her breath at most −1',
+    'HER LEDGER',
+  ]);
+  assert.equal(calls, said.length, 'each name goes through the teller once');
+  for (const line of said) assert.doesNotMatch(line ?? '', /[{}]/);
+});
+
+test("the interface's own words for the protagonist are written as the script writes them: in braces, with the stop after the letter", () => {
+  for (const [key, text] of Object.entries(OWN)) {
+    assert.match(text, /\{[A-Za-z]+\}/, `${key} names the protagonist through a word in braces`);
+    assert.doesNotMatch(text.replace(/\{[^{}]*\}/g, ''), /\b(K\.|Josef|Herr|he|him|his|himself|man)\b/i, `${key} says nothing of the protagonist outright`);
+    assert.doesNotMatch(text, /\{K\}(?!\.)/, `${key}: the letter is followed by its stop`);
+  }
 });
 
 test('one more ordinary place is drawn the Court\'s way at each stage, in the order of docs/LOOK.md', () => {

@@ -4,7 +4,7 @@
 // or option is never reached, and whether a player can get stuck.
 //
 //   node scripts/playtest.ts [--runs N] [--fixture] [--strict] [--max-steps N]
-//   node scripts/playtest.ts --seed N --policy P [--build B] [--before a,b] [--cast C]
+//   node scripts/playtest.ts --seed N --policy P [--build B] [--before a,b] [--cast C] [--route E]
 //
 //   --runs N        how many games to play (default 200)
 //   --fixture       play src/story/fixtures/sample.docket instead of story/
@@ -19,6 +19,15 @@
 //   --cast C        who plays that one run: own (the story's own protagonist,
 //                   the default), she or they (somebody else, made up from the
 //                   seed exactly as the sweep made them up)
+//   --route E       that one run is guided towards the ending E, as the routes
+//                   in scripts/routes.ts say, or along the tour of that name
+//
+// Before it wanders, a sweep of story/ plays the routes of scripts/routes.ts:
+// an ending of this game takes a year of decisions that agree with one
+// another, and a route is how a player who wants one plays. An ending a
+// route reached counts as reached. Then it plays the tours of the same file:
+// guided games that are after no ending, only after what a wanderer seldom
+// sees (the fourth evening spent in one place of the town).
 //
 // A sweep is played by all three casts in turn, and reads every text it is
 // shown: one that reaches the player with a brace still in it (a word of the
@@ -33,10 +42,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { GameEvent, Notice, Protagonist, Speaker, Story } from '../src/contracts.ts';
 import { CASTS, castFor, playThrough, sweep } from '../src/engine/bot.ts';
-import type { BotCast, BotPolicy, BotRun, RunRef, SweepReport } from '../src/engine/bot.ts';
+import type { BotCast, BotGuide, BotPolicy, BotRun, RunRef, SweepReport } from '../src/engine/bot.ts';
+import { ROUTES, TOURS } from './routes.ts';
 import { createEngine } from '../src/engine/engine.ts';
 import { loadStoryDir } from '../src/story/load.ts';
 import { parseStory } from '../src/story/parse.ts';
+
+/** Every guide a single run can be replayed with: the routes by their endings, the tours by their names. */
+const GUIDES: Readonly<Record<string, BotGuide>> = { ...TOURS, ...ROUTES };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const POLICIES: readonly BotPolicy[] = ['random', 'explorer', 'first', 'last'];
@@ -53,12 +66,13 @@ interface Args {
   build: string | undefined;
   before: string[];
   cast: BotCast | undefined;
+  route: string | undefined;
 }
 
 class UsageError extends Error {}
 
 function parseArgs(argv: readonly string[]): Args {
-  const args: Args = { runs: 200, fixture: false, strict: false, maxSteps: undefined, seed: undefined, policy: undefined, build: undefined, before: [], cast: undefined };
+  const args: Args = { runs: 200, fixture: false, strict: false, maxSteps: undefined, seed: undefined, policy: undefined, build: undefined, before: [], cast: undefined, route: undefined };
   const whole = (flag: string, text: string | undefined, min: number): number => {
     const n = Number(text);
     if (text === undefined || !Number.isInteger(n) || n < min) throw new UsageError(`${flag} needs a whole number of at least ${min}`);
@@ -99,6 +113,12 @@ function parseArgs(argv: readonly string[]): Args {
         i++;
         break;
       }
+      case '--route': {
+        const route = argv[++i];
+        if (route === undefined) throw new UsageError('--route needs the id of an ending or the name of a tour');
+        args.route = route;
+        break;
+      }
       case '--fixture':
         args.fixture = true;
         break;
@@ -111,6 +131,8 @@ function parseArgs(argv: readonly string[]): Args {
   }
   if ((args.seed === undefined) !== (args.policy === undefined)) throw new UsageError('--seed and --policy go together: both, to replay one run, or neither');
   if (args.cast !== undefined && args.seed === undefined) throw new UsageError('--cast goes with --seed and --policy, to replay one run: a sweep is played by every cast in turn');
+  if (args.route !== undefined && args.seed === undefined) throw new UsageError('--route goes with --seed and --policy, to replay one run: a sweep plays every route');
+  if (args.route !== undefined && (args.fixture || !Object.hasOwn(GUIDES, args.route))) throw new UsageError(`there is no route to "${args.route}" and no tour of that name (there are: ${Object.keys(GUIDES).join(', ')}; the fixture has none)`);
   return args;
 }
 
@@ -251,13 +273,14 @@ function replay(story: Story, args: Args, seed: number, policy: BotPolicy): numb
   const cast = castFor(story, args.cast ?? 'own', seed);
   const told = reader(story, cast.who);
   console.log(
-    `Replaying seed ${seed}, policy ${policy}${args.build ? `, build ${args.build}` : ''}${args.before.length > 0 ? `, after ${args.before.join(', ')}` : ''}${cast.who ? `, played by ${castLine(story, cast)}` : ''}\n`,
+    `Replaying seed ${seed}, policy ${policy}${args.build ? `, build ${args.build}` : ''}${args.before.length > 0 ? `, after ${args.before.join(', ')}` : ''}${cast.who ? `, played by ${castLine(story, cast)}` : ''}${args.route ? (Object.hasOwn(ROUTES, args.route) ? `, guided towards ${args.route}` : `, on the tour "${args.route}"`) : ''}\n`,
   );
   const run = playThrough(story, {
     seed,
     policy,
     before: args.before,
     ...cast,
+    ...(args.route === undefined ? {} : { guide: GUIDES[args.route] as BotGuide }),
     ...(args.build === undefined ? {} : { build: args.build }),
     ...(args.maxSteps === undefined ? {} : { maxSteps: args.maxSteps }),
     trace: (action, events) => {
@@ -286,7 +309,7 @@ function runLines(title: string, runs: readonly RunRef[], fixture: boolean): str
     out.push(`  seed ${run.seed}, ${run.policy}, ${run.build ?? 'no build'}${run.cast === 'own' ? '' : `, played by a "${run.cast}"`}: after ${run.steps} steps at ${where}`);
     if (run.error) out.push(`    ${run.error}`);
     if (run.lastAction) out.push(`    last: ${run.lastAction}`);
-    const extras = [fixture ? '--fixture' : '', run.build ? `--build ${run.build}` : '', run.before.length > 0 ? `--before ${run.before.join(',')}` : '', run.cast === 'own' ? '' : `--cast ${run.cast}`].filter(
+    const extras = [fixture ? '--fixture' : '', run.build ? `--build ${run.build}` : '', run.before.length > 0 ? `--before ${run.before.join(',')}` : '', run.cast === 'own' ? '' : `--cast ${run.cast}`, run.route ? `--route ${run.route}` : ''].filter(
       (x) => x !== '',
     );
     out.push(`    replay: node scripts/playtest.ts --seed ${run.seed} --policy ${run.policy}${extras.length > 0 ? ` ${extras.join(' ')}` : ''}`);
@@ -303,9 +326,13 @@ export function formatReport(story: Story, report: SweepReport, from: string, fi
   const widest = Math.max(1, ...Object.keys(report.endings).map((id) => id.length));
   for (const [id, count] of Object.entries(report.endings)) {
     const share = report.runs === 0 ? 0 : (100 * count) / report.runs;
-    out.push(`  ${id.padEnd(widest)}  ${String(count).padStart(6)}  ${share.toFixed(1).padStart(5)}%${count === 0 ? '   NEVER REACHED' : ''}`);
+    const route = report.routes[id];
+    const byRoute = route === undefined ? '' : route.run === null ? `   its route failed ${route.tries} times` : `   by its route (try ${route.tries}, played by ${route.run.cast})`;
+    out.push(`  ${id.padEnd(widest)}  ${String(count).padStart(6)}  ${share.toFixed(1).padStart(5)}%${byRoute}${count === 0 && route?.run == null ? '   NEVER REACHED' : ''}`);
   }
   if (Object.keys(report.endings).length === 0) out.push('  (the story declares no endings)');
+  const tours = Object.entries(report.tours);
+  if (tours.length > 0) out.push('', `Tours: ${tours.map(([name, games]) => `${name} (${games} game${games === 1 ? '' : 's'})`).join(', ')}`);
   out.push('', 'Lines read per finished run');
   out.push(
     report.finished === 0
@@ -400,7 +427,17 @@ async function main(): Promise<number> {
   if (!compiled) return 2;
   const { story, from } = compiled;
   if (args.seed !== undefined && args.policy !== undefined) return replay(story, args, args.seed, args.policy);
-  const report = sweep(story, { runs: args.runs, ...(args.maxSteps === undefined ? {} : { maxSteps: args.maxSteps }) });
+  const unknownRoutes = args.fixture ? [] : Object.keys(ROUTES).filter((id) => !Object.hasOwn(story.endings, id));
+  if (unknownRoutes.length > 0) {
+    console.error(`scripts/routes.ts has a route to an ending the story does not have: ${unknownRoutes.join(', ')}`);
+    return 2;
+  }
+  const clash = Object.keys(TOURS).filter((name) => Object.hasOwn(ROUTES, name) || Object.hasOwn(story.endings, name));
+  if (clash.length > 0) {
+    console.error(`scripts/routes.ts has a tour named like an ending: ${clash.join(', ')}`);
+    return 2;
+  }
+  const report = sweep(story, { runs: args.runs, ...(args.maxSteps === undefined ? {} : { maxSteps: args.maxSteps }), ...(args.fixture ? {} : { routes: ROUTES, tours: TOURS }) });
   console.log(formatReport(story, report, from, args.fixture));
   const result = verdict(report, args.strict);
   const fixedTexts = bracesInFixedTexts(story);
@@ -423,7 +460,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     (error: unknown) => {
       if (error instanceof UsageError) {
         console.error(`playtest: ${error.message}`);
-        console.error('usage: node scripts/playtest.ts [--runs N] [--fixture] [--strict] [--max-steps N] | --seed N --policy P [--build B] [--before a,b] [--cast C]');
+        console.error('usage: node scripts/playtest.ts [--runs N] [--fixture] [--strict] [--max-steps N] | --seed N --policy P [--build B] [--before a,b] [--cast C] [--route E]');
       } else {
         console.error(error instanceof Error ? (error.stack ?? error.message) : error);
       }

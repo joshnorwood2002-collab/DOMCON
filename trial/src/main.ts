@@ -1,7 +1,8 @@
 // The entry of the page: makes the engine, the art (with the owner's
 // drawings), the sound and the interface, and wires them together.
 //
-//   ?seed=N   fixes the dice of a new game (otherwise the seed is random)
+//   ?seed=N   fixes the dice of a new game, and whom the office enters on
+//             the form it begins with (otherwise the seed is random)
 //   ?e2e      exposes window.__matterOfK for the browser tests (its begin()
 //             starts a game without the form, as anybody the test names)
 
@@ -16,6 +17,7 @@ import { createInterface } from './ui/app.ts';
 import type { Made } from './ui/app.ts';
 import { createSaveStore } from './ui/store.ts';
 import './ui/styles.css';
+import './ui/creation.css';
 
 declare global {
   interface Window {
