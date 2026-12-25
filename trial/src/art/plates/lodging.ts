@@ -60,10 +60,12 @@ const parlour: Plate = {
     cabinet: spot(492, 300),
     door_bedroom: spot(122, 330),
     door_hall: spot(896, 330),
-    at_table: stand(762, 474, PARLOUR_HORIZON),
+    at_table: stand(748, 474, PARLOUR_HORIZON),
     by_window: stand(566, 440, PARLOUR_HORIZON),
     middle: stand(440, 548, PARLOUR_HORIZON),
   },
+  // Whoever is at the table is sitting at it, on the chair that stands there, looking in at the room.
+  stand: { at_table: { pose: 'sitting', facing: -1, order: 480 } },
   draw(st) {
     const pen = st.pen;
     st.view({ vp: [470, PARLOUR_HORIZON], depth: 900, skew: -0.01, splay: -0.012 });
@@ -86,7 +88,6 @@ const parlour: Plate = {
       [0.285, 0.34, 1.2, 1.5],
       [0.125, 0.19, 0.94, 1.16],
       [0.215, 0.27, 1.36, 1.56],
-      [0.6, 0.64, 1.1, 1.36],
     ];
     st.wall(() => {
       for (const [a, b, h0, h1] of frames) photograph(st, room.quad('back', a, b, h0, h1));
@@ -123,7 +124,7 @@ const parlour: Plate = {
         pen.poly([[cup[0] - e * 0.03, cup[1] - e * 0.05], [cup[0] - e * 0.022, cup[1]], [cup[0] + e * 0.022, cup[1]], [cup[0] + e * 0.03, cup[1] - e * 0.05]], true, { passes: 2 });
       },
     });
-    chair(st, [650, 508], { facing: 'back' });
+    chair(st, [806, 478], { facing: 'left' });
 
     // In the foreground: her armchair, with the basket of stockings beside it; and the fern.
     rug(st, [st.P(-0.75, 0, 4.5), st.P(0.85, 0, 4.5), st.P(1.0, 0, 3.05), st.P(-0.9, 0, 3.05)], 0.16);
@@ -161,6 +162,8 @@ const burstner: Plate = {
     by_photographs: stand(580, 426, BURSTNER_HORIZON),
     middle: stand(722, 548, BURSTNER_HORIZON),
   },
+  // Whoever is behind the table is drawn after the chair there and before the table.
+  stand: { behind_table: { facing: -1, order: 484 } },
   draw(st) {
     const pen = st.pen;
     st.view({ vp: [520, BURSTNER_HORIZON], depth: 900, skew: 0.012, splay: -0.01 });
@@ -223,7 +226,7 @@ const burstner: Plate = {
     rug(st, [st.P(-0.7, 0, 4.3), st.P(-0.22, 0, 4.3), st.P(-0.2, 0, 3.3), st.P(-0.72, 0, 3.3)], 0.16);
 
     // The night table, pulled into the middle of the room to be a desk: a candle, matches, a book, a pincushion.
-    chair(st, [552, 472], { facing: 'front' });
+    chair(st, [600, 482], { facing: 'left' });
     table(st, [540, 522], {
       w: 0.46,
       d: 0.36,

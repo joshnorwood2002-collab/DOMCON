@@ -20,9 +20,27 @@ export interface Harness {
 
 let built: Promise<string> | null = null;
 
+/**
+ * Builds the page. The script is being written while these tests run, and a
+ * chapter caught half-saved stops the build: so it is tried again, twice, a
+ * little later, before the failure is believed.
+ */
+async function buildPatiently(): Promise<string> {
+  let failure: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 20_000));
+    try {
+      return await buildGame({ zip: false });
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
 /** Builds the page once per test process, serves it, and starts a browser. */
 export async function startHarness(): Promise<Harness> {
-  built ??= buildGame({ zip: false });
+  built ??= buildPatiently();
   const server = await serveDirectory(await built);
   const browser = await chromium.launch();
   return {
@@ -36,6 +54,7 @@ export async function startHarness(): Promise<Harness> {
 }
 
 export const PHONE: BrowserContextOptions = { viewport: { width: 360, height: 740 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+export const PHONE_390: BrowserContextOptions = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 export const DESKTOP: BrowserContextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
 
 export interface GamePage {
@@ -118,9 +137,209 @@ export function fitsSideways(page: Page): Promise<boolean> {
   return page.evaluate(() => {
     const root = document.documentElement;
     if (root.scrollWidth > root.clientWidth || document.body.scrollWidth > root.clientWidth) return false;
-    for (const scroller of document.querySelectorAll<HTMLElement>('.sheet, .view-panel, .cover')) {
+    for (const scroller of document.querySelectorAll<HTMLElement>('.sheet, .view-panel, .cover, .sheet-dialog, .side')) {
       if (scroller.scrollWidth > scroller.clientWidth + 1) return false;
     }
     return true;
+  });
+}
+
+// ---------------------------------------------------------------- from the cover into a game
+
+/** Begins a new game from the cover and waits for the first line. */
+export async function begin(page: Page): Promise<void> {
+  await page.getByRole('heading', { name: 'In the Matter of K.' }).waitFor();
+  await page.getByRole('button', { name: 'Begin', exact: true }).click();
+  await page.locator('.sheet .page .e').first().waitFor();
+}
+
+/** Reloads the page and takes the game up again from the cover. */
+export async function reloadAndResume(page: Page): Promise<void> {
+  await page.reload();
+  await ready(page);
+  await page.getByRole('button', { name: /^Resume/ }).click();
+  await page.locator('.sheet .page .e').first().waitFor();
+}
+
+/** Clicks Continue until the game is waiting for the player (a choice, a place to look around, or the end). */
+export async function readOn(page: Page, most = 400): Promise<void> {
+  for (let i = 0; i < most; i++) {
+    const more = page.locator('.sheet .continue:visible:not(.close-file):not(.skip-reading)', { hasText: 'Continue' });
+    if ((await more.count()) === 0) return;
+    await more.first().click();
+  }
+}
+
+/** The pace is set to "everything up to the next choice", in storage, before the page is opened. */
+export async function fastPace(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    try {
+      if (window.localStorage.getItem('matter-of-k.settings') === null) window.localStorage.setItem('matter-of-k.settings', JSON.stringify({ pace: 'all', reducedMotion: true }));
+    } catch {
+      // No storage: the usual pace stands.
+    }
+  });
+}
+
+/**
+ * Changes the saved game as a writer of saves might, and resumes it. `change`
+ * runs in the page, with the saved state and the page's own compiled script.
+ * The game must have been begun, so that there is a save to change.
+ */
+export async function doctorAndResume(page: Page, change: string): Promise<void> {
+  await page.evaluate(`(() => {
+    const g = window.__matterOfK;
+    const saved = JSON.parse(window.localStorage.getItem('matter-of-k.save'));
+    const state = saved.state;
+    const story = g.story;
+    ${change}
+    window.localStorage.setItem('matter-of-k.save', JSON.stringify(saved));
+  })()`);
+  await reloadAndResume(page);
+}
+
+/** The keys of the script's doors ("not now" options), for doctored saves. */
+export const DOOR_KEYS = `Object.values(story.nodes).flatMap((node) => node.ops.flatMap((op) => (op.op === 'choice' ? op.options.filter((o) => o.door).map((o) => o.key) : [])))`;
+
+// ---------------------------------------------------------------- playing like a bot
+
+export interface BotResult {
+  /** Clicks made. */
+  readonly steps: number;
+  /** The ending reached, or null when the clicks ran out first. */
+  readonly ending: string | null;
+  /** What was seen on the way, by class: a voice's note, a file line, and so on. */
+  readonly saw: Record<string, number>;
+}
+
+/**
+ * Plays by clicking, at random under a fixed seed, inside the page: Continue
+ * while lines wait, otherwise one of the numbered paragraphs (one not picked
+ * before, when there is one) or, now and then, a mark on the picture. Stops
+ * at an ending, when `until` (an expression over g, the test hook) holds, or
+ * after `most` clicks.
+ */
+export async function botPlay(page: Page, seed: number, most: number, until = 'false'): Promise<BotResult> {
+  let random = seed >>> 0;
+  let steps = 0;
+  const saw: Record<string, number> = {};
+  while (steps < most) {
+    const chunk = await page.evaluate(
+      `(() => {
+        const g = window.__matterOfK;
+        let random = ${random};
+        const next = (n) => {
+          random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+          return n <= 1 ? 0 : Math.floor((random / 4294967296) * n);
+        };
+        const saw = {};
+        const note = (name, selector) => { const n = document.querySelectorAll(selector).length; if (n > 0) saw[name] = Math.max(saw[name] || 0, n); };
+        let steps = 0;
+        let stop = '';
+        const visible = (node) => node.getClientRects().length > 0;
+        while (steps < ${Math.min(250, most - steps)}) {
+          note('door', '.sheet .choice.door');
+          note('tag', '.sheet .choice .tag');
+          note('checkLine', '.sheet .choice .check-line');
+          note('mark', '.picture .mark');
+          if (g.state().ending !== null) { stop = 'ending'; break; }
+          if (${until}) { stop = 'until'; break; }
+          const more = Array.from(document.querySelectorAll('.sheet .continue')).find((b) => visible(b) && b.textContent === 'Continue');
+          if (more) { more.click(); steps++; continue; }
+          const open = Array.from(document.querySelectorAll('.sheet .choices .choice:not(.locked)'));
+          if (open.length === 0) { stop = 'nothing'; break; }
+          const fresh = open.filter((b) => !b.classList.contains('before'));
+          const marks = Array.from(document.querySelectorAll('.picture:not(.folded) .mark')).filter(visible);
+          if (marks.length > 0 && next(4) === 0) { marks[next(marks.length)].click(); steps++; continue; }
+          // A check, when one is offered, is taken more often than not: a test wants to see the dice.
+          const checks = fresh.filter((b) => b.querySelector('.check-line'));
+          const pool = checks.length > 0 && next(3) !== 0 ? checks : fresh.length > 0 && next(8) !== 0 ? fresh : open;
+          pool[next(pool.length)].click();
+          steps++;
+        }
+        note('voice', '.sheet .e-voice');
+        note('file', '.sheet .e-file');
+        note('check', '.sheet .e-check .stamp');
+        note('coincidence', '.sheet .e-coin');
+        return { random, steps, stop, saw, ending: g.state().ending };
+      })()`,
+    ) as { random: number; steps: number; stop: string; saw: Record<string, number>; ending: string | null };
+    random = chunk.random;
+    steps += chunk.steps;
+    for (const [name, n] of Object.entries(chunk.saw)) saw[name] = Math.max(saw[name] ?? 0, n);
+    if (chunk.stop === 'ending') return { steps, ending: chunk.ending, saw };
+    if (chunk.stop !== '') break;
+  }
+  return { steps, ending: null, saw };
+}
+
+// ---------------------------------------------------------------- measuring the page
+
+/** Controls that can be pressed and can be seen, with where they are. */
+export function controlBoxes(page: Page): Promise<{ name: string; x: number; y: number; w: number; h: number }[]> {
+  return page.evaluate(() => {
+    const out: { name: string; x: number; y: number; w: number; h: number }[] = [];
+    const view = { w: document.documentElement.clientWidth, h: document.documentElement.clientHeight };
+    for (const node of document.querySelectorAll<HTMLElement>('button, label.set-option, input[type="range"], textarea')) {
+      if (node.closest('[inert]') || node.closest('[hidden]')) continue;
+      const style = getComputedStyle(node);
+      if (style.visibility === 'hidden' || style.display === 'none') continue;
+      const r = node.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      // Only what is on the screen now: the rest is reached by scrolling, and is measured when it is.
+      let x0 = Math.max(0, r.left);
+      let y0 = Math.max(0, r.top);
+      let x1 = Math.min(view.w, r.right);
+      let y1 = Math.min(view.h, r.bottom);
+      for (let up = node.parentElement; up; up = up.parentElement) {
+        const o = getComputedStyle(up);
+        if (o.overflowY === 'visible' && o.overflowX === 'visible') continue;
+        const c = up.getBoundingClientRect();
+        x0 = Math.max(x0, c.left);
+        y0 = Math.max(y0, c.top);
+        x1 = Math.min(x1, c.right);
+        y1 = Math.min(y1, c.bottom);
+      }
+      if (x1 - x0 < 2 || y1 - y0 < 2) continue;
+      const whole = x1 - x0 >= r.width - 1 && y1 - y0 >= r.height - 1;
+      out.push({ name: `${node.tagName.toLowerCase()}.${node.className.toString().split(' ')[0] ?? ''} "${(node.getAttribute('aria-label') ?? node.textContent ?? '').trim().slice(0, 30)}"${whole ? '' : ' (part)'}`, x: r.left, y: r.top, w: r.width, h: r.height });
+    }
+    return out;
+  });
+}
+
+/** Pairs of controls that lie on top of each other, and controls smaller than `least` either way. */
+export async function controlProblems(page: Page, least: number): Promise<string[]> {
+  const boxes = await controlBoxes(page);
+  const problems: string[] = [];
+  for (const box of boxes) {
+    if (least > 0 && (box.w < least - 0.5 || box.h < least - 0.5)) problems.push(`${box.name} is ${Math.round(box.w)} by ${Math.round(box.h)}`);
+  }
+  for (let i = 0; i < boxes.length; i++) {
+    for (let k = i + 1; k < boxes.length; k++) {
+      const a = boxes[i];
+      const b = boxes[k];
+      if (!a || !b) continue;
+      const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (overlapX > 1.5 && overlapY > 1.5) problems.push(`${a.name} overlaps ${b.name}`);
+    }
+  }
+  return problems;
+}
+
+/** Text that is cut off: one-line boxes whose words run past their edge. */
+export function clippedText(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const cut: string[] = [];
+    for (const node of document.querySelectorAll<HTMLElement>('body *')) {
+      if (node.closest('[inert]') || node.closest('svg') || node.classList.contains('sr')) continue;
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const hasText = Array.from(node.childNodes).some((child) => child.nodeType === Node.TEXT_NODE && (child.textContent ?? '').trim() !== '');
+      if (!hasText) continue;
+      if (style.overflowX !== 'visible' && node.scrollWidth > node.clientWidth + 1) cut.push(`${node.className}: "${(node.textContent ?? '').slice(0, 40)}" needs ${node.scrollWidth}, has ${node.clientWidth}`);
+    }
+    return cut;
   });
 }
