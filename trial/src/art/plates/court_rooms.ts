@@ -713,7 +713,7 @@ const maidsRoom: Plate = {
     });
 
     // His coat and hat, on the one nail.
-    hatRail(st, room, 'back', 0.1, 0.34, Math.min(1.08, H - 0.1), 'cb');
+    hatRail(st, room, 'back', 0.08, 0.5, Math.min(1.08, H - 0.1), 'cb', 0.62);
 
     // The narrow bed, which is the whole of the floor: one climbs in over the end.
     bed(st, [500, 657], { along: 'x', head: 'right', len: 1.42, w: 0.58, tone: 0.45 });

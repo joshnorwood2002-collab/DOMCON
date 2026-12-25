@@ -731,6 +731,99 @@ test('text: a label keeps square brackets that are part of it, and words like IF
   assert.equal(option(choice.options, 1).cond, undefined);
 });
 
+// ---------------------------------------------------------------- numbers in text
+
+test('numbers in text: {name} may stand in a line, a label, a title and a reason, and is compiled as it is written', () => {
+  const story = compiled(
+    [
+      'NODE a.begin',
+      '  NARRATOR: Tried {doors_tried}, left {doors_untried:figures}; {reason}, {nerve}, {defiance}, {leaves}, {stage}, {month}, {inked}.',
+      '  CHOICE',
+      '    * "I have said no {defiance} times."',
+      '      EXIT',
+      '    * CHECK reason 3 [Count the {rank:figures} salutes.]',
+      '      MOD +1 "He has {nerve} left"',
+      '      PASS',
+      '      FAIL',
+      '  ROLL reason 3 "Count to {defiance}"',
+      '    PASS',
+      '    FAIL',
+      '  EXIT',
+      'LOCATION b.hall "Hall"',
+      '  ART hall',
+      '  SPOT desk "The {defiance} desks" -> a.desk',
+      '  WAY door "Door number {rank:figures}" -> a.room',
+    ].join('\n'),
+  );
+  const { ops } = node(story, 'a.begin');
+  // The engine fills the numbers in when the text is shown; until then the braces are part of the text.
+  assert.deepEqual(opAt(ops, 0), {
+    op: 'line',
+    who: { kind: 'narrator' },
+    text: 'Tried {doors_tried}, left {doors_untried:figures}; {reason}, {nerve}, {defiance}, {leaves}, {stage}, {month}, {inked}.',
+  });
+  const choice = choiceAt(ops, 1);
+  assert.deepEqual(choice.options.map((o) => o.label), ['I have said no {defiance} times.', 'Count the {rank:figures} salutes.']);
+  assert.equal(option(choice.options, 1).check?.title, 'Count the {rank:figures} salutes.');
+  assert.equal(option(choice.options, 1).check?.mods[0]?.reason, 'He has {nerve} left');
+  const roll = ops.find((op) => op.op === 'roll');
+  assert.ok(roll && roll.op === 'roll');
+  assert.equal(roll.check.title, 'Count to {defiance}');
+  assert.equal(story.locations['b.hall']?.spots[0]?.label, 'The {defiance} desks');
+  assert.equal(story.locations['b.hall']?.ways[0]?.label, 'Door number {rank:figures}');
+});
+
+test('numbers in text: a name that is not a number is an error on its own line', () => {
+  onlyError(inNode('NARRATOR: Fine.', 'NARRATOR: He tried {doors_tryed} doors.', 'EXIT'), 3, /\{doors_tryed\} cannot be printed\. Nothing that is counted is called "doors_tryed", and only a number can be printed in a text: a voice, a meter, a counter, or one of leaves, stage, doors_tried, doors_untried, month and inked\. Did you mean "doors_tried"\?/);
+  onlyError(inNode('NARRATOR: He ate {apple:figures} apples.', 'EXIT'), 2, /\{apple:figures\} cannot be printed\. "apple" is an item, and only a number can be printed/);
+  onlyError(inNode('CLERK: I am {clerk}.', 'EXIT'), 2, /"clerk" is a character, and only a number/);
+  // A flag is not declared anywhere, so all that can be said of one is that nothing counted has its name.
+  onlyError(inNode('> set talked', 'IF talked', '  NARRATOR: He talked {talked} times.', 'EXIT'), 4, /Nothing that is counted is called "talked"/);
+  onlyError(inNode('CHOICE', '  * "No, {nope} times."', '    EXIT'), 3, /\{nope\} cannot be printed/);
+  onlyError(inNode('CHOICE', '  * CHECK reason 3 [Count {nope}.]', '    PASS', '    FAIL', 'EXIT'), 3, /\{nope\} cannot be printed/);
+  onlyError(inNode('ROLL reason 3 "Count to {nope}"', '  PASS', '  FAIL', 'EXIT'), 2, /\{nope\} cannot be printed/);
+  onlyError(inNode('ROLL reason 3 "Count"', '  MOD -1 IF defiance > 1 "He has said no {nope} times"', '  PASS', '  FAIL', 'EXIT'), 3, /\{nope\} cannot be printed/);
+  onlyError('LOCATION b.hall "Hall"\n  ART hall\n  SPOT desk "The {nope} desks" -> a.desk', 3, /\{nope\} cannot be printed/);
+  onlyError('LOCATION b.hall "Hall"\n  ART hall\n  SPOT desk "Desks" -> a.desk\n  WAY door "Door {nope}" -> a.room', 4, /\{nope\} cannot be printed/);
+});
+
+test('numbers in text: a name that is declared nowhere costs one message, which lists its other lines', () => {
+  const { diagnostics } = check(inNode('NARRATOR: {nope} here.', 'NARRATOR: Fine.', 'K: And {nope:figures} there, and {nope} again.', 'CHOICE', '  * "{nope}"', '    EXIT'));
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0]?.line, 2);
+  assert.match(diagnostics[0]?.message ?? '', /\{nope\} cannot be printed.*\(It is also used at lines 4, 6\.\)/);
+});
+
+test('numbers in text: the only other form is {name:figures}', () => {
+  onlyError(inNode('NARRATOR: {defiance:roman} times.', 'EXIT'), 2, /\{defiance:roman\} cannot be printed: there is no form called "roman"\. \{defiance\} prints the number in words up to twelve and in figures above; \{defiance:figures\} prints it in figures always\./);
+  onlyError(inNode('NARRATOR: {defiance:figure} times.', 'EXIT'), 2, /there is no form called "figure"\. Did you mean "figures"\?/);
+});
+
+test('numbers in text: a brace that is part of no number is kept, with a warning that says what was probably meant', () => {
+  const kept = (line: string, message: RegExp, text: string): void => {
+    only(inNode(line, 'EXIT'), 'warning', 2, message);
+    assert.deepEqual(opAt(node(check(inNode(line, 'EXIT')).story as Story, 'a.begin').ops, 0), { op: 'line', who: { kind: 'narrator' }, text });
+  };
+  kept('NARRATOR: A stray { brace.', /This text has a brace that is not part of a number, so it will be printed as it stands\. A number is printed by \{name\} or \{name:figures\}/, 'A stray { brace.');
+  kept('NARRATOR: Closed } only.', /brace that is not part of a number/, 'Closed } only.');
+  kept('NARRATOR: {} and {two words}.', /brace that is not part of a number/, '{} and {two words}.');
+  kept('NARRATOR: {Defiance} times.', /printed as it stands\. Did you mean \{defiance\}\?/, '{Defiance} times.');
+  kept('NARRATOR: { defiance:figures } times.', /Did you mean \{defiance:figures\}\?/, '{ defiance:figures } times.');
+  // One warning for a text, however many braces are wrong in it; a number beside them is still checked.
+  only(inNode('NARRATOR: { one } and { two } and {defiance}.', 'EXIT'), 'warning', 2, /brace that is not part of a number/);
+  const { diagnostics } = check(inNode('NARRATOR: { one } and {nope}.', 'EXIT'));
+  assert.deepEqual(diagnostics.map((d) => d.severity).sort(), ['error', 'warning']);
+});
+
+test('numbers in text: a description that is always the same cannot print one, and says so', () => {
+  only('ENDING gone "Gone"\n  ABOUT: After {defiance} refusals.', 'warning', 2, /\{defiance\} will be printed as it stands, braces and all: a number can be printed only in what a node says and offers/);
+  only('TASK count "Count to {defiance:figures}"\n  ABOUT: Count.', 'warning', 1, /\{defiance:figures\} will be printed as it stands/);
+  only('IDEA tally "A Tally"\n  PROMPT: Count.\n  RESULT: Counted.\n  ENTRY: The accused counted {leaves} leaves.', 'warning', 4, /\{leaves\} will be printed as it stands/);
+  only('COINCIDENCE\n  TEXT: A clerk counted to {defiance}.', 'warning', 2, /will be printed as it stands/);
+  // Braces of any other kind have always been plain text in a description, and still are.
+  compiled('ENDING gone "Gone {really}"\n  ABOUT: After { some } refusals.'.replace('{really}', '{Really}'));
+});
+
 test('layout: comments, blank lines, a byte-order mark and Windows line ends mean nothing', () => {
   const plain = compiled(inNode('NARRATOR: One.', 'EXIT'));
   const dressed = parseStory([{ name: 'test.docket', text: `\uFEFF// a comment\r\n\r\n${world(inNode('NARRATOR: One.', '', '// another', '    // an indented comment', 'EXIT')).replace(/\n/g, '\r\n')}` }]);

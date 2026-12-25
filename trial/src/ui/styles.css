@@ -926,7 +926,7 @@ ol, ul { list-style: none; }
   .sheet { padding: 0 24px 0 0; }
   .page {
     display: grid;
-    grid-template-columns: var(--margin) minmax(0, 33em);
+    grid-template-columns: var(--margin) minmax(0, 52ch);
     align-items: start;
   }
   .page > * { grid-column: 2; }
@@ -934,7 +934,7 @@ ol, ul { list-style: none; }
   .page > .notes { grid-column: 1; padding: 0 16px 0 14px; }
   .notes .e-voice { margin-left: 0; font-size: 0.94em; }
   .notes .e-voice:last-child { margin-bottom: var(--rule); }
-  .foot { margin-left: var(--margin); max-width: 33em; }
+  .foot { margin-left: var(--margin); max-width: 52ch; }
 
   /* ---- the other tabs */
   .view-panel { padding: 0 24px calc(var(--rule) * 2) calc(var(--gutter) * 2); }

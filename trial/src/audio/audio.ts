@@ -172,6 +172,12 @@ interface ToneOptions extends Shape {
   detune?: number;
   /** A slow oscillator, already scaled to cents, that bends the pitch. */
   waver?: AudioNode;
+  /**
+   * The pitch drawn over the note, in place of `slideTo`: [seconds from its
+   * start, multiple of the frequency] pairs, and the pitch glides from each to
+   * the next. A note that is reached for, a horn as the steam comes up.
+   */
+  bend?: readonly (readonly [number, number])[];
 }
 
 interface NoiseOptions extends Shape {
@@ -186,6 +192,8 @@ interface FilterSpec {
   type: BiquadFilterType;
   freq: number;
   q?: number;
+  /** Decibels, for the kinds of filter that lift or lower a band. */
+  gain?: number;
 }
 
 export interface SynthOptions {
@@ -269,6 +277,11 @@ export class Synth {
     oscillator.type = options.type ?? 'sine';
     oscillator.frequency.setValueAtTime(frequency, at);
     if (options.slideTo) oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, options.slideTo), at + duration);
+    for (const [after, ratio] of options.bend ?? []) {
+      const pitch = Math.max(20, frequency * ratio);
+      if (after <= 0) oscillator.frequency.setValueAtTime(pitch, at);
+      else oscillator.frequency.exponentialRampToValueAtTime(pitch, at + after);
+    }
     if (options.detune) oscillator.detune.value = options.detune;
     if (options.waver) options.waver.connect(oscillator.detune);
     this.envelope(gain.gain, at, duration, level, options, 0.004);
@@ -312,6 +325,7 @@ export class Synth {
       filter.type = spec.type;
       filter.frequency.value = spec.freq;
       if (spec.q !== undefined) filter.Q.value = spec.q;
+      if (spec.gain !== undefined) filter.gain.value = spec.gain;
       nodes[nodes.length - 1]?.connect(filter);
       nodes.push(filter);
     }

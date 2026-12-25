@@ -32,6 +32,7 @@ import {
   choiceAt,
   effectiveRating,
   evalExpr,
+  fillNumbers,
   isSet,
   lookup,
   meterMax,
@@ -295,12 +296,14 @@ export function createEngine(story: Story): Engine {
       const rating = effectiveRating(story, state, op.gate.voice);
       if (op.gate.below ? rating >= op.gate.threshold : rating < op.gate.threshold) return;
     }
+    // A number the line prints is the number at the moment the line is read.
+    const text = fillNumbers(story, state, op.text);
     // Every line the file speaks is also a leaf of it.
     if (op.who.kind === 'file') {
-      fileNote(op.text, op.gate);
+      fileNote(text, op.gate);
       return;
     }
-    emit(op.gate ? { t: 'line', who: op.who, text: op.text, gate: op.gate } : { t: 'line', who: op.who, text: op.text });
+    emit(op.gate ? { t: 'line', who: op.who, text, gate: op.gate } : { t: 'line', who: op.who, text });
     state.tally.lines += 1;
   }
 
@@ -342,8 +345,13 @@ export function createEngine(story: Story): Engine {
     emit({ t: 'coincidence', text: coincidence.text });
   }
 
-  /** Rolls a check and returns the op index to carry on at. */
-  function rollCheck(check: CheckDef, how: { forced: boolean; final: boolean; pass: number; fail: number }): number {
+  /**
+   * Rolls a check and returns the op index to carry on at. A check the player
+   * chose keeps the title it was offered under (`offered`): picking it may
+   * itself have moved a number the title prints (a door now tried, a habit
+   * counted), and what the player read is what goes on the record.
+   */
+  function rollCheck(check: CheckDef, how: { forced: boolean; final: boolean; pass: number; fail: number }, offered?: string): number {
     // K.'s die first, then the Court's: the order is part of what a seed means.
     const k = rollDie(state.rng);
     const court = rollDie(k.state);
@@ -357,7 +365,7 @@ export function createEngine(story: Story): Engine {
     const result: CheckResult = {
       key: check.key,
       voice: check.voice,
-      title: check.title,
+      title: offered ?? fillNumbers(story, state, check.title),
       difficulty: check.difficulty,
       dice: [k.die, court.die],
       rating: odds.rating,
@@ -550,7 +558,7 @@ export function createEngine(story: Story): Engine {
   function optionView(o: Offer): OptionView {
     const base = {
       key: o.def.key,
-      label: o.def.label,
+      label: fillNumbers(story, state, o.def.label),
       action: o.def.action,
       chosenBefore: isSet(state.chosen, o.def.key),
       door: o.def.door,
@@ -630,7 +638,9 @@ export function createEngine(story: Story): Engine {
       if (picked.locked) throw new Error(`choose("${key}"): that check has failed and has not reopened; ${situation()}`);
       const def = picked.def;
       return transact(() => {
-        emit({ t: 'echo', text: def.label, action: def.action });
+        // The label as it was offered: its numbers are read before the pick changes anything.
+        const label = fillNumbers(story, state, def.label);
+        emit({ t: 'echo', text: label, action: def.action });
         state.chosen[def.key] = true;
         if (def.door) {
           state.doorsSeen[def.key] = true;
@@ -640,7 +650,7 @@ export function createEngine(story: Story): Engine {
         let to = def.to;
         if (def.check) {
           if (def.pass === undefined || def.fail === undefined) throw new Error(`option "${def.key}" is a check with nowhere to go on passing or failing`);
-          to = rollCheck(def.check, { forced: false, final: def.final === true, pass: def.pass, fail: def.fail });
+          to = rollCheck(def.check, { forced: false, final: def.final === true, pass: def.pass, fail: def.fail }, label);
         }
         if (to === undefined) throw new Error(`option "${def.key}" leads nowhere`);
         settleMeters();

@@ -382,7 +382,7 @@ export function wallClock(st: Stage, room: Room, wall: Wall, along: number, h: n
 // ---------------------------------------------------------------- the tavern
 
 /** A rail of hooks on a wall with hats and coats on them: 'b' a bowler, 't' a top hat, 'p' a soft hat, 'c' a coat, ' ' an empty hook. */
-export function hatRail(st: Stage, room: Room, wall: Wall, a: number, b: number, h: number, things: string): void {
+export function hatRail(st: Stage, room: Room, wall: Wall, a: number, b: number, h: number, things: string, size = 1): void {
   st.wall(() => {
     const pen = st.pen;
     const p0 = room.on(wall, a, h);
@@ -390,15 +390,17 @@ export function hatRail(st: Stage, room: Room, wall: Wall, a: number, b: number,
     const below = room.on(wall, a, h - 1);
     const e = Math.hypot(below[0] - p0[0], below[1] - p0[1]);
     const n = things.length;
+    // Hats are drawn larger than life so that they read; `size` brings them down where the wall is near.
+    const q = e * size;
     const shapes: { kind: string; at: Pt; shape: Pt[] }[] = [];
     for (let i = 0; i < n; i++) {
       const kind = things[i] as string;
       const at = mix(p0, p1, (i + 0.5) / n);
       const [x, y] = [at[0], at[1] + e * 0.05];
       let shape: Pt[] = [];
-      if (kind === 'b') shape = [[x - e * 0.2, y + e * 0.13], [x - e * 0.11, y + e * 0.1], [x - e * 0.1, y - e * 0.04], [x - e * 0.05, y - e * 0.1], [x + e * 0.05, y - e * 0.1], [x + e * 0.1, y - e * 0.04], [x + e * 0.11, y + e * 0.1], [x + e * 0.2, y + e * 0.14]];
-      else if (kind === 't') shape = [[x - e * 0.19, y + e * 0.14], [x - e * 0.1, y + e * 0.12], [x - e * 0.11, y - e * 0.16], [x + e * 0.11, y - e * 0.16], [x + e * 0.1, y + e * 0.12], [x + e * 0.19, y + e * 0.15]];
-      else if (kind === 'p') shape = [[x - e * 0.23, y + e * 0.11], [x - e * 0.11, y + e * 0.07], [x - e * 0.09, y - e * 0.06], [x + e * 0.09, y - e * 0.07], [x + e * 0.11, y + e * 0.07], [x + e * 0.23, y + e * 0.13]];
+      if (kind === 'b') shape = [[x - q * 0.2, y + q * 0.13], [x - q * 0.11, y + q * 0.1], [x - q * 0.1, y - q * 0.04], [x - q * 0.05, y - q * 0.1], [x + q * 0.05, y - q * 0.1], [x + q * 0.1, y - q * 0.04], [x + q * 0.11, y + q * 0.1], [x + q * 0.2, y + q * 0.14]];
+      else if (kind === 't') shape = [[x - q * 0.19, y + q * 0.14], [x - q * 0.1, y + q * 0.12], [x - q * 0.11, y - q * 0.16], [x + q * 0.11, y - q * 0.16], [x + q * 0.1, y + q * 0.12], [x + q * 0.19, y + q * 0.15]];
+      else if (kind === 'p') shape = [[x - q * 0.23, y + q * 0.11], [x - q * 0.11, y + q * 0.07], [x - q * 0.09, y - q * 0.06], [x + q * 0.09, y - q * 0.07], [x + q * 0.11, y + q * 0.07], [x + q * 0.23, y + q * 0.13]];
       else if (kind === 'c') shape = [[x - e * 0.03, y], [x + e * 0.03, y], [x + e * 0.14, y + e * 0.13], [x + e * 0.16, y + e * 0.72], [x - e * 0.15, y + e * 0.7], [x - e * 0.14, y + e * 0.13]];
       if (shape.length > 0) shapes.push({ kind, at, shape });
     }

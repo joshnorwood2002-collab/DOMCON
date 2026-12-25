@@ -258,173 +258,189 @@ function greatPulpit(st: Stage, foot: Pt, e: number): void {
 // a knight in armour leans on his sword and watches whatever is happening in
 // the rest of it, which the lamp does not reach.
 
-const LAMP_AT: Pt = [372, 248];
-const LAMP_R = 214;
+const LAMP_AT: Pt = [388, 262];
+const LAMP_R = 226;
+/** The knight is written on a grid of his own (x from his middle line, y down from the crown of his head at about 70) and enlarged onto the page. */
+const KNIGHT_X = 372;
+const KNIGHT_K = 1.3;
 
 const altarpiece: Plate = {
   id: 'altarpiece',
   anchors: {
-    knight: spot(352, 250),
-    picture: spot(742, 262),
-    balustrade: spot(520, 540),
+    knight: spot(376, 270),
+    picture: spot(760, 300),
+    balustrade: spot(540, 548),
   },
   draw(st) {
     const pen = st.pen;
     const r = st.rnd.fork('altarpiece');
-    const circle = glow(r, LAMP_AT, LAMP_R, 1, 18);
+    const circle: Pt[] = [];
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      const rr = LAMP_R * r.range(0.95, 1.06);
+      circle.push([LAMP_AT[0] + Math.cos(a) * rr, LAMP_AT[1] + Math.sin(a) * rr]);
+    }
     st.light(circle);
-    const x0 = 348;
-    // The painting inside its frame; the frame's left side and a little of its top and bottom are in the light.
-    const inner: Pt[] = [[176, 58], [1040, 58], [1040, 452], [176, 452]];
-    const lit: Pt[] = [[176, 58], [600, 58], [600, 452], [176, 452]];
+    // The picture is bigger than the page: only the left side of its frame is here.
+    const frame: Pt[] = [[150, -20], [188, -20], [188, 620], [150, 620]];
+    const lit: Pt[] = [[188, 20], [620, 20], [620, 500], [188, 500]];
 
+    const m = (x: number, y: number): Pt => [KNIGHT_X + x * KNIGHT_K, 64 + (y - 70) * KNIGHT_K];
+    const M = (shape: readonly Pt[]): Pt[] => shape.map((q) => m(q[0], q[1]));
     // The knight, part by part: [shape, tone, angle of the strokes].
     type Part = [Pt[], number, number];
-    const S = (a: Pt, b: Pt, w0: number, w1 = w0): Pt[] => strip(a, b, w0, w1);
+    const S = (a: Pt, b: Pt, w0: number, w1 = w0): Pt[] => M(strip(a, b, w0, w1));
+    const O = (x: number, y: number, rx: number, ry: number, n = 9, turn = 0): Pt[] => M(oval(x, y, rx, ry, n, turn));
     const legs: Part[] = [
-      [S([x0 - 20, 338], [x0 - 27, 410], 32, 26), 0.25, -70],
-      [S([x0 + 26, 338], [x0 + 37, 410], 32, 26), 0.4, -60],
-      [oval(x0 - 28, 418, 15, 13, 9), 0.1, -40],
-      [oval(x0 + 38, 418, 15, 13, 9), 0.2, -40],
-      [S([x0 - 29, 430], [x0 - 35, 524], 24, 16), 0.3, -76],
-      [S([x0 + 39, 430], [x0 + 48, 524], 24, 16), 0.45, -66],
-      [[[x0 - 46, 522], [x0 - 26, 520], [x0 - 22, 538], [x0 - 66, 540]], 0.5, -10],
-      [[[x0 + 40, 520], [x0 + 58, 522], [x0 + 84, 540], [x0 + 36, 538]], 0.5, -10],
+      [S([-20, 338], [-27, 410], 32, 26), 0.25, -70],
+      [S([26, 338], [37, 410], 32, 26), 0.4, -60],
+      [O(-28, 418, 15, 13), 0.1, -40],
+      [O(38, 418, 15, 13), 0.2, -40],
+      [S([-29, 430], [-35, 524], 24, 16), 0.3, -76],
+      [S([39, 430], [48, 524], 24, 16), 0.45, -66],
     ];
-    const skirt: Pt[] = [[x0 - 26, 284], [x0 + 28, 284], [x0 + 50, 342], [x0 - 44, 342]];
-    const breast: Pt[] = [[x0 - 28, 176], [x0 + 30, 176], [x0 + 50, 202], [x0 + 43, 262], [x0 + 24, 288], [x0 - 20, 288], [x0 - 40, 262], [x0 - 46, 202]];
-    const gorget: Pt[] = [[x0 - 14, 150], [x0 + 16, 150], [x0 + 28, 180], [x0 - 26, 180]];
-    const neck: Pt[] = [[x0 - 7, 132], [x0 + 12, 132], [x0 + 13, 156], [x0 - 9, 156]];
+    const skirt = M([[-26, 284], [28, 284], [50, 342], [-44, 342]]);
+    const breast = M([[-28, 176], [30, 176], [50, 202], [43, 262], [24, 288], [-20, 288], [-40, 262], [-46, 202]]);
+    const gorget = M([[-15, 150], [17, 150], [30, 181], [-28, 181]]);
+    const neck = M([[-7, 128], [12, 128], [13, 156], [-9, 156]]);
+    // Shoulder pieces: three plates lapped over one another, not a ball.
+    const shoulderL = M([[-26, 172], [-52, 170], [-74, 184], [-80, 210], [-60, 216], [-36, 206]]);
+    const shoulderR = M([[30, 172], [56, 168], [78, 182], [84, 208], [64, 214], [40, 204]]);
     const arms: Part[] = [
-      [oval(x0 - 48, 192, 30, 22, 10, -0.3), 0.15, -40],
-      [oval(x0 + 52, 190, 30, 22, 10, 0.3), 0.3, -40],
-      [S([x0 - 58, 206], [x0 - 66, 262], 24, 21), 0.3, -78],
-      [S([x0 + 62, 204], [x0 + 72, 260], 24, 21), 0.5, -70],
-      [oval(x0 - 67, 268, 14, 13, 8), 0.1, -40],
-      [oval(x0 + 73, 266, 14, 13, 8), 0.2, -40],
-      [S([x0 - 66, 274], [x0 - 14, 318], 20, 17), 0.25, -20],
-      [S([x0 + 72, 272], [x0 + 22, 316], 20, 17), 0.45, -150],
+      [S([-60, 208], [-67, 262], 24, 21), 0.3, -78],
+      [S([64, 206], [73, 260], 24, 21), 0.5, -70],
+      [O(-68, 268, 14, 13, 8), 0.1, -40],
+      [O(74, 266, 14, 13, 8), 0.2, -40],
+      [S([-67, 274], [-14, 318], 20, 17), 0.25, -20],
+      [S([73, 272], [22, 316], 20, 17), 0.45, -150],
     ];
-    const blade: Pt[] = [[x0 - 4, 338], [x0 + 8, 338], [x0 + 5, 560], [x0 + 1, 566], [x0 - 2, 560]];
-    const guard: Pt[] = [[x0 - 40, 332], [x0 + 44, 330], [x0 + 44, 340], [x0 - 40, 342]];
-    const hands: Pt[][] = [oval(x0 - 8, 320, 19, 12, 9, 0.3), oval(x0 + 12, 314, 19, 12, 9, -0.3)];
-    const pommel = oval(x0 + 3, 298, 8, 8, 8);
-    const hc: Pt = [x0 + 4, 108];
-    const head = oval(hc[0], hc[1], 22, 31, 12, 0.05);
-    const hair: Pt[] = [[hc[0] - 25, 124], [hc[0] - 27, 96], [hc[0] - 18, 76], [hc[0] + 2, 70], [hc[0] + 20, 78], [hc[0] + 25, 96], [hc[0] + 16, 90], [hc[0] - 2, 86], [hc[0] - 15, 96], [hc[0] - 17, 122]];
-    const silhouette: Pt[][] = [...legs.map((p) => p[0]), skirt, breast, gorget, neck, ...arms.map((p) => p[0]), blade, guard, ...hands, pommel, grow(head, 3), hair];
+    const blade = M([[-4, 338], [8, 338], [5, 560], [-2, 560]]);
+    const guard = M([[-42, 331], [46, 329], [46, 340], [-42, 342]]);
+    const hands: Pt[][] = [O(-8, 320, 20, 13, 9, 0.3), O(12, 314, 20, 13, 9, -0.3)];
+    const pommel = O(3, 297, 9, 9, 8);
+    // The head is drawn a size larger than the body would have it, as they are in this book.
+    const hx = 4;
+    const hy = 104;
+    const H = (dx: number, dy: number): Pt => m(hx + dx * 1.22, hy + dy * 1.22);
+    const head: Pt[] = [];
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      // Long, and narrowing to the chin.
+      const sx = Math.cos(a) * 22 * (Math.sin(a) > 0 ? 1 - 0.28 * Math.sin(a) : 1);
+      head.push(H(sx, Math.sin(a) * 32));
+    }
+    const hair = [H(-25, 14), H(-28, -12), H(-20, -34), H(0, -40), H(19, -33), H(26, -12), H(24, 4), H(17, -14), H(0, -20), H(-14, -12), H(-17, 12)];
+    const silhouette: Pt[][] = [...legs.map((q) => q[0]), skirt, breast, gorget, neck, shoulderL, shoulderR, ...arms.map((q) => q[0]), blade, guard, ...hands, pommel, grow(head, 3), hair];
 
     st.wall(() => {
-      // The paint of the picture where the light falls on it: a dark ground, bare earth, a few blades of grass.
-      pen.tone(lit, 0.3, { angle: -52, holes: silhouette, len: 90, w: WIDTH.fine });
-      pen.hatch([[176, 470], [600, 470], [600, 452], [176, 452]], { gap: 3, angle: -4, w: WIDTH.fine });
-      pen.tone([[176, 396], [600, 380], [600, 452], [176, 452]], 0.4, { angle: -8, holes: silhouette, len: 70 });
-      for (let i = 0; i < 16; i++) {
-        const gx = r.range(190, 560);
-        const gy = r.range(400, 448);
-        pen.curve([[gx, gy], [gx + r.range(-3, 3), gy - 12], [gx + r.range(-8, 8), gy - r.range(18, 30)]], false, { passes: 1, w: WIDTH.fine });
-      }
-      // The frame: a moulding with gilt on it.
-      const frame: Pt[][] = [[[142, 26], [176, 58], [176, 452], [142, 486]], [[142, 26], [1040, 26], [1040, 58], [176, 58]], [[142, 486], [176, 452], [1040, 452], [1040, 486]]];
-      for (const f of frame) {
-        pen.hatch(f, { ink: 'gaslight', gap: 2.6, angle: -34, w: WIDTH.line });
-        pen.hatch(f, { gap: 7, angle: -70, w: WIDTH.fine, skip: 0.2 });
-        pen.poly(f, true, { passes: 3, w: WIDTH.line });
-      }
-      for (let y = 70; y < 450; y += 24) pen.curve([[150, y], [164, y + 8], [152, y + 16]], false, { passes: 2, w: WIDTH.fine });
+      // The paint of the picture where the light falls on it: a dark ground behind him, the bare earth he stands on.
+      pen.hatch(lit, { gap: 7, angle: -52, holes: silhouette, len: 110, w: WIDTH.fine, skip: 0.06 });
+      pen.hatch([[188, 20], [620, 20], [620, 250], [188, 190]], { gap: 9, angle: 18, holes: silhouette, len: 90, w: WIDTH.fine, skip: 0.2 });
+      // The frame: a moulding with what is left of its gilt.
+      pen.hatch(frame, { ink: 'gaslight', gap: 2.6, angle: -34, w: WIDTH.line });
+      pen.hatch(frame, { gap: 8, angle: -70, w: WIDTH.fine, skip: 0.2 });
+      for (const x of [150, 162, 188]) pen.line([x, 24], [x, 520], { passes: x === 162 ? 1 : 3, w: x === 162 ? WIDTH.fine : WIDTH.line });
+      for (let y = 40; y < 500; y += 30) pen.curve([[166, y], [182, y + 10], [168, y + 20]], false, { passes: 2, w: WIDTH.fine });
 
       // The knight.
       const put = (parts: readonly Part[]): void => {
-        pen.eraseAll(parts.map((p) => p[0]));
+        pen.eraseAll(parts.map((q) => q[0]));
         for (const [shape, tone, angle] of parts) {
-          pen.tone(shape, tone, { angle, len: 50 });
-          pen.poly(shape, true, { passes: 3, w: WIDTH.line });
+          pen.tone(shape, tone, { angle, len: 60 });
+          pen.poly(shape, true, { passes: 3, w: WIDTH.line, wob: 2.2 });
         }
       };
       put(legs);
-      // The plates of the thigh and shin: a line down each, a strap behind the knee.
-      for (const [sx, lean] of [[x0 - 24, -6], [x0 + 32, 10]] as [number, number][]) pen.line([sx, 346], [sx + lean * 0.6, 404], { passes: 1, w: WIDTH.fine });
-      put([[blade, 0.08, -86], [skirt, 0.3, -74], [breast, 0.22, -62], [gorget, 0.3, -30], [neck, 0.4, -70]]);
-      pen.line([x0 + 2, 340], [x0 + 3, 556], { passes: 2, w: WIDTH.fine, over: 0 });
-      // Lames of the skirt, the ridge of the breastplate, the rivets.
-      for (const v of [0.3, 0.62]) pen.curve([at(skirt, 0, v), [x0 + 2, at(skirt, 0.5, v)[1] + 7], at(skirt, 1, v)], false, { passes: 2, w: WIDTH.line });
-      pen.line([x0 + 2, 182], [x0 + 3, 284], { passes: 2, w: WIDTH.line, wob: 1 });
-      pen.curve([[x0 - 40, 252], [x0 + 2, 268], [x0 + 44, 250]], false, { passes: 2, w: WIDTH.fine });
-      pen.tone([[x0 + 16, 180], [x0 + 50, 202], [x0 + 43, 262], [x0 + 24, 288], [x0 + 12, 286]], 0.45, { angle: -66, len: 40 });
-      for (const [dx, dy] of [[-30, 200], [34, 198], [-24, 262], [28, 262]] as [number, number][]) pen.specks(x0 + dx, dy, 0.8, 3, { w: WIDTH.bold });
-      put([[guard, 0.5, -10]]);
+      for (const [sx, lean] of [[-24, -4], [32, 6]] as [number, number][]) pen.line(m(sx, 346), m(sx + lean, 404), { passes: 1, w: WIDTH.fine });
+      put([[blade, 0.06, -86], [skirt, 0.3, -74], [breast, 0.2, -62], [gorget, 0.32, -30], [neck, 0.45, -70]]);
+      pen.line(m(2, 342), m(2.5, 556), { passes: 2, w: WIDTH.fine, over: 0 });
+      // Lames of the skirt, the ridge of the breastplate, its rivets, the shadow down its far side.
+      for (const v of [0.3, 0.62]) pen.curve([at(skirt, 0, v), [at(skirt, 0.5, v)[0], at(skirt, 0.5, v)[1] + 9], at(skirt, 1, v)], false, { passes: 2, w: WIDTH.line });
+      pen.line(m(2, 183), m(3, 284), { passes: 3, w: WIDTH.line, wob: 1.4 });
+      pen.curve([m(-40, 252), m(2, 268), m(44, 250)], false, { passes: 2, w: WIDTH.fine });
+      pen.tone(M([[14, 180], [50, 202], [43, 262], [24, 288], [10, 286]]), 0.5, { angle: -66, len: 50 });
+      for (const [dx, dy] of [[-32, 200], [36, 198], [-26, 262], [30, 262]] as [number, number][]) pen.specks(m(dx, dy)[0], m(dx, dy)[1], 1, 3, { w: WIDTH.bold });
+      put([[guard, 0.55, -10]]);
       put(arms);
-      for (const sx of [x0 - 48, x0 + 52]) pen.curve([[sx - 24, 196], [sx, 204], [sx + 24, 194]], false, { passes: 2, w: WIDTH.fine });
-      put([[hands[0] as Pt[], 0.1, -30], [hands[1] as Pt[], 0.2, -30], [pommel, 0.6, -40]]);
+      put([[shoulderL, 0.12, -40], [shoulderR, 0.34, -50]]);
+      for (const sh of [shoulderL, shoulderR]) {
+        for (const t of [0.4, 0.7]) pen.curve([mix(sh[1] as Pt, sh[0] as Pt, 1 - t), mix(mix(sh[2] as Pt, sh[5] as Pt, 0.5), sh[3] as Pt, t * 0.5), mix(sh[3] as Pt, sh[4] as Pt, t)], false, { passes: 2, w: WIDTH.fine, wob: 1 });
+      }
+      put([[hands[0] as Pt[], 0.08, -30], [hands[1] as Pt[], 0.2, -30], [pommel, 0.7, -40]]);
       // The fingers of the gauntlets, one hand over the other.
       for (const h of hands) {
         const c = h[0] as Pt;
         const o = h[4] as Pt;
-        for (const t of [0.3, 0.5, 0.7]) pen.line(mix(c, o, t), [mix(c, o, t)[0] - 2, mix(c, o, t)[1] + 10], { passes: 1, w: WIDTH.fine, over: 0 });
+        for (const t of [0.25, 0.45, 0.65, 0.85]) pen.line(mix(c, o, t), [mix(c, o, t)[0] - 3, mix(c, o, t)[1] + 14], { passes: 1, w: WIDTH.line, over: 0 });
       }
-      // The head: bare, long, heavy-browed, turned to look at what the rest of the picture is doing.
+      // The head: bare, long, heavy-browed, the eyes turned to what the rest of the picture is doing.
       pen.eraseAll([grow(head, 3), hair]);
-      pen.hatch(head, { ink: 'violet', gap: 2.6, angle: -58, w: WIDTH.fine });
-      pen.hatch(sub([[hc[0] - 22, 80], [hc[0] + 22, 80], [hc[0] + 22, 140], [hc[0] - 22, 140]], 0, 0.36, 0.2, 1), { ink: 'violet', gap: 2, angle: -80, w: WIDTH.fine });
-      pen.curve(head, true, { passes: 3, w: WIDTH.line });
-      pen.scribble(hair, { gap: 1.5, angle: -30, w: WIDTH.line, over: 3 });
-      pen.scribble(hair, { gap: 2.2, angle: -80, w: WIDTH.line, over: 3 });
-      for (const ex of [hc[0] - 6, hc[0] + 13]) {
-        pen.line([ex - 8, hc[1] - 10], [ex + 7, hc[1] - 11], { passes: 3, w: WIDTH.bold, over: 1, wob: 0.6 });
-        pen.curve([[ex - 7, hc[1] - 2], [ex, hc[1] - 6], [ex + 7, hc[1] - 2], [ex, hc[1] + 1], [ex - 7, hc[1] - 2]], false, { passes: 2, w: WIDTH.fine, wob: 0.4, over: 0 });
-        pen.line([ex - 7, hc[1] - 4], [ex + 7, hc[1] - 4], { passes: 2, w: WIDTH.line, over: 0, wob: 0.4 });
-        pen.specks(ex + 3, hc[1] - 2, 0.5, 3, { w: WIDTH.bold });
+      pen.hatch(head, { ink: 'violet', gap: 2.8, angle: -58, w: WIDTH.fine });
+      pen.hatch([H(-23, -20), H(-8, -20), H(-10, 30), H(-18, 22)], { ink: 'violet', gap: 1.8, angle: -80, w: WIDTH.line });
+      pen.hatch([H(-23, -20), H(-12, -20), H(-12, 26), H(-18, 22)], { gap: 3, angle: -70, w: WIDTH.fine });
+      pen.curve(head, true, { passes: 4, w: WIDTH.line, wob: 2.2 });
+      pen.scribble(hair, { gap: 1.7, angle: -30, w: WIDTH.line, over: 4 });
+      pen.scribble(hair, { gap: 2.4, angle: -84, w: WIDTH.line, over: 4 });
+      for (const ex of [-8, 11]) {
+        // A brow, a dark lid, the almond under it, and the pupil pushed to one side.
+        pen.line(H(ex - 8, -9), H(ex + 8, -11), { passes: 4, w: WIDTH.bold, over: 1.5, wob: 0.8 });
+        pen.curve([H(ex - 7, -1), H(ex, -6), H(ex + 7, -2), H(ex, 2), H(ex - 7, -1)], false, { passes: 2, w: WIDTH.line, wob: 0.5, over: 0 });
+        pen.line(H(ex - 7, -3.5), H(ex + 7, -4.5), { passes: 3, w: WIDTH.bold, over: 0, wob: 0.5 });
+        pen.specks(H(ex + 3, -1.5)[0], H(ex + 3, -1.5)[1], 0.7, 4, { w: WIDTH.heavy });
+        pen.line(H(ex - 6, 4), H(ex + 5, 5), { passes: 1, w: WIDTH.fine, over: 0 });
       }
-      pen.poly([[hc[0] + 3, hc[1] - 8], [hc[0] + 7, hc[1] + 14], [hc[0] + 1, hc[1] + 15]], false, { passes: 2, w: WIDTH.line, wob: 0.6 });
-      pen.specks(hc[0] + 1, hc[1] + 16, 0.7, 3, { w: WIDTH.bold });
-      pen.specks(hc[0] + 9, hc[1] + 16, 0.7, 3, { w: WIDTH.bold });
-      pen.line([hc[0] - 5, hc[1] + 23], [hc[0] + 12, hc[1] + 22], { passes: 3, w: WIDTH.line, ink: 'maroon', over: 0, wob: 0.5 });
-      pen.line([hc[0] - 1, hc[1] + 27], [hc[0] + 9, hc[1] + 27], { passes: 1, w: WIDTH.fine, over: 0 });
+      // The long nose with its nostrils insisted on, the closed mouth.
+      pen.poly([H(1, -8), H(-1, 4), H(5, 14), H(-2, 16)], false, { passes: 3, w: WIDTH.line, wob: 0.7 });
+      pen.curve([H(-6, 15), H(-4, 12), H(-1, 16)], false, { passes: 2, w: WIDTH.line, wob: 0.4 });
+      pen.curve([H(4, 16), H(8, 12), H(10, 16)], false, { passes: 2, w: WIDTH.line, wob: 0.4 });
+      pen.specks(H(-3, 16)[0], H(-3, 16)[1], 0.6, 3, { w: WIDTH.bold });
+      pen.specks(H(7, 16)[0], H(7, 16)[1], 0.6, 3, { w: WIDTH.bold });
+      pen.curve([H(-8, 23), H(-2, 21.5), H(2, 22.5), H(6, 21.5), H(12, 22.5)], false, { passes: 3, w: WIDTH.bold, ink: 'maroon', over: 0, wob: 0.5 });
+      pen.line(H(-3, 27), H(8, 27), { passes: 1, w: WIDTH.fine, over: 0 });
 
-      // Everything the lamp does not reach.
-      surface(st, [[0, 0], [1000, 0], [1000, 600], [0, 600]], { day: 0.6, dark: 0.93, angle: -48, red: true });
+      // Everything the lamp does not reach: red under the black where it is still the picture.
+      pen.hatch([[188, 12], [988, 12], [988, 490], [188, 490]], { ink: 'red', gap: 7.5, angle: -62, w: WIDTH.line, holes: [circle], len: 220, over: 3 });
+      surface(st, [[0, 0], [1000, 0], [1000, 600], [0, 600]], { day: 0.62, dark: 0.93, angle: -48 });
       // And in it, what can just be made out: the frame going on, and the entombment.
       const tomb: Pt[][] = [
-        [[176, 58], [1000, 58]],
-        [[176, 452], [1000, 452]],
-        [[142, 486], [1000, 486]],
+        [[150, 12], [150, 588]],
+        [[188, 12], [188, 588]],
         // The slab, and the body being lowered onto it.
-        [[640, 392], [930, 380], [946, 420], [650, 434], [640, 392]],
-        [[660, 352], [700, 338], [800, 342], [880, 330], [918, 344]],
-        [[660, 352], [668, 368], [790, 366], [900, 358], [918, 344]],
-        [[744, 366], [750, 398]],
+        [[640, 402], [930, 390], [946, 430], [650, 444], [640, 402]],
+        [[660, 362], [700, 348], [800, 352], [880, 340], [918, 354]],
+        [[660, 362], [668, 378], [790, 376], [900, 368], [918, 354]],
+        [[744, 376], [750, 410]],
         // Those who carry it and those who stand over it: bowed heads, long backs.
-        [...oval(650, 250, 17, 22, 8), [667, 250]],
-        [[640, 272], [622, 330], [636, 392]],
-        [[664, 272], [690, 318], [676, 348]],
-        [...oval(790, 214, 16, 21, 8), [806, 214]],
-        [[778, 236], [762, 300], [770, 340]],
-        [[804, 236], [826, 296], [818, 338]],
-        [...oval(906, 244, 16, 21, 8), [922, 244]],
-        [[896, 266], [884, 314], [900, 334]],
-        [[918, 266], [946, 320], [940, 380]],
+        [...oval(650, 250, 19, 25, 8), [669, 250]],
+        [[640, 276], [622, 336], [636, 402]],
+        [[664, 276], [690, 324], [676, 358]],
+        [...oval(790, 204, 18, 24, 8), [808, 204]],
+        [[778, 230], [762, 300], [770, 348]],
+        [[804, 230], [826, 296], [818, 346]],
+        [...oval(906, 238, 18, 24, 8), [924, 238]],
+        [[896, 264], [884, 314], [900, 342]],
+        [[918, 264], [946, 320], [940, 388]],
       ];
-      ghosts(st, tomb, 1.5);
+      ghosts(st, tomb, 1.8);
     });
 
     // The balustrade of the chapel, between us and the picture.
     st.item(600, () => {
-      const rail: Pt[] = [[-10, 494], [1010, 488], [1010, 512], [-10, 518]];
+      const rail: Pt[] = [[-10, 496], [1010, 490], [1010, 514], [-10, 520]];
       const posts: Pt[][] = [];
-      for (let x = 40; x < 1000; x += 66) {
+      for (let x = 40; x < 1000; x += 72) {
         const j = r.range(-3, 3);
-        posts.push([[x - 6 + j, 516], [x + 6 + j, 516], [x + 15 + j, 548], [x + 6 + j, 572], [x + 12 + j, 606], [x - 12 + j, 606], [x - 6 + j, 572], [x - 15 + j, 548]]);
+        posts.push([[x - 5 + j, 518], [x + 5 + j, 518], [x + 8 + j, 534], [x + 17 + j, 556], [x + 7 + j, 582], [x + 11 + j, 606], [x - 11 + j, 606], [x - 7 + j, 582], [x - 17 + j, 556], [x - 8 + j, 534]]);
       }
       pen.eraseAll([rail, ...posts], band(st));
       for (const q of posts) {
-        pen.hatch(q, { gap: 4, angle: -74, w: WIDTH.fine, skip: 0.15 });
-        pen.poly(q, true, { passes: 2, w: WIDTH.line });
+        pen.hatch(sub([[(q[8] as Pt)[0], 518], [(q[3] as Pt)[0], 518], [(q[3] as Pt)[0], 606], [(q[8] as Pt)[0], 606]], 0.55, 1, 0, 1), { gap: 3.4, angle: -74, w: WIDTH.fine, skip: 0.15 });
+        pen.curve([...q, q[0] as Pt], false, { passes: 2, w: WIDTH.line });
       }
-      pen.tone(rail, 0.3, { angle: -3, len: 120 });
+      pen.hatch(rail, { gap: 6, angle: -3, len: 140, w: WIDTH.fine });
       pen.poly(rail, true, { passes: 3, w: WIDTH.bold });
-      pen.line([-10, 500], [1010, 494], { passes: 1, w: WIDTH.fine });
+      pen.line([-10, 502], [1010, 496], { passes: 1, w: WIDTH.fine });
     });
-    void inner;
   },
 };
 
@@ -438,9 +454,9 @@ const sidePulpit: Plate = {
   id: 'side_pulpit',
   anchors: {
     pulpit: spot(548, 330),
-    lamp: spot(474, 236),
+    lamp: spot(466, 232),
     stair: spot(884, 470),
-    in_pulpit: { x: 560, y: 356, scale: 214 },
+    in_pulpit: { x: 572, y: 356, scale: 214 },
     below: { x: 236, y: 580, scale: 312 },
   },
   stand: {
@@ -467,7 +483,9 @@ const sidePulpit: Plate = {
     const niche: Pt[] = [...innerArc, [668, 300], [424, 300]];
     const pillar: Pt[] = [[668, 12], [792, 12], [792, floorY - 34], [668, floorY - 34]];
     const base: Pt[] = [[656, floorY - 34], [804, floorY - 34], [816, floorY + 4], [644, floorY + 4]];
-    const bracket: Pt[] = [[396, 268], [430, 268], [426, 300], [408, 318]];
+    const bracket: Pt[] = [[388, 268], [432, 268], [424, 296], [398, 296]];
+    const shaft: Pt[] = [[400, 296], [422, 296], [422, floorY - 20], [400, floorY - 20]];
+    const shaftFoot: Pt[] = [[394, floorY - 20], [428, floorY - 20], [434, floorY + 2], [388, floorY + 2]];
     const tub: Pt[] = [[452, 276], [642, 276], [634, 372], [602, 394], [494, 394], [460, 372]];
     const railTop: Pt[] = [[444, 262], [650, 262], [650, 278], [444, 278]];
     const corbel: Pt[] = [[500, 394], [604, 394], [668, 452], [668, 506], [612, 468], [546, 424]];
@@ -476,7 +494,9 @@ const sidePulpit: Plate = {
     for (let i = 0; i < 6; i++) steps.push([[962 - i * 30, floorY - (i + 1) * 24], [1010, floorY - (i + 1) * 24], [1010, floorY - i * 24], [962 - i * 30, floorY - i * 24]]);
 
     st.wall(() => {
-      surface(st, [[0, 0], [1000, 0], [1000, floorY], [0, floorY]], { day: 0.5, dark: 0.86, angle: -58, red: true, holes: [archBand, pillar, tub] });
+      // The wall: black, with the Court's red in the air round the pulpit.
+      if (st.court) pen.hatch(oval(548, 236, 330, 236, 14), { ink: 'red', gap: 5, angle: -62, w: WIDTH.line, holes: [archBand, pillar, tub, ...st.lights], len: 200, over: 4 });
+      surface(st, [[0, 0], [1000, 0], [1000, floorY], [0, floorY]], { day: 0.5, dark: 0.88, angle: -58, holes: [archBand, pillar, tub, shaft] });
       surface(st, [[0, floorY], [1000, floorY], [1000, 600], [0, 600]], { day: 0.3, dark: 0.8, angle: 2 });
       // The flags of the floor.
       ghosts(st, [[[0, floorY], [1000, floorY]], [[120, floorY], [20, 600]], [[420, floorY], [380, 600]], [[620, floorY], [650, 600]], [[0, 566], [1000, 566]]], 1.2);
@@ -493,8 +513,11 @@ const sidePulpit: Plate = {
       pen.line(at(base, 0, 0.5), at(base, 1, 0.5), { passes: 1, w: WIDTH.fine, over: 0 });
 
       // The vault: a band of stone, its joints, and the dark hollow under it.
-      pen.eraseAll([archBand, bracket], band(st));
-      pen.tone(niche, 0.9, { angle: -70, holes: [archBand] });
+      pen.eraseAll([archBand, bracket, shaft, shaftFoot], band(st));
+      pen.tone(niche, 0.9, { angle: -70, holes: [archBand, ...st.lights] });
+      pen.tone(sub(shaft, 0.55, 1, 0, 1), 0.5, { angle: -80, len: 40 });
+      pen.poly(shaft, true, { passes: 3, w: WIDTH.line });
+      pen.poly(shaftFoot, true, { passes: 2, w: WIDTH.line });
       for (let i = 1; i < 10; i++) pen.line(outer[i] as Pt, innerArc[i] as Pt, { passes: 1, w: WIDTH.fine, over: 0, wob: 0.8 });
       pen.hatch(archBand, { gap: 6, angle: -40, w: WIDTH.fine, skip: 0.2, len: 40 });
       pen.poly(outer, false, { passes: 3, w: WIDTH.bold });
@@ -529,7 +552,7 @@ const sidePulpit: Plate = {
       pen.poly(railTop, true, { passes: 3, w: WIDTH.bold });
     });
     // Its lamp, lit as before a sermon.
-    lamp(st, [474, 232], { kind: 'table', size: 30, halo: 76, y: 401 });
+    lamp(st, [466, 226], { kind: 'table', size: 34, halo: 80, y: 401 });
     void hull;
   },
 };

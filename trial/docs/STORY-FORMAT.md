@@ -46,6 +46,16 @@ converted for you:
 
 Write every piece of text on one line, however long.
 
+A line, a label or a check's title may print a number the story keeps: write
+its name in braces. `{doors_tried}` prints the number in words up to twelve
+and in figures above ("three", "14"; "none" for nothing, and with a capital
+where it begins a sentence), and `{doors_tried:figures}` prints it in figures
+always. The name is anything a condition can read as a number: a voice, a
+meter, a counter, or one of `leaves`, `stage`, `doors_tried`, `doors_untried`,
+`month` and `inked`. The number is the one that holds when the line is read.
+
+    NARRATOR: He had tried {doors_tried} of the doors on that landing.
+
 ## What can be declared
 
 Each declaration starts at the left margin. Its details are indented beneath it
